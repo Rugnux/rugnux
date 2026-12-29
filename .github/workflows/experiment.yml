@@ -1,44 +1,112 @@
-name: Full 9ZLO set into the cache
+name: 9ZLO on the Windows GPU runner
 'on':
-  push:
+  push: null
 permissions:
   contents: read
+  actions: read
 defaults:
   run:
     shell: bash
 jobs:
-  fill:
-    name: fill:full
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  gpu-windows:
+    name: 9zlo:windows-gpu
+    runs-on: windows-gpu
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
-      - name: Images from Zenodo
-        run: |
-          df -h .
-          tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo
-      - name: Save
-        uses: actions/cache/save@v6
-        with:
-          path: tools/battery/e2e_data/open/9zlo
-          key: 9zlo-full-all-systems
-          enableCrossOsArchive: true
-  use:
-    name: use:full
-    needs: fill
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Restore
-        uses: actions/cache/restore@v6
-        with:
-          path: tools/battery/e2e_data/open/9zlo
-          key: 9zlo-full-all-systems
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-      - name: Check the images
-        run: |
-          list=$PWD/tools/battery/e2e_data.md5
-          cd tools/battery/e2e_data/open/9zlo
-          md5sum --check "$list"
+    - name: The machine
+      shell: powershell
+      run: '$ErrorActionPreference = ''Continue''
+
+        $env:Path = "C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin;" + $env:Path
+
+        "C:\Program Files\Git\usr\bin", "C:\Program Files\Git\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+        $gpu = (nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>&1 | Out-String).Trim()
+
+        $bash = (where.exe bash 2>&1 | Out-String).Trim() -replace "\s+", " ; "
+
+        $disk = (Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name) $([int]($_.Free/1GB)) GB free" }) -join ", "
+
+        Write-Output "::notice title=machine::GPU $gpu / cores $env:NUMBER_OF_PROCESSORS / $disk / work $env:GITHUB_WORKSPACE / bash $bash"
+
+        exit 0
+
+        '
+    - name: Driver new enough for CUDA 13
+      timeout-minutes: 1
+      run: 'd=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | tr -d "\r")
+
+        echo "::notice title=driver::$d on $(uname -s)"
+
+        [ "${d%%.*}" -ge 580 ]
+
+        '
+    - name: Line ends
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        git config --global core.autocrlf false
+
+        '
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@v8
+      with:
+        name: windows
+        path: packages
+        run-id: '52553812536'
+        github-token: ${{ github.token }}
+    - name: Unpack
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        python -m pip install --quiet gemmi numpy h5py
+
+        mkdir program
+
+        cd program
+
+        python -m zipfile -e ../packages/rugnux-*.zip .
+
+        find . -name "rugnux.exe"
+
+        '
+    - name: Images from the cache
+      id: images
+      timeout-minutes: 3
+      uses: actions/cache/restore@v6
+      with:
+        path: tools/battery/e2e_data/open/9zlo
+        key: 9zlo-800-all-systems
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: 9ZLO, 800 images
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux"
+
+        '
+    - name: Report
+      if: steps.images.outcome == 'success' && !cancelled()
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
+
+        '
+      timeout-minutes: 1
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: 'sleep 1
+
+        enc() { cut -c1-300 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n''; }
+
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+
+        echo "::error title=errors::$(grep -aE ''error|Error|ERROR|FAILED|fatal|not found'' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+
+        df -h . | tail -1
+
+        '
