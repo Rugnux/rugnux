@@ -19,7 +19,7 @@
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "react-plotly.js": "^4.1.0",
-    "react-zoom-pan-pinch": "^3.4.3",
+    "react-zoom-pan-pinch": "^4.4.0",
     "remark-gfm": "^4.0.1"
   },
   "scripts": {
