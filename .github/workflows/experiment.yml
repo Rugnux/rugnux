@@ -1,102 +1,85 @@
-name: Downloads, cached and not
+name: 9ZLO on the Windows GPU runner
 'on':
   push: null
 permissions:
   contents: read
+  actions: read
 defaults:
   run:
     shell: bash
 jobs:
-  origin:
-    name: origin:${{ matrix.os }}:${{ matrix.try }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-        - ubuntu-latest
-        - windows-latest
-        - macos-latest
-        try:
-        - 1
-        - 2
-        - 3
+  gpu-windows:
+    name: 9zlo:windows-gpu
+    runs-on: windows-gpu
+    timeout-minutes: 60
     steps:
-    - name: Line ends as in the repository
-      run: git config --global core.autocrlf false
+    - name: The machine
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Continue'
+        $env:Path = "C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin;" + $env:Path
+        "C:\Program Files\Git\usr\bin", "C:\Program Files\Git\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+        $gpu = (nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>&1 | Out-String).Trim()
+        $bash = (where.exe bash 2>&1 | Out-String).Trim() -replace "\s+", " ; "
+        $disk = (Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name) $([int]($_.Free/1GB)) GB free" }) -join ", "
+        Write-Output "::notice title=machine::GPU $gpu / cores $env:NUMBER_OF_PROCESSORS / $disk / work $env:GITHUB_WORKSPACE / bash $bash"
+        exit 0
+    - name: Is it Git Bash
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        uname -a
+        nvidia-smi
+        echo "::notice title=bash::$(uname -s), $(command -v python || echo no python)"
+    - name: Line ends
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        git config --global core.autocrlf false
     - uses: actions/checkout@v7
-    - name: Directory of CUDA
-      if: runner.os == 'Linux'
-      run: 'ls -la /usr/local/cuda || true
-
-        sudo mkdir -p /usr/local/cuda
-
-        sudo chown "$USER" /usr/local/cuda
-
-        '
-    - name: Tools
-      run: "case \"$RUNNER_OS\" in\n  Linux)   docker/install-cuda.sh ;;\n  Windows) cmake -DDEST=ci-tools -P docker/windows-tools.cmake ;;\n  macOS)   docker/macos-tools.sh ci-tools ;;\nesac\n"
-    - name: Libraries
-      run: bash tools/ci/libs.sh libs
-    - name: Sizes
-      if: matrix.try == 1
-      run: 't=ci-tools; [ "$RUNNER_OS" = Linux ] && t=/usr/local/cuda
-
-        echo "::notice title=sizes $RUNNER_OS::tools $(du -sm $t | cut -f1) MB, libraries $(du -sm libs | cut -f1) MB"
-
-        '
-    - name: Save tools
-      if: matrix.try == 1
-      uses: actions/cache/save@v6
+    - uses: actions/setup-python@v6
       with:
-        path: ${{ runner.os == 'Linux' && '/usr/local/cuda' || 'ci-tools' }}
-        key: trial-tools-${{ matrix.os }}-${{ github.run_id }}
-    - name: Save libraries
-      if: matrix.try == 1
-      uses: actions/cache/save@v6
+        python-version: '3.12'
+    - uses: actions/download-artifact@v8
       with:
-        path: libs
-        key: trial-libs-${{ matrix.os }}-${{ github.run_id }}
-  cached:
-    name: cached:${{ matrix.os }}:${{ matrix.try }}
-    needs: origin
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-        - ubuntu-latest
-        - windows-latest
-        - macos-latest
-        try:
-        - 1
-        - 2
-        - 3
-    steps:
-    - name: Line ends as in the repository
-      run: git config --global core.autocrlf false
-    - name: Directory of CUDA
-      if: runner.os == 'Linux'
-      run: 'ls -la /usr/local/cuda || true
-
-        sudo mkdir -p /usr/local/cuda
-
-        sudo chown "$USER" /usr/local/cuda
-
-        '
-    - name: Tools
-      uses: actions/cache/restore@v6
-      with:
-        path: ${{ runner.os == 'Linux' && '/usr/local/cuda' || 'ci-tools' }}
-        key: trial-tools-${{ matrix.os }}-${{ github.run_id }}
-        fail-on-cache-miss: true
-    - name: Libraries
-      uses: actions/cache/restore@v6
-      with:
-        path: libs
-        key: trial-libs-${{ matrix.os }}-${{ github.run_id }}
-        fail-on-cache-miss: true
-    - name: Complete
-      run: "case \"$RUNNER_OS\" in\n  Linux)   /usr/local/cuda/bin/nvcc --version ;;\n  Windows) ci-tools/cuda/bin/nvcc.exe --version; ls ci-tools/qt ci-tools/nsis ;;\n  macOS)   ci-tools/CMake.app/Contents/bin/cmake --version; ls ci-tools/qt ;;\nesac\n[ \"$(ls libs | wc -l)\" = 16 ]\n"
+        name: windows
+        path: packages
+        run-id: '52553812536'
+        github-token: ${{ github.token }}
+    - name: Unpack
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        python -m pip install --quiet gemmi numpy h5py
+        mkdir program
+        cd program
+        python -m zipfile -e ../packages/rugnux-*.zip .
+        find . -name "rugnux.exe"
+    - name: Images from Zenodo
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo
+      id: images
+    - name: 9ZLO, 800 images
+      if: '!cancelled() && steps.images.outcome == ''success'''
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux"
+    - name: 9ZLO, all 3600 images
+      if: '!cancelled() && steps.images.outcome == ''success'''
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set full
+    - name: Report
+      if: always()
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n')"; done
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: |
+        sleep 1
+        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+        df -h . | tail -1
