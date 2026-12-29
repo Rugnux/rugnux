@@ -1,4 +1,4 @@
-name: 9ZLO images from the cache
+name: Full 9ZLO set into the cache
 'on':
   push:
 permissions:
@@ -8,49 +8,37 @@ defaults:
     shell: bash
 jobs:
   fill:
-    name: fill:800
+    name: fill:full
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Images from Zenodo
-        run: tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo ASP0887_09_0114_master.h5 ASP0887_09_0114_data_000001.h5 ASP0887_09_0114_data_000002.h5 ASP0887_09_0114_data_000003.h5 ASP0887_09_0114_data_000004.h5
+        run: |
+          df -h .
+          tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo
       - name: Save
         uses: actions/cache/save@v6
         with:
           path: tools/battery/e2e_data/open/9zlo
-          key: 9zlo-800-all-systems
+          key: 9zlo-full-all-systems
           enableCrossOsArchive: true
   use:
-    name: use:${{ matrix.os }}:${{ matrix.try }}
+    name: use:full
     needs: fill
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        try: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Line ends
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - name: Restore
         uses: actions/cache/restore@v6
         with:
           path: tools/battery/e2e_data/open/9zlo
-          key: 9zlo-800-all-systems
+          key: 9zlo-full-all-systems
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: Check the images
         run: |
-          grep -E 'master|_00000[1-4]\.h5' tools/battery/e2e_data.md5 > list
-          cat list
-          list=$PWD/list
+          list=$PWD/tools/battery/e2e_data.md5
           cd tools/battery/e2e_data/open/9zlo
           md5sum --check "$list"
-      - name: One image file from Zenodo
-        if: matrix.try == 1
-        run: |
-          s=$(curl -fL -sS --max-time 240 -o one.h5 -w '%{size_download} bytes, %{time_total} s, %{speed_download} bytes/s' 'https://zenodo.org/records/18652652/files/ASP0887_09_0114_data_000001.h5?download=1' || true)
-          echo "::notice title=Zenodo, $RUNNER_OS::$s"
