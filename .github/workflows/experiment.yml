@@ -1,4 +1,4 @@
-name: Larger runners
+name: Downloads, cached and not
 'on':
   push: null
 permissions:
@@ -7,325 +7,96 @@ defaults:
   run:
     shell: bash
 jobs:
-  prerequisites:
-    name: Prerequisites
-    runs-on: ubuntu-latest
-    container:
-      image: node:22.24.0-trixie@sha256:797b650165d4bcb42a5b09cf1322cd75269a46d9aa4c7dcfae4442f30b0380ea
-    steps:
-    - uses: actions/checkout@v7
-    - name: Tools
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        apt-get update
-        apt-get -y install python3-venv default-jre-headless python3-setuptools python3-wheel
-    - name: Build documentation
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        bash make_doc.sh
-        rm -rf public/.doctrees
-    - name: Build web frontend
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        cd frontend
-        npm ci
-        npm run build
-        npm run licenses
-        npm run redocly
-        cp -a ../public dist/docs
-    - name: Build python clients
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        bash gen_python_client.sh
-    - name: Collect
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        mkdir prerequisites
-        mv public prerequisites/docs_html
-        mv frontend/dist prerequisites/frontend_dist
-        mv dist prerequisites/python-clients
-    - uses: actions/upload-artifact@v7
-      with:
-        name: prerequisites
-        path: prerequisites/
-        retention-days: 3
-    - name: Why it failed
-      if: failure()
-      shell: bash
-      run: |
-        sleep 1
-        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
-        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
-        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
-        df -h . | tail -1
-  linux:
-    name: linux:${{ matrix.runner }}
-    needs: prerequisites
-    runs-on: ${{ matrix.runner }}
-    container:
-      image: ghcr.io/fleon-psi/jfjoch-build:1.2@sha256:fa6897d409d6934373445a6c6ca63953760b92645fb3bfe6e76151ec96b9e0ff
-    timeout-minutes: 170
-    steps:
-    - uses: actions/checkout@v7
-    - uses: actions/download-artifact@v8
-      with:
-        name: prerequisites
-        path: build
-    - name: Web frontend
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        mv build/frontend_dist frontend/dist
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"   # the checkout belongs to another user
-    - name: Install CUDA
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        docker/install-cuda.sh
-    - name: Configure
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_VIEWER_BUILD=ON \
-          -DJFJOCH_INSTALL_DRIVER_SOURCE=ON -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
-          -DCMAKE_CXX_FLAGS="-march=x86-64-v3 -flto=auto" -DCMAKE_C_FLAGS="-march=x86-64-v3 -flto=auto"
-    - name: Build
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        ninja -C build all jfjoch_plugin_test_files
-    - name: Portable tests
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        cd build/tests
-        ./jfjoch_test "[portable]"
-    - name: Package
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        cd build
-        cpack -G "TGZ;RPM;DEB"
-        ls -l *.tgz *.rpm *.deb
-    - name: Check the programs and the archives
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        tools/ci/check_linux_build.sh build
-    - uses: actions/upload-artifact@v7
-      with:
-        name: linux
-        path: 'build/*.tgz
-
-          build/*.rpm
-
-          build/*.deb
-
-          '
-        retention-days: 3
-      if: matrix.runner == 'ubuntu-latest'
-    - name: Why it failed
-      if: failure()
-      shell: bash
-      run: |
-        sleep 1
-        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
-        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
-        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
-        df -h . | tail -1
+  origin:
+    name: origin:${{ matrix.os }}:${{ matrix.try }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        runner:
+        os:
         - ubuntu-latest
-        - linux-16
-        - linux-32
-  windows:
-    name: build:windows-x86_64
-    needs: prerequisites
-    runs-on: windows-latest
-    timeout-minutes: 170
+        - windows-latest
+        - macos-latest
+        try:
+        - 1
+        - 2
+        - 3
     steps:
+    - name: Line ends as in the repository
+      run: git config --global core.autocrlf false
     - uses: actions/checkout@v7
-    - name: Fetch CUDA, Qt and NSIS
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        cmake -DDEST=ci-tools -P docker/windows-tools.cmake
-    - name: Environment of the build
-      shell: pwsh
-      run: |
-        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-        if (-not $vs) { throw 'Visual Studio with C++ not found' }
-        @(
-          "@call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" -vcvars_ver=14.44"
-          "@set `"CUDA_PATH=$PWD\ci-tools\cuda`""
-          "@set `"PATH=$PWD\ci-tools\nsis;$PWD\ci-tools\qt\bin;%PATH%`""
-        ) | Set-Content -Encoding ascii ci-tools\env.cmd
-        Get-Content ci-tools\env.cmd
-    - name: Configure
-      shell: cmd
-      run: |
-        call ci-tools\env.cmd
-        cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=ON -DCMAKE_CXX_FLAGS="/arch:AVX" -DCMAKE_C_FLAGS="/arch:AVX" -DCMAKE_PREFIX_PATH="%CD:\=/%/ci-tools/qt" >> "%RUNNER_TEMP%\step.log" 2>&1 || exit /b 1
-        findstr /R "^_jfjoch_nvcc:.*ci-tools.*nvcc" build\CMakeCache.txt
-    - name: Build
-      shell: cmd
-      run: |
-        call ci-tools\env.cmd
-        cmake --build build >> "%RUNNER_TEMP%\step.log" 2>&1 || exit /b 1
-    - name: Portable tests
-      shell: cmd
-      run: |
-        call ci-tools\env.cmd
-        cmake --build build --target jfjoch_portable_test >> "%RUNNER_TEMP%\step.log" 2>&1 || exit /b 1
-        cd build\tests
-        jfjoch_portable_test.exe "[portable]" >> "%RUNNER_TEMP%\step.log" 2>&1 || exit /b 1
-    - uses: actions/download-artifact@v8
-      with:
-        name: prerequisites
-        path: build
-    - name: Package
-      shell: cmd
-      run: |
-        call ci-tools\env.cmd
-        cmake --build build --target package >> "%RUNNER_TEMP%\step.log" 2>&1 || exit /b 1
-        dir build\*.exe build\*.zip
-    - name: Verify the rugnux zip
-      shell: powershell
-      run: |
-        # rugnux.exe and no viewer.
-        $zip = Get-ChildItem -Path build -Filter 'rugnux-*-win64-*.zip'
-        if ($zip.Count -ne 1) { throw 'Expected one rugnux zip in build/' }
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $names = [System.IO.Compression.ZipFile]::OpenRead($zip[0].FullName).Entries | ForEach-Object { $_.FullName }
-        $names
-        if (-not ($names -match 'rugnux\.exe$')) { throw 'rugnux.exe missing from the zip' }
-        if ($names -match 'jfjoch_viewer\.exe$') { throw 'the viewer is in the rugnux zip' }
-    - uses: actions/upload-artifact@v7
-      with:
-        name: windows
-        path: 'build/jfjoch-viewer-*.exe
+    - name: Directory of CUDA
+      if: runner.os == 'Linux'
+      run: 'ls -la /usr/local/cuda || true
 
-          build/rugnux-*.zip
+        sudo mkdir -p /usr/local/cuda
 
-          '
-        retention-days: 3
-    - name: Why it failed
-      if: failure()
-      shell: bash
-      run: |
-        sleep 1
-        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
-        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
-        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
-        df -h . | tail -1
-  gpu-linux:
-    name: 9zlo:linux-gpu
-    needs: linux
-    runs-on: linux-gpu
-    timeout-minutes: 60
+        sudo chown "$USER" /usr/local/cuda
+
+        '
+    - name: Tools
+      run: "case \"$RUNNER_OS\" in\n  Linux)   docker/install-cuda.sh ;;\n  Windows) cmake -DDEST=ci-tools -P docker/windows-tools.cmake ;;\n  macOS)   docker/macos-tools.sh ci-tools ;;\nesac\n"
+    - name: Libraries
+      run: bash tools/ci/libs.sh libs
+    - name: Sizes
+      if: matrix.try == 1
+      run: 't=ci-tools; [ "$RUNNER_OS" = Linux ] && t=/usr/local/cuda
+
+        echo "::notice title=sizes $RUNNER_OS::tools $(du -sm $t | cut -f1) MB, libraries $(du -sm libs | cut -f1) MB"
+
+        '
+    - name: Save tools
+      if: matrix.try == 1
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.os == 'Linux' && '/usr/local/cuda' || 'ci-tools' }}
+        key: trial-tools-${{ matrix.os }}-${{ github.run_id }}
+    - name: Save libraries
+      if: matrix.try == 1
+      uses: actions/cache/save@v6
+      with:
+        path: libs
+        key: trial-libs-${{ matrix.os }}-${{ github.run_id }}
+  cached:
+    name: cached:${{ matrix.os }}:${{ matrix.try }}
+    needs: origin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - ubuntu-latest
+        - windows-latest
+        - macos-latest
+        try:
+        - 1
+        - 2
+        - 3
     steps:
-    - name: The machine
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        nvidia-smi
-        nproc
-        df -h .
-    - uses: actions/checkout@v7
-    - uses: actions/setup-python@v6
+    - name: Line ends as in the repository
+      run: git config --global core.autocrlf false
+    - name: Directory of CUDA
+      if: runner.os == 'Linux'
+      run: 'ls -la /usr/local/cuda || true
+
+        sudo mkdir -p /usr/local/cuda
+
+        sudo chown "$USER" /usr/local/cuda
+
+        '
+    - name: Tools
+      uses: actions/cache/restore@v6
       with:
-        python-version: '3.12'
-    - uses: actions/download-artifact@v8
+        path: ${{ runner.os == 'Linux' && '/usr/local/cuda' || 'ci-tools' }}
+        key: trial-tools-${{ matrix.os }}-${{ github.run_id }}
+        fail-on-cache-miss: true
+    - name: Libraries
+      uses: actions/cache/restore@v6
       with:
-        name: linux
-        path: packages
-    - name: Unpack
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        python -m pip install --quiet gemmi numpy h5py
-        mkdir program
-        cd program
-        tar xzf ../packages/rugnux-*.tgz
-    - name: Images from Zenodo
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo
-    - name: 9ZLO, 800 images
-      if: '!cancelled()'
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        rugnux=$(find "$PWD/program" -name rugnux -type f)
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux"
-    - name: 9ZLO, all 3600 images
-      if: '!cancelled()'
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        rugnux=$(find "$PWD/program" -name rugnux -type f)
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set full
-    - name: Report
-      if: always()
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        cat tools/battery/e2e_data/runs/*/report.md >> "$GITHUB_STEP_SUMMARY"
-        grep -h -i "gpu\|wall" tools/battery/e2e_data/runs/*/report.md | head -20 || true
-    - name: Why it failed
-      if: failure()
-      shell: bash
-      run: |
-        sleep 1
-        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
-        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
-        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
-        df -h . | tail -1
-  gpu-windows:
-    name: 9zlo:windows-gpu
-    needs: windows
-    runs-on: windows-gpu
-    timeout-minutes: 60
-    steps:
-    - name: The machine
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        nvidia-smi
-        nproc
-        df -h .
-    - uses: actions/checkout@v7
-    - uses: actions/setup-python@v6
-      with:
-        python-version: '3.12'
-    - uses: actions/download-artifact@v8
-      with:
-        name: windows
-        path: packages
-    - name: Unpack
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        python -m pip install --quiet gemmi numpy h5py
-        mkdir program
-        cd program
-        cmake -E tar xf ../packages/rugnux-*.zip
-    - name: Images from Zenodo
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo
-    - name: 9ZLO, 800 images
-      if: '!cancelled()'
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux"
-    - name: 9ZLO, all 3600 images
-      if: '!cancelled()'
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set full
-    - name: Report
-      if: always()
-      run: |
-        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-        cat tools/battery/e2e_data/runs/*/report.md >> "$GITHUB_STEP_SUMMARY"
-        grep -h -i "gpu\|wall" tools/battery/e2e_data/runs/*/report.md | head -20 || true
-    - name: Why it failed
-      if: failure()
-      shell: bash
-      run: |
-        sleep 1
-        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
-        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
-        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
-        df -h . | tail -1
+        path: libs
+        key: trial-libs-${{ matrix.os }}-${{ github.run_id }}
+        fail-on-cache-miss: true
+    - name: Complete
+      run: "case \"$RUNNER_OS\" in\n  Linux)   /usr/local/cuda/bin/nvcc --version ;;\n  Windows) ci-tools/cuda/bin/nvcc.exe --version; ls ci-tools/qt ci-tools/nsis ;;\n  macOS)   ci-tools/CMake.app/Contents/bin/cmake --version; ls ci-tools/qt ;;\nesac\n[ \"$(ls libs | wc -l)\" = 16 ]\n"
