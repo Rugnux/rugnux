@@ -1,4 +1,4 @@
-name: Windows, second round
+name: Windows, third round
 'on':
   push: null
 permissions:
@@ -35,10 +35,6 @@ jobs:
         Get-Content env.cmd
 
         '
-    - name: Without optimization where the compiler crashes
-      run: 'echo "SET_SOURCE_FILES_PROPERTIES(XtalRefine.cpp PROPERTIES COMPILE_OPTIONS /Od)" >> image_analysis/geom_refinement/CMakeLists.txt
-
-        '
     - name: Configure
       shell: cmd
       run: 'call env.cmd
@@ -52,6 +48,9 @@ jobs:
         exit /b %rc%
 
         '
+    - name: The file that crashes the compiler, written in several ways
+      run: "f=image_analysis/geom_refinement/XtalRefine.cpp\ncp $f original.cpp\ncat > variant.py <<'E2'\nimport re,sys\nt=open('original.cpp').read(); v=sys.argv[1]\nif v=='named':\n    n=[0]\n    def r(m):\n        n[0]+=1\n        return f\"const auto evaluate{n[0]} = [&]({m.group(1)}\\n        }};\\n        summary = SolveLM(x, blocks, p.options, evaluate{n[0]});\"\n    t=re.sub(r\"summary = SolveLM\\(x, blocks, p\\.options, \\[&\\]\\((.*?)\\n        \\}\\);\",r,t,flags=re.S); assert n[0]==3\nif v=='function':\n    t,n=re.subn(r\"summary = SolveLM\\(x, blocks, p\\.options, \\[&\\]\\((.*?)\\n        \\}\\);\",r\"const std::function<bool(const double *, double &, Eigen::VectorXd *, Eigen::MatrixXd *)> evaluate = [&](\\1\\n        };\\n        summary = SolveLM(x, blocks, p.options, evaluate);\",t,flags=re.S); assert n==3\n    t=\"#include <functional>\\n\"+t\nif v=='od': t='#pragma optimize(\"\", off)\\n'+t\nopen('image_analysis/geom_refinement/XtalRefine.cpp','w').write(t)\nE2\nfound=\n\
+        for v in original od named function; do\n  python variant.py $v\n  if cmake --build build --target image_analysis/geom_refinement/CMakeFiles/JFJochGeomRefinement.dir/XtalRefine.cpp.obj > v_$v.log 2>&1; then r=ok; found=$v; else r=fails; fi\n  echo \"::notice title=variant $v $r::$(grep -aE 'C1001|error|compiler file|INTERNAL' v_$v.log | cut -c1-300 | head -8 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\\r\\n') \"\n  if [[ $r == ok ]]; then break; fi\ndone\n[[ -n $found ]]\n"
     - name: Build
       shell: cmd
       run: 'call env.cmd
@@ -93,7 +92,7 @@ jobs:
     - name: 9ZLO, 800 images
       run: 'rugnux=$(cygpath -w "$(find "$PWD/build" -name rugnux.exe | head -1)")
 
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --extra=--no-gpu 2>&1 | tee e2e.log
+        PYTHONUTF8=1 python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --extra=--no-gpu 2>&1 | tee e2e.log
 
         '
     - name: Report
@@ -158,14 +157,14 @@ jobs:
 
         rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
 
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --extra=--no-gpu ${{ matrix.options }}
+        PYTHONUTF8=1 python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --extra=--no-gpu ${{ matrix.options }}
 
         '
     - name: Report
       if: always()
       run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
 
-        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(grep -E ''^## |FAIL|BAD'' "$f" | cut -c1-400 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
 
         '
     - name: Why it failed
@@ -182,3 +181,5 @@ jobs:
         df -h . | tail -1
 
         '
+    env:
+      PYTHONUTF8: '1'
