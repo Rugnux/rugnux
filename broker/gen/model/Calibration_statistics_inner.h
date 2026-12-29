@@ -31,7 +31,7 @@ class  Calibration_statistics_inner
 {
 public:
     Calibration_statistics_inner();
-    virtual ~Calibration_statistics_inner() = default;
+    virtual ~Calibration_statistics_inner();
 
 
     /// <summary>

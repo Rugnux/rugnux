@@ -35,7 +35,7 @@ class  Scan_result
 {
 public:
     Scan_result();
-    virtual ~Scan_result() = default;
+    virtual ~Scan_result();
 
 
     /// <summary>

@@ -31,7 +31,7 @@ class  Detector_module_direction
 {
 public:
     Detector_module_direction();
-    virtual ~Detector_module_direction() = default;
+    virtual ~Detector_module_direction();
 
     enum class eDetector_module_direction {
     // To have a valid default value.

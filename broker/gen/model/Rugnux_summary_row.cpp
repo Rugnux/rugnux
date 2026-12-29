@@ -26,6 +26,8 @@ Rugnux_summary_row::Rugnux_summary_row()
     
 }
 
+Rugnux_summary_row::~Rugnux_summary_row() = default;
+
 void Rugnux_summary_row::validate() const
 {
     std::stringstream msg;

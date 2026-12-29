@@ -37,7 +37,7 @@ function getRandomInt(max : number) {
 function render_err(msg?: string | ReactNode) : ReactNode {
     if (msg === undefined)
         return <div><br/><br/></div>
-    return <div><br/><Typography color="error"><ErrorIcon color="error"/>&nbsp;{msg}</Typography><br/></div>;
+    return <div><br/><Typography sx={{color: "error.main"}}><ErrorIcon color="error"/>&nbsp;{msg}</Typography><br/></div>;
 }
 
 const default_roi_definitions: roi_definitions = {
@@ -255,7 +255,7 @@ function ROI({s: serverS}: MyProps) {
                 return [
                     <GridActionsCellItem
                         key="delete"
-                        icon={<DeleteIcon />}
+                        icon={<DeleteIcon sx={{fontSize: 20}}/>}
                         label="Delete"
                         onClick={handleDeleteBoxROIClick(id)}
                         color="inherit"
@@ -274,7 +274,7 @@ function ROI({s: serverS}: MyProps) {
                 return [
                     <GridActionsCellItem
                         key="delete"
-                        icon={<DeleteIcon />}
+                        icon={<DeleteIcon sx={{fontSize: 20}}/>}
                         label="Delete"
                         onClick={handleDeleteCircleROIClick(id)}
                         color="inherit"
@@ -340,7 +340,7 @@ function ROI({s: serverS}: MyProps) {
                 return [
                     <GridActionsCellItem
                         key="delete"
-                        icon={<DeleteIcon />}
+                        icon={<DeleteIcon sx={{fontSize: 20}}/>}
                         label="Delete"
                         onClick={handleDeleteAzimROIClick(id)}
                         color="inherit"
@@ -358,7 +358,7 @@ function ROI({s: serverS}: MyProps) {
             {/* Box + Radial (narrow) share the first row; the wide Azimuthal table
                 (up to 8 columns) gets its own full-width row so it stays readable. */}
             <Grid container spacing={3}>
-                <Grid item xs={12} md={6}>
+                <Grid size={{xs: 12, md: 6}}>
                     <strong>Box ROI</strong>
                     <Paper sx={{height: 300, width: '100%', mt: 1}} elevation={0}>
                         <DataGrid
@@ -371,7 +371,7 @@ function ROI({s: serverS}: MyProps) {
                         {render_err(boxErr)}
                     </Paper>
                 </Grid>
-                <Grid item xs={12} md={6}>
+                <Grid size={{xs: 12, md: 6}}>
                     <strong>Radial ROI</strong>
                     <Paper sx={{height: 300, width: '100%', mt: 1}} elevation={0}>
                         <DataGrid
@@ -383,7 +383,7 @@ function ROI({s: serverS}: MyProps) {
                         />{render_err(circleErr)}
                     </Paper>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                     <strong>Azimuthal ROI</strong>
                     <Paper sx={{height: 300, width: '100%', mt: 1}} elevation={0}>
                         <DataGrid

@@ -178,3 +178,10 @@ def test_version_and_card_are_those_of_the_program(shared_broker):
     assert api.version_get() == api.status_get().broker_version == jf.__version__
     assert [card.serial_number for card in api.fpga_status_get()] == ["MOCK1"]
     assert api.config_zeromq_preview_get().socket_address.startswith(f"tcp://{HOST}:")
+
+
+def test_file_writer_without_a_format_uses_the_default(broker):
+    broker.api.config_file_writer_put(jf.FileWriterSettings(format="NXmxLegacy"))
+    assert broker.raw("PUT", "/config/file_writer", {"overwrite": True}).status == 200
+    settings = broker.api.config_file_writer_get()
+    assert settings.overwrite and settings.format == "NXmxVDS"

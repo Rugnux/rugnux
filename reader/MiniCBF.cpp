@@ -45,6 +45,22 @@ std::optional<std::string> Match(const std::string &text, const char *pattern) {
     return m[1].str();
 }
 
+// The header with nothing for std::regex to run away on: it recurses once per matched character, and a
+// long enough run of text or of blank lines takes more stack than a thread has. Blank lines are left out
+// and lines cut at a length no writer comes near.
+std::string BoundedLines(const std::string &text) {
+    constexpr size_t MAX_LINE = 1000;
+    std::string out;
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find_first_of("\r\n", at), text.size());
+        const size_t first = text.find_first_not_of(" \t\f\v", at);
+        if (first < end)
+            out.append(text, at, std::min(end - at, MAX_LINE)) += '\n';
+        at = end + 1;
+    }
+    return out;
+}
+
 // The captures are character classes, not number grammars: "[\d.eE+-]+" matches "." and "+-", and
 // "(\d+)" matches a digit string too long for int64. std::stod and std::stoll answer both with a raw
 // std:: exception, which would leave the format probe below - CanRead catches JFJochException only -
@@ -183,7 +199,8 @@ std::optional<size_t> FindBinarySection(const uint8_t *data, size_t size) {
 }
 
 Header ParseHeader(const char *data, size_t size) {
-    const std::string t(data, size);
+    const std::string full(data, size);
+    const std::string t = BoundedLines(full);
     Header h;
 
     h.detector       = Match(t, R"(#\s*Detector:\s*([^\r\n]+))").value_or("PILATUS");
@@ -193,7 +210,7 @@ Header ParseHeader(const char *data, size_t size) {
     h.thickness_m    = Num(t, R"(sensor,\s*thickness\s+([\d.eE+-]+))");
     h.distance_m     = Num(t, R"(#\s*Detector_distance\s+([\d.eE+-]+))");
     h.beam_x_px      = Num(t, R"(#\s*Beam_xy\s*\(\s*([\d.eE+-]+))");
-    h.beam_y_px      = Num(t, R"(#\s*Beam_xy\s*\([^,]+,\s*([\d.eE+-]+))");
+    h.beam_y_px      = Num(t, R"(#\s*Beam_xy\s*\([^,\r\n]+,\s*([\d.eE+-]+))");
     h.wavelength_A   = Num(t, R"(#\s*Wavelength\s+([\d.eE+-]+))");
     h.start_angle_deg     = Num(t, R"(#\s*Start_angle\s+([\d.eE+-]+))");
     h.angle_increment_deg = Num(t, R"(#\s*Angle_increment\s+([\d.eE+-]+))");
@@ -215,7 +232,7 @@ Header ParseHeader(const char *data, size_t size) {
     // along. Some writers state that instead of an axis name, and it is the only thing a header with
     // no axis table says about the spindle's direction at all.
     h.spindle_along_slow = Match(t, R"(#\s*Oscillation_axis[^\r\n]*\+(SLOW|slow))").has_value();
-    ParseAxisTable(t, h);
+    ParseAxisTable(full, h);
 
     // "# Silicon sensor, ..." / "# CdTe sensor, ...". The rest of the code compares the material
     // against "CdTe" (BraggIntegrationEngine), so an unnormalised "Silicon" would silently give a
@@ -235,7 +252,7 @@ Header ParseHeader(const char *data, size_t size) {
     h.byte_offset = conv.find("x-CBF_BYTE_OFFSET") != std::string::npos;
 
     if (!Match(t, R"(#\s*(Pixel_size))").has_value()) {   // Match returns the first group
-        h.imgcif = imgcif::Parse(t);
+        h.imgcif = imgcif::Parse(full);
         if (h.imgcif.has_value()) {
             h.detector = h.imgcif->detector;
             h.pixel_x_m = std::abs(h.imgcif->fast.increment) * 1e-3;
@@ -326,6 +343,8 @@ void Slurp(const std::string &path, size_t max_bytes, Buffer &buf) {
 // that does not end within it is read again with the large probe, so the result never depends on it.
 constexpr size_t HEADER_FIRST_PROBE_BYTES = 16 * 1024;
 constexpr size_t HEADER_PROBE_BYTES = 256 * 1024;
+// No frame is near this size; a small gzip stream can unpack to any
+constexpr size_t MAX_FILE_BYTES = 1024 * 1024 * 1024;
 
 }  // namespace
 
@@ -349,7 +368,7 @@ namespace {
 // One read of the file, header parsed, dimensions checked. The caller supplies where the pixels go.
 template <class Buffer>
 Header ReadCommon(const std::string &path, Buffer &buf, size_t &binary_start) {
-    Slurp(path, std::numeric_limits<size_t>::max(), buf);
+    Slurp(path, MAX_FILE_BYTES, buf);
     const auto start = FindBinarySection(buf.data(), buf.size());
     if (!start.has_value())
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
@@ -360,7 +379,7 @@ Header ReadCommon(const std::string &path, Buffer &buf, size_t &binary_start) {
     if (!h.byte_offset)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "Unsupported CBF compression in " + path + " (only x-CBF_BYTE_OFFSET)");
-    if (h.nelem <= 0 || h.nx <= 0 || h.ny <= 0 || h.nelem != h.nx * h.ny)
+    if (h.nx <= 0 || h.ny <= 0 || h.nx > INT32_MAX || h.ny > INT32_MAX || h.nelem != h.nx * h.ny)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "Inconsistent image dimensions in " + path);
     // Without a pixel size there is no geometry at all - every resolution, every scattering vector
@@ -379,6 +398,12 @@ Header ReadCommon(const std::string &path, Buffer &buf, size_t &binary_start) {
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               path + " is truncated: " + std::to_string(buf.size() - *start) + " of the "
                               + std::to_string(h.binary_size) + " bytes its header declares");
+
+    // Every pixel takes at least one byte of the stream
+    if (buf.size() - *start < static_cast<size_t>(h.nelem))
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                              path + " is truncated: " + std::to_string(buf.size() - *start)
+                              + " bytes for " + std::to_string(h.nelem) + " pixels");
 
     binary_start = *start;
     return h;

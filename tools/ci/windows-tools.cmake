@@ -4,7 +4,7 @@
 # What the Windows build needs beside Visual Studio, CMake and Ninja, into a directory of its own: CUDA 13.3.0,
 # Qt 6.11.1 and NSIS 3.10, from the archives of their makers. Nothing is installed on the machine.
 #
-#   cmake -DDEST=ci-tools -P docker/windows-tools.cmake
+#   cmake -DDEST=ci-tools -P tools/ci/windows-tools.cmake
 #
 # gives ci-tools/cuda (CUDA_PATH), ci-tools/qt (CMAKE_PREFIX_PATH) and ci-tools/nsis (PATH).
 get_filename_component(DEST "${DEST}" ABSOLUTE)

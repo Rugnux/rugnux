@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-import {memo, ReactNode} from 'react';
+import {Fragment, memo, ReactNode} from 'react';
 
 import Paper from '@mui/material/Paper';
 import {DataGrid, GridCellParams, GridColDef} from "@mui/x-data-grid";
@@ -30,7 +30,7 @@ function EthLinkStatus(count: number, status: number) : ReactNode {
     }
 
     return <>
-        { arr.map(val => Circles(val)) }
+        { arr.map((val, i) => <Fragment key={i}>{Circles(val)}</Fragment>) }
     </>;
 }
 
@@ -97,6 +97,7 @@ function FpgaStatus({s}: MyProps) {
                 initialState={{
                     pagination: { paginationModel: { pageSize: 8 } },
                 }}
+                pageSizeOptions={[8]}
             /> : <div> No FPGA available</div>
         }
     </Paper>

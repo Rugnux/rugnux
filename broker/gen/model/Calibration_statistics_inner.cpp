@@ -33,6 +33,8 @@ Calibration_statistics_inner::Calibration_statistics_inner()
     
 }
 
+Calibration_statistics_inner::~Calibration_statistics_inner() = default;
+
 void Calibration_statistics_inner::validate() const
 {
     std::stringstream msg;

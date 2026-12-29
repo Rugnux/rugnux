@@ -32,7 +32,7 @@ class  Bragg_integration_settings
 {
 public:
     Bragg_integration_settings();
-    virtual ~Bragg_integration_settings() = default;
+    virtual ~Bragg_integration_settings();
 
 
     /// <summary>

@@ -32,7 +32,7 @@ class  Rugnux_live_blob
 {
 public:
     Rugnux_live_blob();
-    virtual ~Rugnux_live_blob() = default;
+    virtual ~Rugnux_live_blob();
 
 
     /// <summary>

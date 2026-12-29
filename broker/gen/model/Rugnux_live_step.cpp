@@ -28,6 +28,8 @@ Rugnux_live_step::Rugnux_live_step()
     
 }
 
+Rugnux_live_step::~Rugnux_live_step() = default;
+
 void Rugnux_live_step::validate() const
 {
     std::stringstream msg;

@@ -24,6 +24,8 @@ Integration_model::Integration_model()
     
 }
 
+Integration_model::~Integration_model() = default;
+
 void Integration_model::validate() const
 {
     std::stringstream msg;

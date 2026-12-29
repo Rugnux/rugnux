@@ -218,7 +218,9 @@ void JFJochViewerMenu::aboutSelected() {
     QString about_text = "<h3>Jungfraujoch Image Viewer</h3>" // Use HTML for improved style
         "<p><b>Version:</b> " + version + "</p>"
         "<p><b>Build:</b> " + QString::fromStdString(jfjoch_build_info(true)).toHtmlEscaped() + "</p>"
-        "<p><b>Copyright:</b> 2019-2025 Paul Scherrer Institute</p>"
+        "<p><img src=':/rugnux.png'> <b>Data processing:</b> "
+        "<a href='https://jungfraujoch.readthedocs.io/en/latest/RUGNUX.html'>Rugnux</a></p>"
+        "<p><b>Copyright:</b> 2019-2026 Paul Scherrer Institute</p>"
         "<p><b>Author:</b> Filip Leonarski &lt;filip.leonarski@psi.ch&gt;</p>"
         "<p><b>Links:</b> <a href='https://jungfraujoch.readthedocs.io'>Documentation</a>, "
        "<a href='https://gitea.psi.ch/mx/jungfraujoch'>Repository</a></p>";

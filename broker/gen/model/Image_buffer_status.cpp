@@ -32,6 +32,8 @@ Image_buffer_status::Image_buffer_status()
     
 }
 
+Image_buffer_status::~Image_buffer_status() = default;
+
 void Image_buffer_status::validate() const
 {
     std::stringstream msg;

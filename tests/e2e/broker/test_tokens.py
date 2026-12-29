@@ -35,6 +35,8 @@ def test_protected_operations(protected):
         assert status(protected, path, "wrong") == 401, path
         for token in ("one", "two"):
             assert status(protected, path, token) == (404 if path in WITHOUT_ANALYSIS else 200), path
+        if "." in path:  # the dot is a dot, not any character
+            assert status(protected, path.replace(".", "_"), "one") == 404, path
     for path in OPEN:
         assert status(protected, path) == 200, path
 

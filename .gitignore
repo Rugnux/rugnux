@@ -4,7 +4,6 @@ build*/
 python-client/
 python-client-async/
 openapi-generator-cli.jar
-openapi-generator-cli-async.jar
 
 # make_doc.sh: rendered HTML (default output dir) and the throw-away venv it builds in. The venv is
 # normally deleted at the end, but stays behind when the build fails.

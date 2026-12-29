@@ -32,6 +32,8 @@ Instrument_metadata::Instrument_metadata()
     
 }
 
+Instrument_metadata::~Instrument_metadata() = default;
+
 void Instrument_metadata::validate() const
 {
     std::stringstream msg;

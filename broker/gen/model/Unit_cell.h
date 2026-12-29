@@ -31,7 +31,7 @@ class  Unit_cell
 {
 public:
     Unit_cell();
-    virtual ~Unit_cell() = default;
+    virtual ~Unit_cell();
 
 
     /// <summary>

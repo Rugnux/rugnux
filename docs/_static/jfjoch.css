@@ -26,6 +26,7 @@
 }
 
 .md-typeset .jfj-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     border: 1px solid var(--jfj-line);
@@ -33,6 +34,14 @@
     border-radius: 6px;
     padding: 0.9em 1.1em 1em;
     background: var(--jfj-surface);
+}
+
+.md-typeset .jfj-card__mark {
+    position: absolute;
+    top: 0.7em;
+    right: 0.9em;
+    height: 2.8em;
+    margin: 0;
 }
 
 .md-typeset .jfj-card__kicker {

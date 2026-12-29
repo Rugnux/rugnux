@@ -1855,3 +1855,44 @@ TEST_CASE("HDF5Writer_DirectBeamInDetectorSpecific", "[HDF5][Full]") {
         REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
     }
 }
+
+TEST_CASE("HDF5Filter_BitshuffleBrokenChunk", "[HDF5][Unit][portable]") {
+    RegisterHDF5Filter();
+    const std::vector<uint32_t> values(1027, 5);        // blocks of 256, then 3 values left over
+    std::vector<uint32_t> read(values.size());
+    std::vector<uint8_t> chunk;
+    for (const auto algorithm: {CompressionAlgorithm::BSHUF_LZ4, CompressionAlgorithm::BSHUF_ZSTD}) {
+        const auto make = [&](const std::vector<uint8_t> *stored) {
+            HDF5File file("scratch_filter.h5");
+            HDF5Dcpl dcpl;
+            dcpl.SetCompression(algorithm, 256);
+            dcpl.SetChunking({values.size()});
+            HDF5DataSet dataset(file, "/data", HDF5DataType(4, false), HDF5DataSpace({values.size()}), dcpl);
+            if (stored)
+                dataset.WriteDirectChunk(stored->data(), stored->size(), {0});
+            else
+                REQUIRE(H5Dwrite(dataset.GetID(), H5T_NATIVE_UINT32, H5S_ALL, H5S_ALL, H5P_DEFAULT, values.data()) >= 0);
+        };
+        const auto readable = [&] {
+            HDF5ReadOnlyFile file("scratch_filter.h5");
+            HDF5DataSet dataset(file, "/data");
+            dataset.ReadDirectChunk(chunk, {0});
+            return H5Dread(dataset.GetID(), H5T_NATIVE_UINT32, H5S_ALL, H5S_ALL, H5P_DEFAULT, read.data()) >= 0;
+        };
+        make(nullptr);
+        REQUIRE(readable());
+        CHECK(read == values);
+
+        const auto good = chunk;
+        for (const size_t n: {size_t(4), size_t(14), good.size() - 1}) {
+            const std::vector<uint8_t> shorter(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(n));
+            make(&shorter);
+            CHECK_FALSE(readable());
+        }
+        auto longer_block = good;
+        longer_block[12] = 0x7f;                        // first byte of the length of the first block
+        make(&longer_block);
+        CHECK_FALSE(readable());
+    }
+    remove("scratch_filter.h5");
+}

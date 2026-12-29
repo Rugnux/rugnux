@@ -33,7 +33,7 @@ class  Rugnux_live_model
 {
 public:
     Rugnux_live_model();
-    virtual ~Rugnux_live_model() = default;
+    virtual ~Rugnux_live_model();
 
 
     /// <summary>

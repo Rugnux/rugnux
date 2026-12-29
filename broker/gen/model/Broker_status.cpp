@@ -35,6 +35,8 @@ Broker_status::Broker_status()
     
 }
 
+Broker_status::~Broker_status() = default;
+
 void Broker_status::validate() const
 {
     std::stringstream msg;

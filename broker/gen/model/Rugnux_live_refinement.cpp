@@ -42,6 +42,8 @@ Rugnux_live_refinement::Rugnux_live_refinement()
     
 }
 
+Rugnux_live_refinement::~Rugnux_live_refinement() = default;
+
 void Rugnux_live_refinement::validate() const
 {
     std::stringstream msg;

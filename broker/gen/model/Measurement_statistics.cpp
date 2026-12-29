@@ -70,6 +70,8 @@ Measurement_statistics::Measurement_statistics()
     
 }
 
+Measurement_statistics::~Measurement_statistics() = default;
+
 void Measurement_statistics::validate() const
 {
     std::stringstream msg;

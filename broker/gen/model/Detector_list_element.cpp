@@ -38,6 +38,8 @@ Detector_list_element::Detector_list_element()
     
 }
 
+Detector_list_element::~Detector_list_element() = default;
+
 void Detector_list_element::validate() const
 {
     std::stringstream msg;

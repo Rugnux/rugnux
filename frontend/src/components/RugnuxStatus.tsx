@@ -35,7 +35,7 @@ function RugnuxStatus() {
         return null;
     if (isError && tokenRequired)
         return (
-            <Grid item xs={12}>
+            <Grid size={12}>
                 <SettingsPanel title="Rugnux live">
                     <Typography>Dataset token required (key button in the top bar)</Typography>
                 </SettingsPanel>
@@ -51,10 +51,10 @@ function RugnuxStatus() {
     const twoColumns = current !== undefined || !!s.verdict || keyRows.length > 0 || s.warnings.length > 0;
 
     return (
-        <Grid item xs={12}>
+        <Grid size={12}>
             <SettingsPanel title="Rugnux live" spacing={2}>
                 <Stack spacing={2} sx={{width: "100%", textAlign: "left"}}>
-                    <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Stack direction="row" spacing={2} useFlexGap sx={{alignItems: "center", flexWrap: "wrap"}}>
                         <StateChip state={s.state}/>
                         <Typography variant="h6" sx={{flexGrow: 1}}>
                             {s.images_received} / {s.images_expected} images · {s.elapsed_s.toFixed(0)} s

@@ -30,6 +30,8 @@ Scan_result::Scan_result()
     
 }
 
+Scan_result::~Scan_result() = default;
+
 void Scan_result::validate() const
 {
     std::stringstream msg;

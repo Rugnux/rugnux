@@ -33,7 +33,7 @@ class  Rotation_axis
 {
 public:
     Rotation_axis();
-    virtual ~Rotation_axis() = default;
+    virtual ~Rotation_axis();
 
 
     /// <summary>

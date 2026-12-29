@@ -1,4 +1,6 @@
 // Copyright 2019-2023 Global Phasing Ltd.
+// Modified for Jungfraujoch: a header position outside the file, a history line starting with
+// blanks and header counts with nothing behind them are handled.
 
 #include <gemmi/mtz.hpp>
 #include <cstring>            // for memcpy
@@ -203,7 +205,8 @@ void Mtz::read_main_headers(AnyStream& stream, std::vector<std::string>* save_he
         int nbatches = simple_atoi(args);
         if (nbatches < 0 || nbatches > 10000000)  // sanity check
           fail("Wrong NCOL header");
-        batches.resize(nbatches);
+        stated_batches = nbatches;
+        batches.resize(std::min(nbatches, 1000));  // the rest as their headers are read
         break;
       }
       case ialpha4_id("CELL"):
@@ -215,7 +218,7 @@ void Mtz::read_main_headers(AnyStream& stream, std::vector<std::string>* save_he
         break;
       case ialpha4_id("SYMI"): {
         nsymop = simple_atoi(args, &args);
-        symops.reserve(nsymop);
+        symops.reserve(std::max(0, std::min(nsymop, 192)));
         simple_atoi(args, &args); // ignore number of primitive operations
         args = skip_word_and_space(skip_blank(args)); // ignore lattice type
         spacegroup_number = simple_atoi(args, &args);
@@ -269,7 +272,7 @@ void Mtz::read_main_headers(AnyStream& stream, std::vector<std::string>* save_he
         // Column group - not used.
         break;
       case ialpha4_id("NDIF"):
-        datasets.reserve(simple_atoi(args));
+        datasets.reserve(std::max(0, std::min(simple_atoi(args), 1000)));
         break;
       case ialpha4_id("PROJ"):
         datasets.emplace_back();
@@ -331,7 +334,7 @@ void Mtz::read_history_and_batch_headers(AnyStream& stream) {
   while (stream.read(buf, 80) && ialpha4_id(buf) != ialpha4_id("MTZE")) {
     if (n_headers != 0) {
       const char* start = skip_blank(buf);
-      const char* end = rtrim_cstr(start, start+80);
+      const char* end = rtrim_cstr(start, buf+80);
       history.emplace_back(start, end);
       --n_headers;
     } else if (ialpha4_id(buf) == ialpha4_id("MTZH")) {
@@ -342,16 +345,18 @@ void Mtz::read_history_and_batch_headers(AnyStream& stream) {
       }
       history.reserve(n_headers);
     } else if (ialpha4_id(buf) == ialpha4_id("MTZB")) {
-      for (Batch& batch : batches) {
+      for (int i = 0; i < stated_batches; ++i) {
         stream.read(buf, 80);
         if (ialpha3_id(buf) != ialpha3_id("BH "))
           fail("Missing BH header");
+        Batch& batch = (size_t)i < batches.size() ? batches[i] : batches.emplace_back();
         const char* args = skip_blank(buf + 2);
         batch.number = simple_atoi(args, &args);
         int total_words = simple_atoi(args, &args);
         int int_words = simple_atoi(args, &args);
         int float_words = simple_atoi(args);
-        if (total_words != int_words + float_words || total_words > 1000)
+        if (int_words < 0 || float_words < 0 || total_words > 1000 ||
+            total_words - int_words != float_words)
           fail("Wrong BH header");
         stream.read(buf, 80); // TITLE
         const char* end = rtrim_cstr(buf + 6, buf+76);
@@ -385,15 +390,20 @@ void Mtz::setup_spacegroup() {
 
 // we should be at byte 80
 void Mtz::read_raw_data(AnyStream& stream, bool do_read) {
+  if (header_offset < 21)
+    fail("Wrong header position in the MTZ file");
   size_t n = size_t(header_offset - 1 - 20);
   if (!do_read) {
     if (!stream.skip(4 * n))
       fail("ignoring mtz data segment failed");
     return;
   }
-  data.resize(n);
-  if (!stream.read(data.data(), 4 * n))
-    fail("Error when reading MTZ data");
+  // in pieces of 256 MB: memory is taken only for data that is in the file
+  for (size_t pos = 0; pos < n; pos = data.size()) {
+    data.resize(std::min(n, pos + (size_t(1) << 26)));
+    if (!stream.read(data.data() + pos, 4 * (data.size() - pos)))
+      fail("Error when reading MTZ data");
+  }
   if (!same_byte_order)
     for (float& f : data)
       swap_four_bytes(&f);

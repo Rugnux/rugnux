@@ -33,6 +33,12 @@ Scottish *loch* or German *Bach* — not a hard *k*.
 
 ## Rugnux
 
+```{image} images/logo/rugnux-logo.svg
+:alt: The Rugnux logo
+:width: 200px
+:align: right
+```
+
 **Piz Rugnux** is a mountain in the Rhaetian Alps of canton Graubünden, in south-eastern
 Switzerland. (*Piz* is the Romansh word for "peak".) It rises above the **Albula line** of the
 **Rhaetian Railway** (*Rhätische Bahn*), part of the "Rhaetian Railway in the Albula / Bernina
@@ -46,6 +52,10 @@ around: pushing a large volume of diffraction data through the analysis pipeline
 
 So the theme is consistent — **Swiss mountains, trains, and throughput** — while keeping the two
 subsystems clearly distinct: *Jungfraujoch* streams, *Rugnux* processes.
+
+The logo shows the night sky over Piz Rugnux as a diffraction image: the moon is the direct beam with its halo ring,
+and the stars sit on a reciprocal lattice. Below are the viaducts of the Albula line, with a red train running into the
+spiral tunnel.
 
 **Pronunciation (Romansh):** *Piz Rugnux* ≈ **peets roo-NYOOKS**.
 The "gn" is a soft palatal *ñ*, as in *canyon* or Italian *gnocchi*, not two separate sounds.

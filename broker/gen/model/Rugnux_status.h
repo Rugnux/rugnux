@@ -31,7 +31,7 @@ class  Rugnux_status
 {
 public:
     Rugnux_status();
-    virtual ~Rugnux_status() = default;
+    virtual ~Rugnux_status();
 
 
     /// <summary>

@@ -69,6 +69,8 @@ Rugnux_live_status::Rugnux_live_status()
     
 }
 
+Rugnux_live_status::~Rugnux_live_status() = default;
+
 void Rugnux_live_status::validate() const
 {
     std::stringstream msg;

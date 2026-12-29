@@ -32,7 +32,7 @@ class  File_writer_settings
 {
 public:
     File_writer_settings();
-    virtual ~File_writer_settings() = default;
+    virtual ~File_writer_settings();
 
 
     /// <summary>

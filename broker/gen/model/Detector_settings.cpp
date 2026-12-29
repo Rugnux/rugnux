@@ -54,6 +54,8 @@ Detector_settings::Detector_settings()
     
 }
 
+Detector_settings::~Detector_settings() = default;
+
 void Detector_settings::validate() const
 {
     std::stringstream msg;

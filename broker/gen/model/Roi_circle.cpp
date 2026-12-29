@@ -28,6 +28,8 @@ Roi_circle::Roi_circle()
     
 }
 
+Roi_circle::~Roi_circle() = default;
+
 void Roi_circle::validate() const
 {
     std::stringstream msg;

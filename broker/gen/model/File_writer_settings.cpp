@@ -27,6 +27,8 @@ File_writer_settings::File_writer_settings()
     
 }
 
+File_writer_settings::~File_writer_settings() = default;
+
 void File_writer_settings::validate() const
 {
     std::stringstream msg;

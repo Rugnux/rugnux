@@ -79,7 +79,7 @@ ADD_LIBRARY(JFJochCommon STATIC
         CpuFFT.cpp CpuFFT.h
         DiffractionExperiment.cpp DiffractionExperiment.h
         RawToConvertedGeometry.h
-        JFJochException.h
+        JFJochException.h ParseJSON.h
         Definitions.h
         ThreadSafeFIFO.h
         DiffractionSpot.cpp DiffractionSpot.h

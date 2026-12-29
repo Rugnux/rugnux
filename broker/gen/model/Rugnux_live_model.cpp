@@ -58,6 +58,8 @@ Rugnux_live_model::Rugnux_live_model()
     
 }
 
+Rugnux_live_model::~Rugnux_live_model() = default;
+
 void Rugnux_live_model::validate() const
 {
     std::stringstream msg;

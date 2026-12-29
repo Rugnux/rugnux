@@ -26,6 +26,8 @@ Plot::Plot()
     
 }
 
+Plot::~Plot() = default;
+
 void Plot::validate() const
 {
     std::stringstream msg;

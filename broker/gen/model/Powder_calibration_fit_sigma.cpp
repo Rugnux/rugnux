@@ -38,6 +38,8 @@ Powder_calibration_fit_sigma::Powder_calibration_fit_sigma()
     
 }
 
+Powder_calibration_fit_sigma::~Powder_calibration_fit_sigma() = default;
+
 void Powder_calibration_fit_sigma::validate() const
 {
     std::stringstream msg;

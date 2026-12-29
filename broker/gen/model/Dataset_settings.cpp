@@ -97,6 +97,8 @@ Dataset_settings::Dataset_settings()
     
 }
 
+Dataset_settings::~Dataset_settings() = default;
+
 void Dataset_settings::validate() const
 {
     std::stringstream msg;

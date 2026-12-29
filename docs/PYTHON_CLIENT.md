@@ -10,6 +10,9 @@ The broker's REST API has a generated Python client, published on PyPI as
 - [DefaultApi](python_client/docs/DefaultApi.md) — the full endpoint reference, with a generated
   example per call.
 
+It needs Python 3.11 or newer. Like most programs, it uses the proxy that the environment names (`http_proxy`); if the
+broker is not reached through it, add the broker's host to `no_proxy`, or set `proxy = None` on the `Configuration`.
+
 A protected dataset (one started with `tokens`) is read with the token as the client's bearer
 credential:
 
@@ -30,7 +33,7 @@ would otherwise be most of it.
 For asyncio code the same API is generated a second time as `jfjoch-client-async` (import
 `jfjoch_client_async`), on [httpx2](https://github.com/pydantic/httpx2) - Pydantic's maintained
 continuation of httpx. Every endpoint is a coroutine; the endpoints, models and their names are
-the ones of `jfjoch-client`, so the reference pages above apply. It needs Python 3.11 or newer.
+the ones of `jfjoch-client`, so the reference pages above apply.
 
 A release uploads it to the Gitea package index, and to pypi.org as well if CI's PyPI token can
 create the new project there. From the Gitea index (dependencies still come from pypi.org):

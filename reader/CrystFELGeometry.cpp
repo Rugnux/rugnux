@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -31,6 +33,32 @@ std::string Trim(const std::string &s) {
 [[noreturn]] void Refuse(const std::string &filename, const std::string &key, const std::string &why) {
     throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                           filename + ": '" + key + "' " + why + "; this geometry is not read");
+}
+
+// A number; what follows it is not looked at.
+double Number(const std::string &filename, const std::string &key, const std::string &text) {
+    double v = NAN;
+    try {
+        v = std::stod(text);
+    } catch (const std::exception &) {}
+    if (!std::isfinite(v))
+        Refuse(filename, key, "has a value that is not a number (" + text + ")");
+    return v;
+}
+
+int64_t Integer(const std::string &filename, const std::string &key, const std::string &text) {
+    const double v = Number(filename, key, text);
+    if (std::fabs(v) > INT32_MAX)
+        Refuse(filename, key, "is out of range (" + text + ")");
+    return static_cast<int64_t>(v);
+}
+
+uint32_t Bits(const std::string &filename, const std::string &key, const std::string &text) {
+    try {
+        return static_cast<uint32_t>(std::stoul(text, nullptr, 0));
+    } catch (const std::exception &) {
+        Refuse(filename, key, "has a value that is not a set of bits (" + text + ")");
+    }
 }
 
 // "0.1 m", "70.5 mm", "/LCLS/detector_1/EncoderValue", "9.3 keV": a number or a path, with an optional
@@ -76,11 +104,13 @@ const std::map<std::string, double> LENGTH_UNITS = {{"", 1.0}, {"m", 1.0}, {"mm"
 // out of the detector plane (a z component) is not read: it would be placed flat.
 void ParseDirection(const std::string &filename, const std::string &key, const std::string &txt,
                     double &x, double &y) {
+    if (txt.size() > 1000)   // std::regex recurses once per matched character
+        Refuse(filename, key, "is too long");
     x = 0;
     y = 0;
     static const std::regex term(R"(([+-]?)\s*([0-9.]*(?:[eE][+-]?[0-9]+)?)\s*([xyz]))");
     for (auto it = std::sregex_iterator(txt.begin(), txt.end(), term); it != std::sregex_iterator(); ++it) {
-        double v = (*it)[2].str().empty() ? 1.0 : std::stod((*it)[2].str());
+        double v = (*it)[2].str().empty() ? 1.0 : Number(filename, key, (*it)[2].str());
         if ((*it)[1] == "-")
             v = -v;
         if ((*it)[3] == "x")
@@ -104,18 +134,18 @@ const std::set<std::string> REFUSED = {"detector_shift_x", "detector_shift_y"};
 // Sets one panel property; false if the key is not one. Where the panel is - its pixel range, axes,
 // corner, pixel size, depth offset and camera length - and which of its pixels are left out.
 bool SetPanel(const std::string &filename, Panel &p, const std::string &key, const std::string &value) {
-    if (key == "min_fs") p.min_fs = std::stoll(value);
-    else if (key == "max_fs") p.max_fs = std::stoll(value);
-    else if (key == "min_ss") p.min_ss = std::stoll(value);
-    else if (key == "max_ss") p.max_ss = std::stoll(value);
+    if (key == "min_fs") p.min_fs = Integer(filename, key, value);
+    else if (key == "max_fs") p.max_fs = Integer(filename, key, value);
+    else if (key == "min_ss") p.min_ss = Integer(filename, key, value);
+    else if (key == "max_ss") p.max_ss = Integer(filename, key, value);
     else if (key == "fs") ParseDirection(filename, key, value, p.fs_x, p.fs_y);
     else if (key == "ss") ParseDirection(filename, key, value, p.ss_x, p.ss_y);
-    else if (key == "corner_x") p.corner_x = std::stod(value);
-    else if (key == "corner_y") p.corner_y = std::stod(value);
-    else if (key == "res") p.res = std::stod(value);
+    else if (key == "corner_x") p.corner_x = Number(filename, key, value);
+    else if (key == "corner_y") p.corner_y = Number(filename, key, value);
+    else if (key == "res") p.res = Number(filename, key, value);
     else if (key == "clen") p.clen = ParseValue(filename, key, value, LENGTH_UNITS, 1e-3);
-    else if (key == "coffset") p.coffset = std::stod(value);
-    else if (key == "mask_edge_pixels") p.mask_edge_pixels = std::stoll(value);
+    else if (key == "coffset") p.coffset = Number(filename, key, value);
+    else if (key == "mask_edge_pixels") p.mask_edge_pixels = Integer(filename, key, value);
     else if (key == "no_index") p.no_index = value == "1" || value == "true";
     else
         return false;
@@ -126,7 +156,7 @@ bool SetPanel(const std::string &filename, Panel &p, const std::string &key, con
 // mask, mask_file, mask_good and mask_bad are mask 0's). Sets the one the key names; false if the key
 // is not a mask key.
 using Masks = std::array<xfel::Mask, 8>;
-bool SetMask(Masks &masks, const std::string &key, const std::string &value) {
+bool SetMask(const std::string &filename, Masks &masks, const std::string &key, const std::string &value) {
     static const std::map<std::string, std::string> OLD = {
         {"mask", "data"}, {"mask_file", "file"}, {"mask_good", "goodbits"}, {"mask_bad", "badbits"}};
     static const std::regex CURRENT(R"(mask([0-7])_(data|file|goodbits|badbits))");
@@ -142,23 +172,23 @@ bool SetMask(Masks &masks, const std::string &key, const std::string &value) {
         return false;
     if (field == "data") masks[n].data = value;
     else if (field == "file") masks[n].file = value;
-    else if (field == "goodbits") masks[n].good = static_cast<uint32_t>(std::stoul(value, nullptr, 0));
-    else masks[n].bad = static_cast<uint32_t>(std::stoul(value, nullptr, 0));
+    else if (field == "goodbits") masks[n].good = Bits(filename, key, value);
+    else masks[n].bad = Bits(filename, key, value);
     return true;
 }
 
 // Sets one property of a bad region: a box in the laboratory plane (min_x .. max_y, in pixels) or a
 // pixel range in the stored frame (min_fs .. max_ss, inclusive) on one panel - or, in the old syntax,
 // with no panel, on the whole frame. False if the key is not one.
-bool SetBad(xfel::BadRegion &b, const std::string &key, const std::string &value) {
-    if (key == "min_x") b.min_x = std::stod(value);
-    else if (key == "max_x") b.max_x = std::stod(value);
-    else if (key == "min_y") b.min_y = std::stod(value);
-    else if (key == "max_y") b.max_y = std::stod(value);
-    else if (key == "min_fs") b.min_fs = std::stoll(value);
-    else if (key == "max_fs") b.max_fs = std::stoll(value);
-    else if (key == "min_ss") b.min_ss = std::stoll(value);
-    else if (key == "max_ss") b.max_ss = std::stoll(value);
+bool SetBad(const std::string &filename, xfel::BadRegion &b, const std::string &key, const std::string &value) {
+    if (key == "min_x") b.min_x = Number(filename, key, value);
+    else if (key == "max_x") b.max_x = Number(filename, key, value);
+    else if (key == "min_y") b.min_y = Number(filename, key, value);
+    else if (key == "max_y") b.max_y = Number(filename, key, value);
+    else if (key == "min_fs") b.min_fs = Integer(filename, key, value);
+    else if (key == "max_fs") b.max_fs = Integer(filename, key, value);
+    else if (key == "min_ss") b.min_ss = Integer(filename, key, value);
+    else if (key == "max_ss") b.max_ss = Integer(filename, key, value);
     else if (key == "panel") b.panel = value;
     else
         return false;
@@ -199,7 +229,7 @@ xfel::Layout Read(const std::string &filename, std::vector<std::string> &ignored
         if (slash == std::string::npos) {
             if (key == "data") geom.data = value;
             else if (key.starts_with("dim")) dims[key] = value;
-            else if (!SetPanel(filename, defaults, key, value) && !SetMask(default_masks, key, value)
+            else if (!SetPanel(filename, defaults, key, value) && !SetMask(filename, default_masks, key, value)
                      && !Bookkeeping(key))
                 ignored.push_back(key);
             continue;
@@ -213,7 +243,7 @@ xfel::Layout Read(const std::string &filename, std::vector<std::string> &ignored
                 bad_index[name] = geom.bad.size();
                 geom.bad.emplace_back();
             }
-            if (!SetBad(geom.bad[bad_index[name]], prop, value))
+            if (!SetBad(filename, geom.bad[bad_index[name]], prop, value))
                 ignored.push_back(key);
             continue;
         }
@@ -234,7 +264,7 @@ xfel::Layout Read(const std::string &filename, std::vector<std::string> &ignored
             panel_masks.push_back(default_masks);
         }
         const size_t n = panel_index[name];
-        if (!SetPanel(filename, geom.panels[n], prop, value) && !SetMask(panel_masks[n], prop, value)
+        if (!SetPanel(filename, geom.panels[n], prop, value) && !SetMask(filename, panel_masks[n], prop, value)
             && !Bookkeeping(prop))
             ignored.push_back(key);
     }
@@ -255,6 +285,9 @@ xfel::Layout Read(const std::string &filename, std::vector<std::string> &ignored
         if (!(p.res > 0))
             throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                                   filename + ": panel " + p.name + " has no pixel size (res)");
+        if (p.min_fs < 0 || p.min_ss < 0 || p.max_fs < p.min_fs || p.max_ss < p.min_ss)
+            throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                                  filename + ": panel " + p.name + " has no valid pixel range (min_fs .. max_ss)");
     }
 
     // Each mask once for the whole frame where every panel has it alike (the usual case: stated once,

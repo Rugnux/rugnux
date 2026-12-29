@@ -929,7 +929,7 @@ def cmd_e2e(a, site):
             "nullmodel": False, "e2e": "steps" if names else "all", "e2e_set": a.set}
     label = a.label or os.path.basename(e2e.file_of(a.set, ""))
     run_dir = run_sets(site, sets, [man["arm"]], a.rugnux, a.build_dir, label, opts, "end-to-end test", None)
-    finish_e2e(json.load(open(os.path.join(run_dir, e2e.RESULTS))))
+    finish_e2e(json.load(open(os.path.join(run_dir, e2e.RESULTS))), a.right_only)
 
 
 def cmd_e2e_check(a, site):
@@ -947,9 +947,9 @@ def cmd_e2e_bless(a, site):
     print("\n".join(e2e.bless(a.run, json.load(open(os.path.join(a.run, "results.json"))))) or "nothing moved")
 
 
-def finish_e2e(checks):
+def finish_e2e(checks, right_only=False):
     print("\n" + e2e.console(checks), flush=True)
-    if e2e.failed(checks):
+    if any(c["kind"] != "blessed" or not right_only for _, c in e2e.failed(checks)):
         sys.exit(1)
 
 
@@ -1380,6 +1380,8 @@ def main():
                     help="800: the first 800 images and everything the program does (e2e.json, the default); full: all "
                          "3600 images with the commands of the documentation (e2e_full.json)")
     ee.add_argument("--steps", help="comma-separated steps of the set (default: all this device is fast enough for)")
+    ee.add_argument("--right-only", action="store_true",
+                    help="fail on the `right` limits only; the `blessed` ones, the values of Linux, are still reported")
     ee.add_argument("--runs-root")
     ec = sub.add_parser("e2e-check", help="hold a finished end-to-end run to today's e2e.json again")
     ec.add_argument("run")

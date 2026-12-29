@@ -28,6 +28,8 @@ Zeromq_preview_settings::Zeromq_preview_settings()
     
 }
 
+Zeromq_preview_settings::~Zeromq_preview_settings() = default;
+
 void Zeromq_preview_settings::validate() const
 {
     std::stringstream msg;

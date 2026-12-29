@@ -102,11 +102,13 @@ function NumberTextField({start_val, default: defaultValue, label, callback, cou
                       onChange={updateValue}
                       value={text}
                       disabled={disabled}
-                      InputProps={{
-                          inputProps: {
+                      slotProps={{
+                          htmlInput: {
                               style: {textAlign: 'right'}
                           },
-                          endAdornment: unitsNode(units)
+                          input: {
+                              endAdornment: unitsNode(units)
+                          }
                       }}/>
 }
 

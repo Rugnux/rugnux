@@ -44,6 +44,8 @@ Spot_finding_settings::Spot_finding_settings()
     
 }
 
+Spot_finding_settings::~Spot_finding_settings() = default;
+
 void Spot_finding_settings::validate() const
 {
     std::stringstream msg;

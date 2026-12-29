@@ -25,6 +25,8 @@ Detector_list::Detector_list()
     
 }
 
+Detector_list::~Detector_list() = default;
+
 void Detector_list::validate() const
 {
     std::stringstream msg;

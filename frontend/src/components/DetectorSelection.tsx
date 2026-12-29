@@ -54,7 +54,7 @@ function DetectorSelection({s}: MyProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const handleChange = (event : SelectChangeEvent<String>) => {
+    const handleChange = (event : SelectChangeEvent<string>) => {
         setChoice(String(event.target.value).toString());
     };
 

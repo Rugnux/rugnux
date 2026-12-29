@@ -31,7 +31,7 @@ class  Powder_calibration_spot_check
 {
 public:
     Powder_calibration_spot_check();
-    virtual ~Powder_calibration_spot_check() = default;
+    virtual ~Powder_calibration_spot_check();
 
 
     /// <summary>

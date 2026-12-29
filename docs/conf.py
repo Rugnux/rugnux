@@ -36,7 +36,7 @@ root_doc = 'documentation'
 templates_path = ['_templates']
 # docs/review/ is gitignored working material (review reports, work plans); Sphinx renders
 # whatever is on disk, so without this a local review file would become a published page.
-exclude_patterns = ['review']
+exclude_patterns = ['review', 'images/logo/README.md']
 
 myst_enable_extensions = [
     'linkify',
@@ -69,7 +69,9 @@ mathjax3_config = {
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = 'sphinx_material'
-html_static_path = ['../broker/redoc-static.html', '_static']
+# The main address of the documentation: the canonical link of every page, whichever site serves it.
+html_baseurl = 'https://rugnux.github.io/'
+html_static_path = ['../broker/redoc-static.html', '_static', 'images/logo/rugnux-icon.svg']
 # The home page's program cards and the download pages' buttons (docs/_static); the script asks
 # the Gitea API for the release of this `release` version and checks the buttons against its assets.
 html_css_files = ['jfjoch.css']

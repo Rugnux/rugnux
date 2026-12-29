@@ -40,6 +40,8 @@ Image_format_settings::Image_format_settings()
     
 }
 
+Image_format_settings::~Image_format_settings() = default;
+
 void Image_format_settings::validate() const
 {
     std::stringstream msg;

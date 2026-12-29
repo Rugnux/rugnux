@@ -46,6 +46,8 @@ Rugnux_live_stills::Rugnux_live_stills()
     
 }
 
+Rugnux_live_stills::~Rugnux_live_stills() = default;
+
 void Rugnux_live_stills::validate() const
 {
     std::stringstream msg;

@@ -32,7 +32,7 @@ class  Azim_int_settings
 {
 public:
     Azim_int_settings();
-    virtual ~Azim_int_settings() = default;
+    virtual ~Azim_int_settings();
 
 
     /// <summary>

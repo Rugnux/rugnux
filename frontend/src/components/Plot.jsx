@@ -5,13 +5,12 @@
 // Not using TypeScript, as plotly is not TypeScript :(
 
 import {useEffect, useRef} from "react";
-import reactPlotlyFactory from "react-plotly.js/factory";
-import Plotly from "plotly.js-cartesian-dist-min";
+import createPlotlyComponent from "react-plotly.js/factory";
+// plotly.js is the cartesian bundle: package.json installs plotly.js-cartesian-dist-min under that name,
+// which is also what satisfies react-plotly.js's peer dependency
+import Plotly from "plotly.js";
 
-// react-plotly.js is CommonJS (exports.default); in a "type": "module" package Vite 8 gives the default
-// import as its module.exports, as Node does, so the factory is the .default of that - and the import
-// itself where an interop has already unwrapped it.
-const PlotlyPlot = (reactPlotlyFactory.default ?? reactPlotlyFactory)(Plotly);
+const PlotlyPlot = createPlotlyComponent(Plotly);
 
 // Plotly's `responsive` config follows the window only; a plot's own box also changes when the
 // drawer opens or closes, so the plot is redrawn to its box whenever that resizes.
@@ -25,7 +24,10 @@ function Plot(props) {
         observer.current.observe(graphDiv);
         props.onInitialized?.(figure, graphDiv);
     };
-    return <PlotlyPlot {...props} onInitialized={onInitialized}/>;
+    // The defaults of Plotly 3, which Plotly 4 changed: no "Share chart" button (it uploads the data to
+    // cloud.plotly.com), and a downloaded image is called newplot.png
+    const config = {showSendToCloud: false, toImageButtonOptions: {filename: "newplot"}, ...props.config};
+    return <PlotlyPlot {...props} config={config} onInitialized={onInitialized}/>;
 }
 
 export default Plot;

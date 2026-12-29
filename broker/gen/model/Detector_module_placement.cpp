@@ -28,6 +28,8 @@ Detector_module_placement::Detector_module_placement()
     
 }
 
+Detector_module_placement::~Detector_module_placement() = default;
+
 void Detector_module_placement::validate() const
 {
     std::stringstream msg;

@@ -31,6 +31,8 @@ Grid_scan::Grid_scan()
     
 }
 
+Grid_scan::~Grid_scan() = default;
+
 void Grid_scan::validate() const
 {
     std::stringstream msg;

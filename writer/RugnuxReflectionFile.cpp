@@ -170,6 +170,8 @@ RugnuxReflections RugnuxReflectionsFromMtz(const gemmi::Mtz &mtz, const std::str
         }
         if (!std::isfinite(v))
             continue;
+        if (!(std::max({std::fabs(row[0]), std::fabs(row[1]), std::fabs(row[2])}) <= INT16_MAX))
+            throw std::runtime_error(name + " holds a reflection whose Miller indices are out of range");
         MergedReflection m;
         m.h = static_cast<int32_t>(row[0]);
         m.k = static_cast<int32_t>(row[1]);

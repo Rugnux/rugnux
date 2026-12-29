@@ -636,6 +636,10 @@ DatasetSettings Convert(const org::openapitools::server::model::Dataset_settings
 
     ret.ImagesPerTrigger(input.getImagesPerTrigger());
     ret.NumTriggers(input.getNtrigger());
+    // The scan result keeps a record per image
+    if (ret.GetImageNumPerTrigger() * ret.GetNumTriggers() > 10*1000*1000)
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                              "images_per_trigger times ntrigger above 10,000,000 images");
 
     if (input.runNumberIsSet())
         ret.RunNumber(input.getRunNumber());
@@ -876,7 +880,8 @@ org::openapitools::server::model::File_writer_settings Convert(const FileWriterS
 FileWriterSettings Convert(const org::openapitools::server::model::File_writer_settings &input) {
     FileWriterSettings ret;
     ret.OverwriteExistingFiles(input.isOverwrite());
-    ret.FileFormat(Convert(input.getFormat()));
+    if (input.formatIsSet())
+        ret.FileFormat(Convert(input.getFormat()));
     return ret;
 }
 

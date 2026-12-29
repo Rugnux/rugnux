@@ -38,10 +38,10 @@ function RugnuxStills({st}: { st: rugnux_live_stills }) {
 
     return (
         <Stack spacing={2}>
-            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{alignItems: "center", flexWrap: "wrap"}}>
                 <Typography sx={{fontWeight: 700, fontSize: "1.25rem"}}>Pre-pass</Typography>
                 <Chip label={st.prepass} color={PREPASS_COLOUR[st.prepass]}/>
-                <Typography color="text.secondary">
+                <Typography sx={{color: "text.secondary"}}>
                     {st.prepass === "Holding" && `holding ${st.images_held} / ${st.images_needed} images`}
                     {st.prepass === "Running" && `on the first ${st.images_held} images`}
                     {st.prepass_s !== undefined && `on ${st.images_held} images in ${st.prepass_s.toFixed(1)} s`}

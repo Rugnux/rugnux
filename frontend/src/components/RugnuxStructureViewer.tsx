@@ -38,6 +38,8 @@ type Kind = 'twofofc' | 'fofc' | 'anom';
 const MAP_NAME: Record<Kind, '2fofc' | 'fofc' | 'anom'> = {twofofc: '2fofc', fofc: 'fofc', anom: 'anom'};
 // The 2Fo-Fc mesh dimmed, so that the cartoon (whole model) and the difference density (at a peak) show through it
 const TWOFOFC_ALPHA = {model: 0.35, peak: 0.5};
+// aaredb factory defaults (state/viewerDefaults.ts:16-23); anomalous as a difference map, +4 sigma
+const SIGMA: Record<Kind, number> = {twofofc: 1.0, fofc: 3.0, anom: 4.0};
 const KIND_WORD: Record<rugnux_live_blob['kind'], string> = {
     ION: 'ion', WATER: 'water', LIGAND: 'ligand', MODEL_ERROR: 'model error', UNASSIGNED: 'unassigned'};
 
@@ -99,8 +101,6 @@ function RugnuxStructureViewer({resultKey, anomalous, anomalousSignal, fill, pea
     const [revealed, setRevealed] = useState(false);
     const stageRef = useRef<HTMLDivElement>(null);
 
-    // aaredb factory defaults (state/viewerDefaults.ts:16-23); anomalous as a difference map, +4 sigma
-    const SIGMA: Record<Kind, number> = {twofofc: 1.0, fofc: 3.0, anom: 4.0};
     const REPR: ReprMode = 'cartoon';
     const [show, setShow] = useState<Record<Kind, boolean>>({twofofc: true, fofc: true, anom: anomalousSignal});
     const showRef = useRef(show);

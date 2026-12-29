@@ -30,6 +30,8 @@ Plots::Plots()
     
 }
 
+Plots::~Plots() = default;
+
 void Plots::validate() const
 {
     std::stringstream msg;

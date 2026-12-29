@@ -31,7 +31,7 @@ class  Plot_unit_x
 {
 public:
     Plot_unit_x();
-    virtual ~Plot_unit_x() = default;
+    virtual ~Plot_unit_x();
 
     enum class ePlot_unit_x {
     // To have a valid default value.

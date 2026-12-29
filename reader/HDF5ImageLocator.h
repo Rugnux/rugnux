@@ -55,9 +55,12 @@ public:
         std::vector<LegacyFile> legacy_files;
         size_t images_per_file = 1;
         std::vector<HDF5VirtualDatasetMapping> vds_mappings;
+        size_t width = 0, height = 0;   // of an image, in every data file
     };
 
     void Configure(Layout layout);
+    [[nodiscard]] size_t GetWidth() const { return layout_.width; }
+    [[nodiscard]] size_t GetHeight() const { return layout_.height; }
     // An image of a legacy data file the master links to but that could not be read: a gap in the sweep.
     [[nodiscard]] bool IsGap(int64_t global_image) const;
     void Clear();

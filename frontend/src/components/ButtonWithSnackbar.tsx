@@ -47,7 +47,7 @@ function ButtonWithSnackbar({input, disabled, path, text, color, variant, sx, me
                 response.text().then((val: string) => {
                     try {
                         printError(JSON.parse(val).msg);
-                    } catch (e) {
+                    } catch {
                         printError("500: Unknown error");
                     }
                 });
@@ -62,7 +62,7 @@ function ButtonWithSnackbar({input, disabled, path, text, color, variant, sx, me
         }).then(handleResponse);
     };
 
-    const handleClose = (event?: SyntheticEvent | Event, reason?: SnackbarCloseReason) => {
+    const handleClose = (_event?: SyntheticEvent | Event | null, reason?: SnackbarCloseReason) => {
         if (reason === 'clickaway') {
             return;
         }

@@ -6,9 +6,23 @@
 #include "CborUtil.h"
 #include "../compression/JFJochDecompress.h"
 #include "../compression/JFJochGzip.h"
-#include <nlohmann/json.hpp>
+#include "../common/DetectorGeometryFixed.h"
+#include "../common/ParseJSON.h"
 
 namespace {
+    // tinycbor only asserts that there is a value to step over, and that what is entered is an array or a map
+    void Advance(CborValue &value) {
+        if (cbor_value_at_end(&value))
+            throw JFJochException(JFJochExceptionCategory::CBORError, "Value missing");
+        cborErr(cbor_value_advance(&value));
+    }
+
+    void EnterContainer(const CborValue *value, CborValue *inside) {
+        if (!cbor_value_is_container(value))
+            throw JFJochException(JFJochExceptionCategory::CBORError, "Array or map expected");
+        cborErr(cbor_value_enter_container(value, inside));
+    }
+
     std::string GetCBORString(CborValue &value) {
         if (!cbor_value_is_text_string(&value))
             throw JFJochException(JFJochExceptionCategory::CBORError, "String expected");
@@ -20,7 +34,7 @@ namespace {
         len = s.size();
         cborErr(cbor_value_copy_text_string(&value, s.data(), &len, nullptr));
         s[len] = 0;
-        cborErr(cbor_value_advance(&value));
+        Advance(value);
         return {s.data()};
     }
 
@@ -29,7 +43,7 @@ namespace {
             throw JFJochException(JFJochExceptionCategory::CBORError, "Integer expected");
         int64_t tmp;
         cborErr(cbor_value_get_int64(&value, &tmp));
-        cborErr(cbor_value_advance(&value));
+        Advance(value);
         return tmp;
     }
 
@@ -39,7 +53,7 @@ namespace {
             throw JFJochException(JFJochExceptionCategory::CBORError, "Unsigned integer expected");
         uint64_t tmp;
         cborErr(cbor_value_get_uint64(&value, &tmp));
-        cborErr(cbor_value_advance(&value));
+        Advance(value);
         return tmp;
     }
 
@@ -47,17 +61,17 @@ namespace {
         if (cbor_value_is_double(&value)) {
             double tmp;
             cborErr(cbor_value_get_double(&value, &tmp));
-            cborErr(cbor_value_advance(&value));
+            Advance(value);
             return static_cast<float>(tmp);
         } else if (cbor_value_is_float(&value)) {
             float tmp;
             cborErr(cbor_value_get_float(&value, &tmp));
-            cborErr(cbor_value_advance(&value));
+            Advance(value);
             return tmp;
         } else if (cbor_value_is_half_float(&value)) {
             float tmp;
             cborErr(cbor_value_get_half_float_as_float(&value, &tmp));
-            cborErr(cbor_value_advance(&value));
+            Advance(value);
             return tmp;
         }
         throw JFJochException(JFJochExceptionCategory::CBORError, "Float expected");
@@ -67,7 +81,7 @@ namespace {
         if (cbor_value_is_double(&value)) {
             double tmp;
             cborErr(cbor_value_get_double(&value, &tmp));
-            cborErr(cbor_value_advance(&value));
+            Advance(value);
             return tmp;
         }
         return GetCBORFloat(value);
@@ -80,7 +94,7 @@ namespace {
         }
         bool tmp;
         cborErr(cbor_value_get_boolean(&value, &tmp));
-        cborErr(cbor_value_advance(&value));
+        Advance(value);
         return tmp;
     }
 
@@ -89,7 +103,7 @@ namespace {
             throw JFJochException(JFJochExceptionCategory::CBORError, "Tag expected");
         CborTag tmp;
         cborErr(cbor_value_get_tag(&value, &tmp));
-        cborErr(cbor_value_advance(&value));
+        Advance(value);
         return tmp;
     }
 
@@ -136,7 +150,7 @@ namespace {
         if (GetCBORArrayLen(value) != 3)
             throw JFJochException(JFJochExceptionCategory::CBORError, "Vector of 3 elements expected");
 
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         c.x = GetCBORFloat(array_value);
         c.y = GetCBORFloat(array_value);
         c.z = GetCBORFloat(array_value);
@@ -151,7 +165,7 @@ namespace {
                                   "Rational number expects array of 2 elements");
         CborValue array_value;
 
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         ret.first = GetCBORUInt(array_value);
         ret.second = GetCBORUInt(array_value);
         cborErr(cbor_value_leave_container(&value, &array_value));
@@ -165,7 +179,7 @@ namespace {
 
         std::map<std::string, float> ret;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             auto val = GetCBORFloat(map_value);
@@ -179,7 +193,7 @@ namespace {
         UnitCell unit_cell{};
 
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
 
@@ -196,7 +210,7 @@ namespace {
             else if (key == "gamma")
                 unit_cell.gamma = GetCBORFloat(map_value);
             else
-                cbor_value_advance(&map_value);
+                Advance(map_value);
         }
         cborErr(cbor_value_leave_container(&value, &map_value));
 
@@ -207,7 +221,7 @@ namespace {
         std::vector<uint64_t> ret;
         CborValue array_value;
 
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         while (!cbor_value_at_end(&array_value))
             ret.push_back(GetCBORUInt(array_value));
 
@@ -244,7 +258,7 @@ namespace {
         else
             throw JFJochException(JFJochExceptionCategory::CBORError, "Something wrong with byte string tag");
 
-        cborErr(cbor_value_advance(&value));
+        Advance(value);
         return {ptr, len};
     }
 
@@ -257,7 +271,7 @@ namespace {
         if (GetCBORArrayLen(value) != 3)
             throw JFJochException(JFJochExceptionCategory::CBORError, "Compressed text must be an array of 3");
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         if (GetCBORString(array_value) != "gzip")
             throw JFJochException(JFJochExceptionCategory::CBORError, "Unsupported text compression");
         GetCBORUInt(array_value); // element size, 1
@@ -297,7 +311,7 @@ namespace {
         if (GetCBORTag(value) != TagDECTRISCompression)
             throw JFJochException(JFJochExceptionCategory::CBORError, "Unsupported tag");
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         auto algorithm_text = GetCBORString(array_value);
         CompressionAlgorithm algorithm;
         if (algorithm_text == "bslz4")
@@ -314,6 +328,8 @@ namespace {
         if (len < 12)
             throw JFJochException(JFJochExceptionCategory::CBORError, "Compressed array too short");
         size_t nelements = bshuf_read_uint64_BE(const_cast<uint8_t *>(ptr)) / sizeof(uint32_t);
+        if (nelements > DetectorGeometryFixed::MAX_PIXELS)
+            throw JFJochException(JFJochExceptionCategory::CBORError, "Compressed array too large");
         JFJochDecompress(v, algorithm, ptr, len, nelements);
     }
 
@@ -373,7 +389,7 @@ namespace {
         if (!cbor_value_is_array(&value))
             throw JFJochException(JFJochExceptionCategory::CBORError, "Array expected");
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         while (!cbor_value_at_end(&array_value)) {
             v.emplace_back(GetCBORString(array_value));
         }
@@ -435,7 +451,7 @@ namespace {
 
             CborValue array_value;
 
-            cborErr(cbor_value_enter_container(&value, &array_value));
+            EnterContainer(&value, &array_value);
 
             auto algorithm_text = GetCBORString(array_value);
             if (algorithm_text == "bslz4")
@@ -482,7 +498,7 @@ namespace {
             throw JFJochException(JFJochExceptionCategory::CBORError, "2 element array expected");
 
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
 
         auto dim = GetCBORDimensionArray(array_value);
 
@@ -508,7 +524,7 @@ namespace {
 
         CborValue map_value;
 
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
 
         std::string channel = GetCBORString(map_value);
         CompressedImage image = GetCBORMultidimTypedArray(map_value);
@@ -523,7 +539,7 @@ namespace {
         SpotToSave s{};
         CborValue map_value;
 
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "x")
@@ -553,7 +569,7 @@ namespace {
             else if (key == "panel")
                 s.panel = static_cast<int16_t>(GetCBORInt(map_value));
             else
-                cbor_value_advance(&map_value);
+                Advance(map_value);
         }
         cborErr(cbor_value_leave_container(&value, &map_value));
         return s;
@@ -562,7 +578,7 @@ namespace {
     void GetCBORSpots(DataMessage &message, CborValue &value) {
         size_t array_len = GetCBORArrayLen(value);
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         for (int i = 0; i < array_len; i++)
             message.spots.push_back(GetSpot(array_value));
 
@@ -572,7 +588,7 @@ namespace {
     Reflection GetReflection(CborValue &value) {
         Reflection r{};
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "h")
@@ -618,7 +634,7 @@ namespace {
             else if (key == "image_scale_corr")
                 r.image_scale_corr = GetCBORFloat(map_value);
             else
-                cbor_value_advance(&map_value);
+                Advance(map_value);
         }
         cborErr(cbor_value_leave_container(&value, &map_value));
         return r;
@@ -627,7 +643,7 @@ namespace {
     void GetCBORReflections(DataMessage &message, CborValue &value) {
         size_t array_len = GetCBORArrayLen(value);
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         for (int i = 0; i < array_len; i++)
             message.reflections.push_back(GetReflection(array_value));
 
@@ -641,7 +657,7 @@ namespace {
         lm.crystal_system = gemmi::CrystalSystem::Triclinic;
 
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "centering") {
@@ -676,7 +692,7 @@ namespace {
                     // unknown string, keep default
                 }
             } else {
-                cbor_value_advance(&map_value);
+                Advance(map_value);
             }
         }
         cborErr(cbor_value_leave_container(&value, &map_value));
@@ -686,7 +702,7 @@ namespace {
     XrayFluorescenceSpectrum GetCBORFluorescenceSpectrum(CborValue &value) {
         std::vector<float> data, energy;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "energy")
@@ -732,7 +748,7 @@ namespace {
 
         // value
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
 
@@ -749,7 +765,7 @@ namespace {
             else if (key == "y_weighted_sum")
                 msg.y_weighted = GetCBORInt(map_value);
             else
-                cbor_value_advance(&map_value);
+                Advance(map_value);
         }
         cborErr(cbor_value_leave_container(&value, &map_value));
         return msg;
@@ -757,7 +773,7 @@ namespace {
 
     void ProcessROIElementMap(DataMessage &message, CborValue &value) {
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             // key
             const std::string roi_name = GetCBORString(map_value);
@@ -795,7 +811,7 @@ namespace {
             } else if (key == "user_data") {
                 const std::string s = GetCBORString(value);
                 try {
-                    message.user_data = nlohmann::json::parse(s);
+                    message.user_data = ParseJSON(s);
                 } catch (...) {
                     message.user_data = s;
                 }
@@ -830,7 +846,7 @@ namespace {
             } else if (key == "indexing_extra_lattices") {
                 size_t array_len = GetCBORArrayLen(value);
                 CborValue array_value;
-                cborErr(cbor_value_enter_container(&value, &array_value));
+                EnterContainer(&value, &array_value);
                 for (size_t i = 0; i < array_len; i++) {
                     std::vector<float> tmp;
                     GetCBORFloatArray(array_value, tmp);
@@ -930,8 +946,8 @@ namespace {
                 ProcessROIElementMap(message, value);
             else {
                 if (cbor_value_is_tag(&value))
-                    cbor_value_advance(&value);
-                cbor_value_advance(&value);
+                    Advance(value);
+                Advance(value);
             }
             return true;
         } catch (const JFJochException &e) {
@@ -947,7 +963,7 @@ namespace {
             throw JFJochException(JFJochExceptionCategory::CBORError, "images@metadata must be map");
 
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
 
         DataMessage message{};
         while (ProcessDataMessageElement(message, map_value)) {}
@@ -972,13 +988,13 @@ namespace {
                     throw JFJochException(JFJochExceptionCategory::CBORError, "images@metadata must be array");
 
                 CborValue array_value;
-                cborErr(cbor_value_enter_container(&value, &array_value));
+                EnterContainer(&value, &array_value);
                 while (ProcessMetadataImagesElement(metadata, array_value)) {}
                 cborErr(cbor_value_leave_container(&value, &array_value));
             } else {
                 if (cbor_value_is_tag(&value))
-                    cbor_value_advance(&value);
-                cbor_value_advance(&value);
+                    Advance(value);
+                Advance(value);
             }
             return true;
         } catch (const JFJochException &e) {
@@ -992,7 +1008,7 @@ namespace {
         if (GetCBORArrayLen(value) != 3)
             throw JFJochException(JFJochExceptionCategory::CBORError, "Array with 3 floats expected");
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
 
         for (int i = 0; i < 3; i++)
             v[i] = GetCBORFloat(array_value);
@@ -1009,7 +1025,7 @@ namespace {
 
         CborValue map_value;
 
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
 
@@ -1026,7 +1042,7 @@ namespace {
             else if (key == "vertical_scan")
                 vertical = GetCBORBool(map_value);
             else
-                cbor_value_advance(&map_value);
+                Advance(map_value);
         }
         cborErr(cbor_value_leave_container(&value, &map_value));
 
@@ -1045,7 +1061,7 @@ namespace {
 
         CborValue map_value;
 
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "increment")
@@ -1059,7 +1075,7 @@ namespace {
             else if (key == "screening_wedge")
                 screening_wedge = GetCBORFloat(map_value);
             else
-                cbor_value_advance(&map_value);
+                Advance(map_value);
         }
         cborErr(cbor_value_leave_container(&value, &map_value));
 
@@ -1113,11 +1129,11 @@ namespace {
     // survives; a CBOR map carries no order a consumer may rely on.
     void ProcessTransformations(std::vector<DetectorTransformation> &chain, CborValue &value) {
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
 
         while (!cbor_value_at_end(&array_value)) {
             CborValue map_value;
-            cborErr(cbor_value_enter_container(&array_value, &map_value));
+            EnterContainer(&array_value, &map_value);
 
             DetectorTransformation axis;
             std::vector<float> values;
@@ -1143,7 +1159,7 @@ namespace {
                 else if (key == "values")
                     GetCBORFloatArray(map_value, values);
                 else
-                    cbor_value_advance(&map_value);
+                    Advance(map_value);
             }
             cborErr(cbor_value_leave_container(&array_value, &map_value));
 
@@ -1162,7 +1178,7 @@ namespace {
         if (GetCBORMapLen(value) > 1)
             throw JFJochException(JFJochExceptionCategory::CBORError, "Max one rotation angle allowed");
 
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             message.goniometer = ProcessGoniometer(key, map_value);
@@ -1174,7 +1190,7 @@ namespace {
         // For calibration and mask - image might be accessed later on - so it is saved in internal storage of the object
         // It allows the original start message to be lost
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             CompressedImage image = GetCBORMultidimTypedArray(map_value);
@@ -1225,7 +1241,7 @@ namespace {
     void ProcessStartUserData(StartMessage &message, CborValue &value) {
         try {
             const std::string s = GetCBORString(value);
-            auto j = nlohmann::json::parse(s);
+            auto j = ParseJSON(s);
             if (!j.is_object())
                 return;
             if (j.contains("file_prefix"))
@@ -1340,11 +1356,11 @@ namespace {
     void GetDetectorModules(CborValue &value, std::vector<DetectorModule> &modules) {
         const size_t array_len = GetCBORArrayLen(value);
         CborValue array_value;
-        cborErr(cbor_value_enter_container(&value, &array_value));
+        EnterContainer(&value, &array_value);
         for (size_t i = 0; i < array_len; i++) {
             DetectorModule m;
             CborValue map_value;
-            cborErr(cbor_value_enter_container(&array_value, &map_value));
+            EnterContainer(&array_value, &map_value);
             while (!cbor_value_at_end(&map_value)) {
                 const auto key = GetCBORString(map_value);
                 if (key == "x0")
@@ -1372,7 +1388,7 @@ namespace {
                 else if (key == "slow_axis")
                     m.slow = DirectionFromName(GetCBORString(map_value));
                 else
-                    cbor_value_advance(&map_value);
+                    Advance(map_value);
             }
             cborErr(cbor_value_leave_container(&array_value, &map_value));
             modules.push_back(m);
@@ -1528,8 +1544,8 @@ namespace {
                 message.storage_cell_delay_ns = GetRational(value).first;
             else {
                 if (cbor_value_is_tag(&value))
-                    cbor_value_advance(&value);
-                cbor_value_advance(&value);
+                    Advance(value);
+                Advance(value);
             }
             return true;
         } catch (const JFJochException &e) {
@@ -1549,8 +1565,8 @@ namespace {
                     message = ProcessImageData(value);
                 } else {
                     if (cbor_value_is_tag(&value))
-                        cbor_value_advance(&value);
-                    cbor_value_advance(&value);
+                        Advance(value);
+                    Advance(value);
                 }
                 return true;
             } catch (const JFJochException &e) {
@@ -1564,7 +1580,7 @@ namespace {
 // EndMessage
     void ProcessRadIntResultElement(EndMessage &message, CborValue &value) {
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             std::vector<float> val;
@@ -1576,7 +1592,7 @@ namespace {
 
     void ProcessADUHistogramElement(EndMessage &message, CborValue &value) {
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             std::vector<uint64_t> val;
@@ -1589,14 +1605,14 @@ namespace {
     // A key this build does not know: a tagged item takes two advances (see ProcessEndMessageElement).
     void SkipCBORValue(CborValue &value) {
         if (cbor_value_is_tag(&value))
-            cbor_value_advance(&value);
-        cbor_value_advance(&value);
+            Advance(value);
+        Advance(value);
     }
 
     MtzTable::Dataset ProcessMtzDatasetElement(CborValue &value) {
         MtzTable::Dataset d;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "project_name") d.project_name = GetCBORString(map_value);
@@ -1612,7 +1628,7 @@ namespace {
     MtzTable::Column ProcessMtzColumnElement(CborValue &value) {
         MtzTable::Column c;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "label") c.label = GetCBORString(map_value);
@@ -1628,7 +1644,7 @@ namespace {
     MtzTable::Batch ProcessMtzBatchElement(CborValue &value) {
         MtzTable::Batch b;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "number") b.number = static_cast<int32_t>(GetCBORInt(map_value));
@@ -1645,7 +1661,7 @@ namespace {
     MtzTable ProcessMtzTableElement(CborValue &value) {
         MtzTable t;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "title") t.title = GetCBORString(map_value);
@@ -1660,7 +1676,7 @@ namespace {
                 std::copy(v.begin(), v.end(), t.sort_order.begin());
             } else if (key == "datasets" || key == "columns" || key == "batches") {
                 CborValue array_value;
-                cborErr(cbor_value_enter_container(&map_value, &array_value));
+                EnterContainer(&map_value, &array_value);
                 while (!cbor_value_at_end(&array_value)) {
                     if (key == "datasets") t.datasets.push_back(ProcessMtzDatasetElement(array_value));
                     else if (key == "columns") t.columns.push_back(ProcessMtzColumnElement(array_value));
@@ -1676,7 +1692,7 @@ namespace {
     PlacedModelMessage ProcessPlacedModelElement(CborValue &value) {
         PlacedModelMessage m;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "name") m.name = GetCBORString(map_value);
@@ -1712,7 +1728,7 @@ namespace {
     DensityBlobsMessage ProcessDensityBlobsElement(CborValue &value) {
         DensityBlobsMessage b;
         CborValue map_value;
-        cborErr(cbor_value_enter_container(&value, &map_value));
+        EnterContainer(&value, &map_value);
         while (!cbor_value_at_end(&map_value)) {
             auto key = GetCBORString(map_value);
             if (key == "kind") GetCBORStringArray(map_value, b.kind);
@@ -1862,7 +1878,7 @@ namespace {
             else if (key == "rotation_extra_lattices") {
                 size_t array_len = GetCBORArrayLen(value);
                 CborValue array_value;
-                cborErr(cbor_value_enter_container(&value, &array_value));
+                EnterContainer(&value, &array_value);
                 for (size_t i = 0; i < array_len; i++) {
                     std::vector<float> tmp;
                     GetCBORFloatArray(array_value, tmp);
@@ -1877,8 +1893,8 @@ namespace {
                 // sitting on the payload and the next key would be read as a string. Same as the image
                 // block above.
                 if (cbor_value_is_tag(&value))
-                    cbor_value_advance(&value);
-                cbor_value_advance(&value);
+                    Advance(value);
+                Advance(value);
             }
             return true;
         } catch (const JFJochException &e) {
@@ -1903,7 +1919,7 @@ std::shared_ptr<CBORStream2DeserializerOutput> CBORStream2Deserialize(const uint
     auto ret = std::make_shared<CBORStream2DeserializerOutput>();
 
     CborValue map_value;
-    cborErr(cbor_value_enter_container(&value, &map_value));
+    EnterContainer(&value, &map_value);
     ret->msg_type = DecodeType(map_value);
     switch (ret->msg_type) {
         case CBORImageType::IMAGE:

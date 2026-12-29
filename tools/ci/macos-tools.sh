@@ -5,7 +5,7 @@
 # What the macOS build needs beside Xcode, into a directory of its own: CMake 3.31.8 and Qt 6.11.1, from the
 # archives of their makers. Nothing is installed on the machine.
 #
-#   docker/macos-tools.sh ci-tools
+#   tools/ci/macos-tools.sh ci-tools
 #
 # gives ci-tools/CMake.app/Contents/bin (PATH) and ci-tools/qt (CMAKE_PREFIX_PATH).
 set -euo pipefail

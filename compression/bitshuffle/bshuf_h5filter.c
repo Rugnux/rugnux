@@ -8,9 +8,13 @@
  *
  * See LICENSE file for details about copyright and rights to use.
  *
+ * Modified for Jungfraujoch (2026): the filter checks the element size, the chunk header and the
+ * length of every compressed block against the size of the chunk.
+ *
  */
 
 #include "bitshuffle.h"
+#include "bitshuffle_internals.h"
 #include "bshuf_h5filter.h"
 
 
@@ -95,6 +99,22 @@ herr_t bshuf_h5_set_local(hid_t dcpl, hid_t type, hid_t space){
 }
 
 
+// Whether the compressed blocks, read as bshuf_blocked_wrap_fun does, end within nbytes.
+static int bshuf_blocks_fit(const char* in, size_t nbytes, size_t size, size_t elem_size, size_t block_size) {
+    if (block_size == 0) block_size = bshuf_default_block_size(elem_size);
+    const size_t nblocks = size / block_size + (size % block_size >= BSHUF_BLOCKED_MULT);
+    for (size_t i = 0; i < nblocks; i++) {
+        if (nbytes < 4) return 0;
+        const size_t block = bshuf_read_uint32_BE(in);
+        nbytes -= 4;
+        if (nbytes < block) return 0;
+        nbytes -= block;
+        in += 4 + block;
+    }
+    return nbytes >= size % BSHUF_BLOCKED_MULT * elem_size;
+}
+
+
 size_t bshuf_h5_filter(unsigned int flags, size_t cd_nelmts,
            const unsigned int cd_values[], size_t nbytes,
            size_t *buf_size, void **buf) {
@@ -113,8 +133,13 @@ size_t bshuf_h5_filter(unsigned int flags, size_t cd_nelmts,
         return 0;
     }
     elem_size = cd_values[2];
+    if (elem_size == 0) {
+        PUSH_ERR("bshuf_h5_filter", H5E_CALLBACK,
+                "Element size is zero.");
+        return 0;
+    }
 #ifdef ZSTD_SUPPORT
-    const int comp_lvl = cd_values[5];
+    const int comp_lvl = cd_nelmts > 5 ? cd_values[5] : 0;
 #endif
 
     // User specified block size.
@@ -133,6 +158,11 @@ size_t bshuf_h5_filter(unsigned int flags, size_t cd_nelmts,
     // Compression in addition to bitshuffle.
     if (cd_nelmts > 4 && (cd_values[4] == BSHUF_H5_COMPRESS_LZ4 || cd_values[4] == BSHUF_H5_COMPRESS_ZSTD)) {
         if (flags & H5Z_FLAG_REVERSE) {
+            if (nbytes < 12) {
+                PUSH_ERR("bshuf_h5_filter", H5E_CALLBACK,
+                        "Chunk is shorter than its header.");
+                return 0;
+            }
             // First eight bytes is the number of bytes in the output buffer,
             // little endian.
             nbytes_uncomp = bshuf_read_uint64_BE(in_buf);
@@ -167,6 +197,13 @@ size_t bshuf_h5_filter(unsigned int flags, size_t cd_nelmts,
         return 0;
     }
     size = nbytes_uncomp / elem_size;
+
+    if ((flags & H5Z_FLAG_REVERSE) && in_buf != *buf
+            && !bshuf_blocks_fit(in_buf, nbytes - 12, size, elem_size, block_size)) {
+        PUSH_ERR("bshuf_h5_filter", H5E_CALLBACK,
+                "Compressed blocks extend past the chunk.");
+        return 0;
+    }
 
     out_buf = malloc(buf_size_out);
     if (out_buf == NULL) {

@@ -31,7 +31,7 @@ class  Spot_finding_settings
 {
 public:
     Spot_finding_settings();
-    virtual ~Spot_finding_settings() = default;
+    virtual ~Spot_finding_settings();
 
 
     /// <summary>

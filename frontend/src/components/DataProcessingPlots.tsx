@@ -22,17 +22,17 @@ type MyProps = {
 function DataProcessingPlots({type: initialType, height}: MyProps) {
     const [type, setType] = useState<plot_type>(initialType);
     const [binning, setBinning] = useState("0");
-    const [tab, setTab] = useState<String>(initialType);
+    const [tab, setTab] = useState<string>(initialType);
     const [angleUnits, setAngleUnits] = useState(true);
     const [azintUnit, setAzintUnit] = useState<azint_unit>(azint_unit.Q_RECIP_A);
 
-    const plotTypeChange = (event : SelectChangeEvent<String>) => {
+    const plotTypeChange = (event : SelectChangeEvent<string>) => {
         let val = String(event.target.value).toString();
         setTab(val);
         setType(val as plot_type);
     };
 
-    const handleChange = (event : SelectChangeEvent<String>) => {
+    const handleChange = (event : SelectChangeEvent<string>) => {
         setBinning(String(event.target.value).toString());
     };
 
@@ -87,7 +87,7 @@ function DataProcessingPlots({type: initialType, height}: MyProps) {
 
                 </FormControl>
             </Grid>
-            <Grid container justifyContent="flex-end">
+            <Grid container sx={{justifyContent: "flex-end"}}>
                 <FormControl variant="standard" sx={{ m: 1, minWidth: 120 }}>
                     <FormControlLabel
                         control={

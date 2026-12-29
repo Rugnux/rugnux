@@ -32,7 +32,7 @@ class  Rugnux_summary_row
 {
 public:
     Rugnux_summary_row();
-    virtual ~Rugnux_summary_row() = default;
+    virtual ~Rugnux_summary_row();
 
 
     /// <summary>

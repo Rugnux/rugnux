@@ -37,7 +37,7 @@ class  Detector
 {
 public:
     Detector();
-    virtual ~Detector() = default;
+    virtual ~Detector();
 
 
     /// <summary>

@@ -28,7 +28,7 @@ function OptionSwitch({label, help, checked, disabled, onChange}:
                           control={<Switch checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)}/>}
                           label={<>
                               <Typography>{label}</Typography>
-                              <Typography variant="body2" color="text.secondary">{help}</Typography>
+                              <Typography variant="body2" sx={{color: "text.secondary"}}>{help}</Typography>
                           </>}/>
     );
 }
@@ -68,6 +68,8 @@ function RugnuxSettings({measuring}: { measuring: boolean }) {
             setPrepassImages(s.stills_prepass_images ?? 1000);
             setCounter(c => c + 1);
         }
+        // the form follows the broker's values, not the identity of the object a poll delivers them in
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [s?.enable, s?.refine_solvent, s?.force_still, s?.reserved_cpus, s?.deadline_s, s?.stills_downsample, s?.stills_prepass_images]);
 
     const dirty = s !== undefined && (enable !== s.enable || refineSolvent !== s.refine_solvent
@@ -75,7 +77,7 @@ function RugnuxSettings({measuring}: { measuring: boolean }) {
         || downsample !== (s.stills_downsample ?? 1) || prepassImages !== (s.stills_prepass_images ?? 1000));
 
     return (
-        <Stack direction={{xs: "column", md: "row"}} spacing={2} alignItems="stretch">
+        <Stack direction={{xs: "column", md: "row"}} spacing={2} sx={{alignItems: "stretch"}}>
             <SettingsPanel title="Live processing" dirty={dirty} spacing={2}
                            onUpload={() => settings.submit({enable, refine_solvent: refineSolvent, force_still: forceStill,
                                reserved_cpus: cpus, deadline_s: deadline, stills_downsample: downsample,
@@ -83,7 +85,7 @@ function RugnuxSettings({measuring}: { measuring: boolean }) {
                            uploadDisabled={measuring || cpusError || deadlineError || downsampleError || prepassImagesError
                                || settings.pending}
                            snackbar={settings.snackbar}>
-                <Stack spacing={1.5} alignItems="flex-start" sx={{textAlign: "left"}}>
+                <Stack spacing={1.5} sx={{alignItems: "flex-start", textAlign: "left"}}>
                     <FormControlLabel label="Process collections with rugnux live"
                                       control={<Switch checked={enable} disabled={measuring}
                                                        onChange={e => setEnable(e.target.checked)}/>}/>
@@ -111,10 +113,10 @@ function RugnuxSettings({measuring}: { measuring: boolean }) {
                 <Typography sx={{fontWeight: 600}}>
                     {s?.model_loaded ? `Model loaded · ${sizeText(s.model_size_bytes)}` : "No model loaded"}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: "text.secondary"}}>
                     PDB or mmCIF, optionally gzipped, up to 64 MiB. Kept until removed.
                 </Typography>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} sx={{alignItems: "center"}}>
                     <Button component="label" variant="outlined" startIcon={<UploadFileIcon/>} disabled={measuring}>
                         {file ? file.name : "Choose file"}
                         <input hidden type="file" accept=".pdb,.cif,.ent,.gz"

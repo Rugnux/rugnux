@@ -33,7 +33,7 @@ class  Roi_box_list
 {
 public:
     Roi_box_list();
-    virtual ~Roi_box_list() = default;
+    virtual ~Roi_box_list();
 
 
     /// <summary>

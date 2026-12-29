@@ -970,11 +970,24 @@ std::string HDF5DataSet::ReadString() const {
     }
 }
 
+size_t HDF5DataSet::ReadableElements(const std::vector<hsize_t> &size) const {
+    constexpr size_t MAX_CHUNKS = size_t{1} << 20;
+    const size_t elements = SelectionElements(size);
+    if (elements <= MAX_CHUNKS)
+        return elements;
+
+    const auto chunk = HDF5Dcpl(*this).GetChunking();   // empty where the dataset is not chunked
+    size_t chunks = 1;
+    for (size_t i = 0; i < std::min(size.size(), chunk.size()); i++)
+        chunks *= (size[i] + chunk[i] - 1) / chunk[i];
+    if (!chunk.empty() && chunks > MAX_CHUNKS)
+        throw JFJochException(JFJochExceptionCategory::HDF5, dataset_name + ": cut into too many chunks to be read");
+    return elements;
+}
+
 std::vector<std::string> HDF5DataSet::ReadStrings() const {
     HDF5DataSpace file_space(*this);
-    size_t elements = 1;
-    for (const auto d: file_space.GetDimensions())
-        elements *= d;
+    const size_t elements = ReadableElements(file_space.GetDimensions());
 
     HDF5DataType file_type(*this);
     if (H5Tget_class(file_type.GetID()) != H5T_STRING)
@@ -1116,7 +1129,7 @@ std::string ExtractFilename(const std::string& str) {
 
 bool HDF5Object::GetBool(const std::string &name) const {
     HDF5DataSet dataset(*this, name);
-    return dataset.ReadScalar<bool>();
+    return dataset.ReadScalar<uint8_t>() != 0;   // a bool takes only 0 and 1
 }
 
 std::optional<bool> HDF5Object::GetOptBool(const std::string &name) const {
@@ -1315,12 +1328,11 @@ namespace {
                                     hsize_t stride,
                                     hsize_t count,
                                     hsize_t block) {
-        for (hsize_t i = 0; i < count; i++) {
-            const hsize_t block_start = start + i * stride;
-            if ((value >= block_start) && (value < block_start + block))
-                return true;
-        }
-        return false;
+        if (value < start)
+            return false;
+        if (count == 1)   // the stride says nothing then
+            return value - start < block;
+        return (value - start) / stride < count && (value - start) % stride < block;
     }
 
     hsize_t IndexInRegularHyperslab(hsize_t value,
@@ -1328,14 +1340,12 @@ namespace {
                                     hsize_t stride,
                                     hsize_t count,
                                     hsize_t block) {
-        for (hsize_t i = 0; i < count; i++) {
-            const hsize_t block_start = start + i * stride;
-            if ((value >= block_start) && (value < block_start + block))
-                return i * block + (value - block_start);
-        }
-
-        throw JFJochException(JFJochExceptionCategory::HDF5,
-                              "Image is not part of VDS hyperslab");
+        if (!ContainsInRegularHyperslab(value, start, stride, count, block))
+            throw JFJochException(JFJochExceptionCategory::HDF5,
+                                  "Image is not part of VDS hyperslab");
+        if (count == 1)
+            return value - start;
+        return (value - start) / stride * block + (value - start) % stride;
     }
 
     hsize_t ValueFromRegularHyperslabIndex(hsize_t index,
@@ -1343,7 +1353,7 @@ namespace {
                                            hsize_t stride,
                                            hsize_t count,
                                            hsize_t block) {
-        if (index >= count * block)
+        if (index / block >= count)
             throw JFJochException(JFJochExceptionCategory::HDF5,
                                   "Source image is outside of VDS source hyperslab");
 

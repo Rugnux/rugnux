@@ -32,7 +32,7 @@ class  Tcp_settings
 {
 public:
     Tcp_settings();
-    virtual ~Tcp_settings() = default;
+    virtual ~Tcp_settings();
 
 
     /// <summary>

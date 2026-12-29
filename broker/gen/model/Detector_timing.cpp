@@ -24,6 +24,8 @@ Detector_timing::Detector_timing()
     
 }
 
+Detector_timing::~Detector_timing() = default;
+
 void Detector_timing::validate() const
 {
     std::stringstream msg;

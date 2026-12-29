@@ -28,6 +28,8 @@ Zeromq_metadata_settings::Zeromq_metadata_settings()
     
 }
 
+Zeromq_metadata_settings::~Zeromq_metadata_settings() = default;
+
 void Zeromq_metadata_settings::validate() const
 {
     std::stringstream msg;

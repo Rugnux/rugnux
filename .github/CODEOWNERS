@@ -1,0 +1,15 @@
+# Files that CI runs or that decide what it builds: a change needs the review of the owner.
+# .github/workflows/ci_files.yml marks outside pull requests that touch them; keep its list in step.
+
+/.github/  @fleon-psi
+/.gitea/  @fleon-psi
+/tools/ci/  @fleon-psi
+/tests/e2e/  @fleon-psi
+CMakeLists.txt  @fleon-psi
+*.cmake  @fleon-psi
+*.sh  @fleon-psi
+/docs/_ext/  @fleon-psi
+/docs/conf.py  @fleon-psi
+/docs/requirements.txt  @fleon-psi
+/frontend/package.json  @fleon-psi
+/frontend/package-lock.json  @fleon-psi

@@ -43,6 +43,13 @@ These controls work and a deployment should apply them (see also `DEPLOYMENT.md`
   storage. Confidentiality of that data **at rest** is enforced by the filesystem: run the writer
   under a dedicated identity and use directory ownership / ACLs (and setgid) so that only the owning
   experiment can read its files.
+- **Accounts on the data-acquisition machine.** The owner and the group of the FPGA card's device can read the images
+  passing through it (see [PCIe driver](FPGA_PCIE_DRIVER.md#ownership-of-the-character-devices)). Put only people
+  trusted with all data measured on the machine into that group, and keep logins on it to the few who need them.
+- **Browsers on the beamline network.** The broker accepts requests whatever web page they come from, so a web
+  page open in a browser that reaches the broker can send it control commands such as start and cancel. Avoid
+  general web browsing on computers that can reach the broker, or let the reverse proxy refuse requests whose
+  `Origin` header names another site.
 - **Firewall the ZeroMQ ports.** The image / preview / metadata / republish streams have no access
   control of their own (see below), so restrict who can reach those ports at the network layer.
 - **Bearer tokens for the data of a collection.** Start a collection with `tokens` in the `/start`
@@ -81,6 +88,8 @@ The gaps are listed explicitly so a deployment does not assume protection that i
 - [ ] TLS terminated by a reverse proxy; the broker started with `127.0.0.1:<port>` behind it.
 - [ ] Collections with confidential data started with `tokens`, handed only to those who may read the data.
 - [ ] Writer run under a dedicated identity; data directories owned / ACL'd per experiment (setgid) so users read only their own data.
+- [ ] The group of the FPGA card limited to people trusted with all data measured on it; few logins on that machine.
+- [ ] No general web browsing on computers that can reach the broker.
 - [ ] ZeroMQ compatibility streams (preview / metadata / republish) enabled only if actually consumed, and only on the trusted back-end.
 
 ## 2. Known issues

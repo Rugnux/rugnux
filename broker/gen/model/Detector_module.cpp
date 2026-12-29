@@ -26,6 +26,8 @@ Detector_module::Detector_module()
     
 }
 
+Detector_module::~Detector_module() = default;
+
 void Detector_module::validate() const
 {
     std::stringstream msg;

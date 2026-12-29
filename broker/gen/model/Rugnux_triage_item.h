@@ -33,7 +33,7 @@ class  Rugnux_triage_item
 {
 public:
     Rugnux_triage_item();
-    virtual ~Rugnux_triage_item() = default;
+    virtual ~Rugnux_triage_item();
 
 
     /// <summary>

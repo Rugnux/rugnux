@@ -9,6 +9,7 @@
 #include "../compression/JFJochCompressor.h"
 #include "../frame_serialize/CborUtil.h"
 #include "../common/DiffractionExperiment.h"   // kImageMetadataHeadroom
+#include "../common/ParseJSON.h"
 
 TEST_CASE("CBORSerialize_Start", "[CBOR][portable]") {
     std::vector<uint8_t> buffer(8 * 1024 * 1024);
@@ -1671,4 +1672,74 @@ TEST_CASE("CBORSerialize_StartDetectorModules", "[CBOR][PanelId]") {
         CHECK(m[1].fast == DetectorModuleGeometry::Direction::Yneg);
         CHECK(m[1].slow == DetectorModuleGeometry::Direction::Xneg);
     }
+}
+
+TEST_CASE("CBORDeserialize_TruncatedAtUnknownKey", "[CBOR][portable]") {
+    std::vector<uint8_t> buffer(1024 * 1024);
+    CBORStream2Serializer serializer(buffer.data(), buffer.size());
+    const std::vector<uint16_t> pixels(16, 7);
+    DataMessage message{.number = 1, .image = CompressedImage(pixels, 4, 4), .bkg_estimate = 1.5f};
+    serializer.SerializeImage(message);
+    buffer.resize(serializer.GetBufferSize());
+
+    const std::string key = "bkg_estimate";
+    const auto at = std::search(buffer.begin(), buffer.end(), key.begin(), key.end());
+    REQUIRE(at != buffer.end());
+    *at = 'X';                  // a key the reader does not know
+    REQUIRE(CBORStream2Deserialize(buffer.data(), buffer.size())->data_message);
+    for (size_t n = 1; n < buffer.size(); n++) {
+        INFO(n);
+        const std::vector<uint8_t> truncated(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(n));
+        CHECK_THROWS(CBORStream2Deserialize(truncated.data(), truncated.size()));
+    }
+}
+
+namespace {
+    // A message holding one key besides its type, the value given as raw CBOR
+    std::string OneKeyMessage(const std::string &type, const std::string &key, const std::string &value) {
+        const auto text = [](const std::string &s) {
+            return "\x78" + std::string(1, static_cast<char>(s.size())) + s;
+        };
+        return "\xD9\xD9\xF7\xA2" + text("type") + text(type) + text(key) + value;
+    }
+}
+
+TEST_CASE("CBORDeserialize_Malformed_NotAContainer", "[CBOR][portable]") {
+    // An integer where an array or a map belongs
+    const std::string five = "\x05";
+    CHECK_NOTHROW(CBORStream2Deserialize(OneKeyMessage("image", "image_id", five)));
+    for (const std::string key: {"spots", "reflections", "roi_integrals", "indexing_unit_cell"})
+        CHECK_THROWS_AS(CBORStream2Deserialize(OneKeyMessage("image", key, five)), JFJochException);
+    for (const std::string key: {"goniometer", "grid_scan", "pixel_mask", "unit_cell", "detector_modules",
+                                 "detector_translation", "channels", "threshold_energy"})
+        CHECK_THROWS_AS(CBORStream2Deserialize(OneKeyMessage("start", key, five)), JFJochException);
+    for (const std::string key: {"az_int_result", "adu_histogram"})
+        CHECK_THROWS_AS(CBORStream2Deserialize(OneKeyMessage("end", key, five)), JFJochException);
+    CHECK_THROWS_AS(CBORStream2Deserialize(OneKeyMessage("metadata", "images", five)), JFJochException);
+    // A map of unknown length that ends after a key nobody knows
+    CHECK_THROWS_AS(CBORStream2Deserialize(OneKeyMessage("start", "grid_scan", "\xBF\x61x\xFF")), JFJochException);
+}
+
+TEST_CASE("CBORDeserialize_Malformed_CompressedArraySize", "[CBOR][portable]") {
+    // Tag 70 (uint32), tag 56500 (compression): ["bslz4", 4, 12 bytes: 2^60 bytes uncompressed, blocks of 4096]
+    const std::string value = std::string("\xD8\x46\xD9\xDC\xB4\x83\x65" "bslz4\x04\x4C", 14)
+                              + std::string("\x10\0\0\0\0\0\0\0\0\0\x10\0", 12);
+    CHECK_THROWS_WITH(CBORStream2Deserialize(OneKeyMessage("start", "countrate_correction_lookup_table", value)),
+                      Catch::Matchers::ContainsSubstring("too large"));
+}
+
+TEST_CASE("ParseJSON_Depth", "[CBOR][portable]") {
+    const auto nested = [](size_t depth) { return std::string(depth, '[') + std::string(depth, ']'); };
+    CHECK(ParseJSON(R"({"a": [1, {"b": null}], "c": "x"})").dump() == R"({"a":[1,{"b":null}],"c":"x"})");
+    CHECK(ParseJSON(nested(50)) == nlohmann::json::parse(nested(50)));
+    CHECK_THROWS_AS(ParseJSON(nested(1000000)), JFJochException);
+    CHECK_THROWS_AS(ParseJSON("{"), nlohmann::json::parse_error);
+
+    // The user's own part of a start message, which is copied out of it
+    const std::string user = R"({"user":)" + nested(1000000) + "}";
+    std::string value = "\x7A";
+    for (int shift: {24, 16, 8, 0})
+        value += static_cast<char>((user.size() >> shift) & 0xFF);
+    CHECK_THROWS_WITH(CBORStream2Deserialize(OneKeyMessage("start", "user_data", value + user)),
+                      Catch::Matchers::ContainsSubstring("nested too deeply"));
 }

@@ -24,6 +24,8 @@ Detector_module_direction::Detector_module_direction()
     
 }
 
+Detector_module_direction::~Detector_module_direction() = default;
+
 void Detector_module_direction::validate() const
 {
     std::stringstream msg;

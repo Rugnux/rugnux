@@ -21,6 +21,7 @@ constexpr uint32_t ID_EBEAM = 15;
 constexpr uint32_t ID_RAYONIX_CONFIG = 73;
 constexpr uint32_t TRANSITION_L1ACCEPT = 12;
 constexpr uint32_t TRANSITION_LAST = 12;
+constexpr int MAX_DEPTH = 32;         // containers within containers; files nest a handful
 constexpr size_t EBEAM_V7_SIZE = 4 + 20 * 8;
 constexpr size_t EBEAM_V7_PHOTON_ENERGY = 4 + 17 * 8;
 
@@ -57,7 +58,8 @@ bool PlausibleFirstDatagram(const uint8_t *h) {
 
 // Walks the Xtcs in [begin, end) of the file, adding what it knows to index: images and the beam only
 // from an event (an L1Accept), the configuration from any transition.
-void Walk(std::ifstream &f, const std::string &file, uint64_t begin, uint64_t end, bool event, xtc::Index &index) {
+void Walk(std::ifstream &f, const std::string &file, uint64_t begin, uint64_t end, bool event, xtc::Index &index,
+          int depth = 0) {
     uint64_t pos = begin;
     while (pos + XTC_HEADER <= end) {
         uint8_t h[XTC_HEADER];
@@ -73,8 +75,8 @@ void Walk(std::ifstream &f, const std::string &file, uint64_t begin, uint64_t en
             return;
         const uint64_t payload = pos + XTC_HEADER, size = extent - XTC_HEADER;
 
-        if (type == ID_XTC)
-            Walk(f, file, payload, pos + extent, event, index);
+        if (type == ID_XTC && depth < MAX_DEPTH)
+            Walk(f, file, payload, pos + extent, event, index, depth + 1);
         else if (type == ID_FRAME && event) {
             uint8_t fh[FRAME_HEADER];
             if (size >= FRAME_HEADER && ReadAt(f, payload, fh, FRAME_HEADER)) {

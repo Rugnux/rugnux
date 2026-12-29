@@ -1464,7 +1464,6 @@ components:
           - base_mac_addr
           - eth_link_status
           - eth_link_count
-          - eth_link_speed
           - power_usage_W
           - fpga_temp_C
           - hbm_temp_C

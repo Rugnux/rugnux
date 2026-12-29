@@ -33,7 +33,7 @@ class  Zeromq_settings
 {
 public:
     Zeromq_settings();
-    virtual ~Zeromq_settings() = default;
+    virtual ~Zeromq_settings();
 
 
     /// <summary>

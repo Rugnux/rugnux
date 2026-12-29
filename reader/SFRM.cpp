@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -30,6 +31,11 @@ std::vector<uint8_t> ReadPrefix(const std::string &path, size_t bytes) {
     std::ifstream f(path, std::ios::binary);
     if (!f)
         throw JFJochException(JFJochExceptionCategory::MockFileOpenError, "Cannot open " + path);
+    // Never more than the file holds: the count can be the header's own
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (!ec)
+        bytes = std::min<size_t>(bytes, size);
     std::vector<uint8_t> out(bytes);
     f.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(bytes));
     out.resize(static_cast<size_t>(f.gcount()));
@@ -61,7 +67,10 @@ double Num(const std::map<std::string, std::string> &kv, const std::string &key,
 
 int64_t Int(const std::map<std::string, std::string> &kv, const std::string &key, size_t i,
             int64_t fallback = 0) {
-    return static_cast<int64_t>(Num(kv, key, i, static_cast<double>(fallback)));
+    const double v = Num(kv, key, i, static_cast<double>(fallback));
+    if (!(std::fabs(v) < 1e15))
+        throw Invalid("SFRM header " + key + " is out of range");
+    return static_cast<int64_t>(v);
 }
 
 // The 80-character lines of the header, as key -> value. A key that repeats (TITLE, CELL, MATRIX,
@@ -152,7 +161,7 @@ Header ParseHeader(const char *data, size_t size) {
     h.increment_deg = Num(kv, "INCREME", 0);
     const auto distance = Words(kv, "DISTANC");
     h.distance_cm = Num(kv, "DISTANC", distance.empty() ? 0 : distance.size() - 1);
-    for (size_t i = 0; i < Words(kv, "CENTER").size(); i++)
+    for (size_t i = 0; i < std::min<size_t>(Words(kv, "CENTER").size(), 2); i++)
         h.center.push_back(Num(kv, "CENTER", i));
     const auto dettype = Words(kv, "DETTYPE");
     h.detector = dettype.empty() ? "Bruker CCD" : dettype[0];
@@ -168,8 +177,14 @@ Header ParseHeader(const char *data, size_t size) {
 
     if (h.header_blocks <= 0 || h.nrows <= 0 || h.ncols <= 0)
         throw Invalid("SFRM header states no HDRBLKS, NROWS or NCOLS");
+    for (const int64_t n: {h.header_blocks, h.nrows, h.ncols, h.overflows[0], h.overflows[1], h.overflows[2],
+                           h.baseline})
+        if (n < -INT32_MAX || n > INT32_MAX)
+            throw Invalid("SFRM header states an impossible size: " + std::to_string(n));
     if (h.bytes_per_pixel != 1 && h.bytes_per_pixel != 2 && h.bytes_per_pixel != 4)
         throw Invalid("SFRM header states " + std::to_string(h.bytes_per_pixel) + " bytes per pixel");
+    if (h.bytes_per_underflow != 1 && h.bytes_per_underflow != 2 && h.bytes_per_underflow != 4)
+        throw Invalid("SFRM header states " + std::to_string(h.bytes_per_underflow) + " bytes per underflow");
     if (Int(kv, "WORDORD", 0) != 0 || Int(kv, "LONGORD", 0) != 0)
         throw Invalid("big-endian SFRM frames are not supported");
     if (h.format != 86 && h.format != 100)
@@ -192,7 +207,7 @@ Header Decode(const uint8_t *data, size_t size, int32_t *out, size_t capacity) {
     if (size < header_bytes)
         throw Invalid("SFRM file shorter than its header");
     const auto blocks = Int(Lines(reinterpret_cast<const char *>(data), header_bytes), "HDRBLKS", 0);
-    if (blocks <= 0 || static_cast<size_t>(blocks) * BLOCK > size)
+    if (blocks <= 0 || static_cast<size_t>(blocks) > size / BLOCK)
         throw Invalid("SFRM file shorter than its header");
     const Header h = ParseHeader(reinterpret_cast<const char *>(data), static_cast<size_t>(blocks) * BLOCK);
 

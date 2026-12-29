@@ -25,6 +25,8 @@ Roi_azim_list::Roi_azim_list()
     
 }
 
+Roi_azim_list::~Roi_azim_list() = default;
+
 void Roi_azim_list::validate() const
 {
     std::stringstream msg;

@@ -32,7 +32,7 @@ class  Measurement_statistics
 {
 public:
     Measurement_statistics();
-    virtual ~Measurement_statistics() = default;
+    virtual ~Measurement_statistics();
 
 
     /// <summary>

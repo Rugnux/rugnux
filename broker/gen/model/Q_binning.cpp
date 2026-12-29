@@ -24,6 +24,8 @@ Q_binning::Q_binning()
     
 }
 
+Q_binning::~Q_binning() = default;
+
 void Q_binning::validate() const
 {
     std::stringstream msg;

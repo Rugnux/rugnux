@@ -183,18 +183,18 @@ function App() {
     const sections: NavSection[] = [
         { items: [
             { id: 'dashboard', label: 'Dashboard', icon: <DashboardIcon/>, render: () => (
-                <Grid container spacing={3} justifyContent="center" alignItems="flex-start">
-                    <Grid item xs={12} lg={8}>
+                <Grid container spacing={3} sx={{justifyContent: "center", alignItems: "flex-start"}}>
+                    <Grid size={{xs: 12, lg: 8}}>
                         <DataProcessingPlots height={550} type={plot_type.BKG_ESTIMATE}/>
                     </Grid>
-                    <Grid item xs={12} lg={4}>
+                    <Grid size={{xs: 12, lg: 4}}>
                         <MeasurementStatistics s={s.measurement ?? {}} measuring={isMeasuring}/>
                     </Grid>
                     <RugnuxStatus/>
-                    <Grid item xs={12} lg={8}>
+                    <Grid size={{xs: 12, lg: 8}}>
                         <DataProcessingPlots height={800} type={plot_type.INDEXING_RATE}/>
                     </Grid>
-                    <Grid item xs={12} lg={4}>
+                    <Grid size={{xs: 12, lg: 4}}>
                         <DataProcessingSettings s={s.data_processing_settings} update={refetch}/>
                     </Grid>
                 </Grid>

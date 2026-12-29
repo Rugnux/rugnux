@@ -31,8 +31,20 @@ Coord ReadTranslation_px(HDF5Object &file, const std::string &path, double pixel
     return delta.transpose() * (static_cast<float>(len_px) * mcstas);
 }
 
-Coord ReadCoord(const std::vector<double> &v) {
+Coord ReadAttrCoord(HDF5DataSet &ds, const std::string &attr, const std::string &path) {
+    const auto v = ds.ReadAttrVec(attr);
+    if (v.size() != 3)
+        throw JFJochException(JFJochExceptionCategory::HDF5, path + ": " + attr + " is not a vector of three");
     return {static_cast<float>(v[0]), static_cast<float>(v[1]), static_cast<float>(v[2])};
+}
+
+// The value of a transformation; the first, where it is stated per image.
+double ReadValue(HDF5DataSet &ds, const std::string &path) {
+    std::vector<double> value;
+    ds.ReadVector(value);
+    if (value.empty())
+        throw JFJochException(JFJochExceptionCategory::HDF5, path + ": no value");
+    return value[0];
 }
 
 double LengthUnit_m(HDF5DataSet &ds, const std::string &attr, const std::string &path) {
@@ -44,12 +56,9 @@ double LengthUnit_m(HDF5DataSet &ds, const std::string &attr, const std::string 
 Coord TranslationPart_m(HDF5DataSet &ds, const std::string &path, bool with_value) {
     Coord t(0, 0, 0);
     if (ds.AttrExists("offset"))
-        t += ReadCoord(ds.ReadAttrVec("offset")) * static_cast<float>(LengthUnit_m(ds, "offset_units", path));
-    if (with_value && ds.AttrExists("transformation_type") && ds.ReadAttrStr("transformation_type") == "translation") {
-        std::vector<double> value;
-        ds.ReadVector(value);
-        t += ReadCoord(ds.ReadAttrVec("vector")) * static_cast<float>(value[0] * LengthUnit_m(ds, "units", path));
-    }
+        t += ReadAttrCoord(ds, "offset", path) * static_cast<float>(LengthUnit_m(ds, "offset_units", path));
+    if (with_value && ds.AttrExists("transformation_type") && ds.ReadAttrStr("transformation_type") == "translation")
+        t += ReadAttrCoord(ds, "vector", path) * static_cast<float>(ReadValue(ds, path) * LengthUnit_m(ds, "units", path));
     return t;
 }
 
@@ -71,15 +80,6 @@ Vec ReadAttrVec3(HDF5DataSet &ds, const std::string &attr, const std::string &pa
     if (v.size() != 3)
         throw JFJochException(JFJochExceptionCategory::HDF5, path + ": " + attr + " is not a vector of three");
     return {v[0], v[1], v[2]};
-}
-
-// The value of a transformation; the first, where it is stated per image.
-double ReadValue(HDF5DataSet &ds, const std::string &path) {
-    std::vector<double> value;
-    ds.ReadVector(value);
-    if (value.empty())
-        throw JFJochException(JFJochExceptionCategory::HDF5, path + ": no value");
-    return value[0];
 }
 
 // v turned by angle_rad about axis (unit length), right-handed.
@@ -204,11 +204,9 @@ NXmxModuleGeometry ReadNXmxModuleGeometry(HDF5Object &file) {
 
     HDF5DataSet fast(file, base + "fast_pixel_direction");
     HDF5DataSet slow(file, base + "slow_pixel_direction");
-    const Coord f = ReadCoord(fast.ReadAttrVec("vector")).Normalize();
-    const Coord s = ReadCoord(slow.ReadAttrVec("vector")).Normalize();
-    std::vector<double> pixel;
-    fast.ReadVector(pixel);
-    const auto pixel_size_m = static_cast<float>(pixel[0] * LengthUnit_m(fast, "units", base));
+    const Coord f = ReadAttrCoord(fast, "vector", base).Normalize();
+    const Coord s = ReadAttrCoord(slow, "vector", base).Normalize();
+    const auto pixel_size_m = static_cast<float>(ReadValue(fast, base) * LengthUnit_m(fast, "units", base));
 
     // Pixel (0, 0) of the module: the pixel direction's own offset, then the chain it depends on.
     Coord p = TranslationPart_m(fast, base, false);
@@ -225,6 +223,8 @@ NXmxModuleGeometry ReadNXmxModuleGeometry(HDF5Object &file) {
     const float d = p * n;
     const Coord b(0, 0, d / n.z);
     const auto origin = file.ReadVector<int64_t>(base + "data_origin");
+    if (origin.size() != 2)
+        throw JFJochException(JFJochExceptionCategory::HDF5, base + ": only two-dimensional modules are read");
     return {
             .beam_x_pxl = static_cast<float>(origin[1]) + ((b - p) * f) / pixel_size_m,
             .beam_y_pxl = static_cast<float>(origin[0]) + ((b - p) * s) / pixel_size_m,
@@ -274,7 +274,8 @@ std::vector<std::string> NXmxModuleGroups(HDF5Object &file) {
     for (size_t i = 0; i < names.size(); i++) {
         bool holds_another = false;
         for (size_t j = 0; j < names.size(); j++) {
-            bool inside = (j != i) && (origin[i].size() == origin[j].size()) && (size[i] != size[j]);
+            bool inside = (j != i) && (origin[i].size() == origin[j].size()) && (size[i] != size[j])
+                          && (size[i].size() == origin[i].size()) && (size[j].size() == origin[j].size());
             for (size_t d = 0; inside && d < origin[i].size(); d++)
                 inside = origin[j][d] >= origin[i][d] && origin[j][d] + size[j][d] <= origin[i][d] + size[i][d];
             holds_another = holds_another || inside;

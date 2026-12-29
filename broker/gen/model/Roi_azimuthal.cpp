@@ -31,6 +31,8 @@ Roi_azimuthal::Roi_azimuthal()
     
 }
 
+Roi_azimuthal::~Roi_azimuthal() = default;
+
 void Roi_azimuthal::validate() const
 {
     std::stringstream msg;

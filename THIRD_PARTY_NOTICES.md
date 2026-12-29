@@ -122,11 +122,12 @@ Both images also contain the IP cores included with Vivado, under Xilinx's terms
 
 ## Frontend (npm) dependencies
 
-The React/TypeScript frontend (`frontend/`) bundles a large transitive tree of npm packages,
-overwhelmingly MIT/ISC/BSD/Apache-2.0 licensed. Their full notices are generated automatically:
+The JavaScript bundle of the React/TypeScript frontend (`frontend/`) contains code of about a hundred
+npm packages, overwhelmingly MIT/ISC/BSD/Apache-2.0 licensed. Their full notices are generated
+automatically, from the list of packages the build has really put into the bundle:
 
 ```
-cd frontend && npm run licenses     # writes dist/THIRD_PARTY_LICENSES.txt
+cd frontend && npm run build && npm run licenses     # writes dist/THIRD_PARTY_LICENSES.txt
 ```
 
 The generated file is produced as part of the `frontend` build target and installed alongside the

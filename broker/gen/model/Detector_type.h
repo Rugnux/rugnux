@@ -31,7 +31,7 @@ class  Detector_type
 {
 public:
     Detector_type();
-    virtual ~Detector_type() = default;
+    virtual ~Detector_type();
 
     enum class eDetector_type {
     // To have a valid default value.

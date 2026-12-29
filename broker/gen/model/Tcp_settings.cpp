@@ -33,6 +33,8 @@ Tcp_settings::Tcp_settings()
     
 }
 
+Tcp_settings::~Tcp_settings() = default;
+
 void Tcp_settings::validate() const
 {
     std::stringstream msg;

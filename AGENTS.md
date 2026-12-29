@@ -467,10 +467,10 @@ On Windows only Qt must be installed first; zlib, Eigen, libtiff and Mbed TLS co
 `broker/jfjoch_api.yaml` defines the entire REST API **and the shared data schemas**. Generated code is
 **never hand-edited**:
 - C++ server model -> `broker/gen/` (cpp-pistache-server; compiled as `JFJochAPI`).
-- Python client -> `python-client/` (openapi-generator 7.20.0, `-g python`; PyPI `jfjoch-client`,
+- Python client -> `python-client/` (openapi-generator 7.28.0, `-g python`; PyPI `jfjoch-client`,
   import `jfjoch_client`; gitignored).
 - TypeScript client -> `frontend/src/client/` (hey-api `openapi-ts`, `npm run openapi`).
-- Async Python client `jfjoch-client-async` (import `jfjoch_client_async`; generator 7.28.0, `httpx2`):
+- Async Python client `jfjoch-client-async` (import `jfjoch_client_async`; the same generator, `httpx2`):
   `gen_python_client.sh [sync|async]` builds either or both into gitignored `python-client[-async]/`
   and `dist/`. `update_version.sh` doesn't touch it; in CI it is `continue-on-error` and its pypi.org
   upload best-effort. Usage: `docs/PYTHON_CLIENT.md`.
@@ -483,10 +483,12 @@ driver, and itself `git rm`s/`git add`s the generated trees (`broker/gen/model`,
 
 ## Frontend
 
-React 19 + TypeScript 6 + MUI 6 + Vite 8 (`frontend/`), Plotly charts (`react-plotly.js`). Data layer
-generated from the OpenAPI (`@hey-api/openapi-ts`: fetch client + TanStack Query hooks + zod; config
-`frontend/openapi-ts.config.ts`). Scripts: `npm start`, `npm run build` (tsc + vite), `npm run openapi`,
-`npm run redocly4broker` (`broker/redoc-static.html`), `npm run licenses`, `npm run docs`.
+React 19 + TypeScript + MUI 9 + Vite 8 (`frontend/`), Plotly charts (`react-plotly.js`). Data layer
+generated from the OpenAPI (`@hey-api/openapi-ts`: fetch client + TanStack Query hooks; config
+`frontend/openapi-ts.config.ts`). Scripts: `npm start` (dev server, API proxied to `$JFJOCH_BROKER`),
+`npm run build` (tsc + vite), `npm run check` (lint, client in step with the YAML, build, notice, audit:
+what CI runs), `npm run openapi`, `npm run redocly4broker` (`broker/redoc-static.html`),
+`npm run licenses`, `npm run docs`. `frontend/AGENTS.md` has the rules for work in that directory.
 
 ## Adding a per-image scalar quantity
 

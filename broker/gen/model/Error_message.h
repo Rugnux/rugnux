@@ -32,7 +32,7 @@ class  Error_message
 {
 public:
     Error_message();
-    virtual ~Error_message() = default;
+    virtual ~Error_message();
 
 
     /// <summary>

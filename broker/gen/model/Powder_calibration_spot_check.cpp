@@ -32,6 +32,8 @@ Powder_calibration_spot_check::Powder_calibration_spot_check()
     
 }
 
+Powder_calibration_spot_check::~Powder_calibration_spot_check() = default;
+
 void Powder_calibration_spot_check::validate() const
 {
     std::stringstream msg;

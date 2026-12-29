@@ -34,7 +34,7 @@ class  Rugnux_live_refinement
 {
 public:
     Rugnux_live_refinement();
-    virtual ~Rugnux_live_refinement() = default;
+    virtual ~Rugnux_live_refinement();
 
 
     /// <summary>

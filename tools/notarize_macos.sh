@@ -17,30 +17,24 @@
 #   xcrun notarytool store-credentials jfjoch-notary --apple-id <apple id> --team-id <team id> \
 #       --keychain ~/Library/Keychains/login.keychain-db
 #
-# or, without a keychain, an App Store Connect API key: JFJOCH_NOTARY_KEY (the .p8 file), JFJOCH_NOTARY_KEY_ID and
-# JFJOCH_NOTARY_ISSUER_ID.
-#
 # .dmg      signed with the same Developer ID, submitted, the ticket stapled to the image.
 # .tgz      the rugnux binary inside is zipped and submitted; Apple then knows its hash, which is
 #           all Gatekeeper needs (a bare executable has nowhere to staple a ticket). The archive is
 #           shipped unchanged.
 set -euo pipefail
 
-login=(--keychain-profile "${JFJOCH_NOTARY_PROFILE:-jfjoch-notary}")
-if [ -n "${JFJOCH_NOTARY_KEY:-}" ]; then
-    login=(--key "$JFJOCH_NOTARY_KEY" --key-id "$JFJOCH_NOTARY_KEY_ID" --issuer "$JFJOCH_NOTARY_ISSUER_ID")
-fi
+profile=${JFJOCH_NOTARY_PROFILE:-jfjoch-notary}
 identity=${JFJOCH_MACOS_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/^ *[0-9]*) \([0-9A-F]*\) "Developer ID Application: .*/\1/p' | head -1)}
 if [ -z "$identity" ]; then echo "no Developer ID Application identity in the keychain"; exit 1; fi
 
 submit() {   # submit <file>: wait for Apple's verdict, print the log on rejection
     local out id status
-    out=$(xcrun notarytool submit "$1" "${login[@]}" --wait --output-format plist)
+    out=$(xcrun notarytool submit "$1" --keychain-profile "$profile" --wait --output-format plist)
     id=$(echo "$out" | plutil -extract id raw -)
     status=$(echo "$out" | plutil -extract status raw -)
     echo "notarization of $(basename "$1"): $status (submission $id)"
     if [ "$status" != "Accepted" ]; then
-        xcrun notarytool log "$id" "${login[@]}"
+        xcrun notarytool log "$id" --keychain-profile "$profile"
         exit 1
     fi
 }

@@ -19,14 +19,15 @@
 
 namespace {
 
+constexpr int64_t MAX_IMAGES = 10000000;   // the limit of DatasetSettings::ImagesPerTrigger
+
 // The difference between two recorded angles, brought into (-180, 180]. A sweep that runs past 360
 // starts over at 0 in some writers' headers and keeps counting in others', and this reads both the
 // same way. Safe because no gap seen in a deposited series comes close to half a turn - the widest
 // in the corpus here is 0.7 degrees - so a folded step is the step and not an aliased one.
 double Fold(double d) {
-    while (d <= -180.0) d += 360.0;
-    while (d > 180.0) d -= 360.0;
-    return d;
+    d = std::remainder(d, 360.0);
+    return d == -180.0 ? 180.0 : d;
 }
 
 std::string Name(const std::string &path) {
@@ -53,7 +54,7 @@ std::optional<int64_t> TrailingNumber(const std::string &path) {
     size_t begin = end;
     while (begin > 0 && std::isdigit(static_cast<unsigned char>(name[begin - 1])))
         begin--;
-    if (begin == end)
+    if (begin == end || end - begin > 18)   // more digits than an int64_t holds are not a frame number
         return {};
     return std::stoll(name.substr(begin, end - begin));
 }
@@ -100,21 +101,24 @@ static std::vector<int64_t> FrameNumbers(const std::vector<Frame> &frames) {
 static void ReportMissingNumbers(const std::vector<Frame> &frames, Logger &logger) {
     std::vector<int64_t> numbers = FrameNumbers(frames);
     std::sort(numbers.begin(), numbers.end());
-    std::vector<int64_t> missing;
-    for (size_t i = 1; i < numbers.size(); i++)
-        for (int64_t n = numbers[i - 1] + 1; n < numbers[i]; n++)
-            missing.push_back(n);
-    if (missing.empty())
+    int64_t missing = 0;
+    std::vector<int64_t> named;
+    for (size_t i = 1; i < numbers.size(); i++) {
+        missing += std::max<int64_t>(numbers[i] - numbers[i - 1] - 1, 0);
+        for (int64_t n = numbers[i - 1] + 1; n < numbers[i] && named.size() < 5; n++)
+            named.push_back(n);
+    }
+    if (missing == 0)
         return;
     std::string names;
-    for (size_t i = 0; i < std::min<size_t>(missing.size(), 5); i++)
-        names += (i ? ", " : "") + std::to_string(missing[i]);
-    if (missing.size() > 5)
+    for (size_t i = 0; i < named.size(); i++)
+        names += (i ? ", " : "") + std::to_string(named[i]);
+    if (missing > 5)
         names += ", ...";
     logger.Warning("The file numbering runs {}..{}, which is {} frames, but the directory holds {}: {} are not "
                    "there (first: {}) and are skipped. If this series should be complete, it was not unpacked or "
                    "copied whole - check the source.", numbers.front(), numbers.back(),
-                   numbers.back() - numbers.front() + 1, frames.size(), missing.size(), names);
+                   numbers.back() - numbers.front() + 1, frames.size(), missing, names);
 }
 
 Layout Place(const std::vector<Frame> &frames, const std::string &logger_name, bool stills) {
@@ -122,6 +126,11 @@ Layout Place(const std::vector<Frame> &frames, const std::string &logger_name, b
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "No images to place on a sweep");
     Logger logger(logger_name);
+
+    for (const Frame &f : frames)
+        if (!std::isfinite(f.angle_deg))
+            throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                                  Name(f.path) + " states no finite rotation angle");
 
     // ---- one sweep, or several sets of images that happen to share a name?
     //
@@ -224,7 +233,11 @@ Layout Place(const std::vector<Frame> &frames, const std::string &logger_name, b
                            frames.size(), turned, too_fine, f0.increment_deg);
         // Otherwise a frame sits at its own number, so a number missing is a gap - an image with nothing to
         // read, which the run counts - rather than closed up.
-        const std::vector<int64_t> numbers = turns ? std::vector<int64_t>{} : FrameNumbers(frames);
+        std::vector<int64_t> numbers = turns ? std::vector<int64_t>{} : FrameNumbers(frames);
+        // Numbers further apart than a dataset can have images (time stamps, say) do not count frames
+        if (!numbers.empty() && *std::max_element(numbers.begin(), numbers.end())
+                                - *std::min_element(numbers.begin(), numbers.end()) >= MAX_IMAGES)
+            numbers.clear();
         std::vector<size_t> slot(frames.size());
         if (numbers.empty()) {
             for (size_t i = 0; i < frames.size(); i++)

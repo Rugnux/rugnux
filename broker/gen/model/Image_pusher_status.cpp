@@ -30,6 +30,8 @@ Image_pusher_status::Image_pusher_status()
     
 }
 
+Image_pusher_status::~Image_pusher_status() = default;
+
 void Image_pusher_status::validate() const
 {
     std::stringstream msg;

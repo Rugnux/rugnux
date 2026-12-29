@@ -25,6 +25,7 @@ ADD_EXECUTABLE(jfjoch_portable_test EXCLUDE_FROM_ALL
         SweepLayoutTest.cpp
         BrukerReaderTest.cpp
         CBORTest.cpp
+        MalformedFilesTest.cpp
         ImageSpotFinderCPUTest.cpp
         AdaptiveSpotFinderCPUTest.cpp
         AzimuthalIntegrationTest.cpp
@@ -85,6 +86,7 @@ ADD_EXECUTABLE(jfjoch_test
         AzimuthalIntegrationTest.cpp
         StatusVectorTest.cpp
         CBORTest.cpp
+        MalformedFilesTest.cpp
         DetectorGeometryTest.cpp DetectorSetupTest.cpp DiffractionGeometryTest.cpp
         JFJochBrokerParserTest.cpp
         PreviewCounterTest.cpp

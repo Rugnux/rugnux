@@ -5,6 +5,7 @@
 
 import {useCallback, useEffect, useState} from "react";
 import {createTheme, PaletteMode} from "@mui/material";
+import type {} from "@mui/x-data-grid/themeAugmentation";
 import {indigo, lime} from "@mui/material/colors";
 
 // The app's theme in its two modes: indigo and lime in both, on white by day and on a navy stage by night.
@@ -66,6 +67,8 @@ export function makeTheme(mode: PaletteMode) {
                 background: {default: "#0f1324", paper: "#171d33"},
                 text: {primary: "#e9edf7", secondary: "#9aa5c4", disabled: "#596483"},
                 divider: "rgba(154,165,196,.2)",
+                // table headers on the page background, as before Data Grid 8 gave them the colour of the rows
+                DataGrid: {headerBg: "#0f1324"},
             }),
         },
         // Slightly rounder corners than the MUI default (4px) give panels, inputs and

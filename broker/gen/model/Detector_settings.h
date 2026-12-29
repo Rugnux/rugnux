@@ -32,7 +32,7 @@ class  Detector_settings
 {
 public:
     Detector_settings();
-    virtual ~Detector_settings() = default;
+    virtual ~Detector_settings();
 
 
     /// <summary>

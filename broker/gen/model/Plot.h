@@ -33,7 +33,7 @@ class  Plot
 {
 public:
     Plot();
-    virtual ~Plot() = default;
+    virtual ~Plot();
 
 
     /// <summary>

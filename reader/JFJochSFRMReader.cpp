@@ -110,7 +110,7 @@ void JFJochSFRMReader::ReadFiles(const std::string &path, bool stills) {
     // CCDPARM[4] is the count at which the CCD saturates; the stored container (with its overflow
     // tables) holds far more, so it is the only limit there is.
     if (header0_.saturation > 0.0)
-        detector.SaturationLimit(static_cast<int64_t>(header0_.saturation));
+        detector.SaturationLimit(static_cast<int64_t>(std::min(header0_.saturation, 1e15)));
     else
         Logger("SFRMReader").Warning("{} states no saturation (CCDPARM), so no pixel will be called "
                                      "saturated.", files_[0]);
@@ -127,7 +127,7 @@ void JFJochSFRMReader::ReadFiles(const std::string &path, bool stills) {
     dataset_->experiment.PoniRot1_rad(plane0.rot1).PoniRot2_rad(plane0.rot2).PoniRot3_rad(plane0.rot3);
     dataset_->experiment.IncidentWavelength_A(static_cast<float>(header0_.wavelength_A));
     dataset_->experiment.PolarizationFactor(imgcif::PolarizationFactor(Chain(header0_, files_[0])));
-    if (header0_.exposure_s > 0.0)
+    if (header0_.exposure_s > 0.0 && header0_.exposure_s < 1e9)
         dataset_->experiment.FrameTime(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(header0_.exposure_s)),
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(header0_.exposure_s)));

@@ -45,6 +45,8 @@ Jfjoch_statistics::Jfjoch_statistics()
     
 }
 
+Jfjoch_statistics::~Jfjoch_statistics() = default;
+
 void Jfjoch_statistics::validate() const
 {
     std::stringstream msg;

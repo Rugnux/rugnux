@@ -32,7 +32,7 @@ class  Roi_azimuthal
 {
 public:
     Roi_azimuthal();
-    virtual ~Roi_azimuthal() = default;
+    virtual ~Roi_azimuthal();
 
 
     /// <summary>

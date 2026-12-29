@@ -35,6 +35,8 @@ Rugnux_live_blob::Rugnux_live_blob()
     
 }
 
+Rugnux_live_blob::~Rugnux_live_blob() = default;
+
 void Rugnux_live_blob::validate() const
 {
     std::stringstream msg;

@@ -63,6 +63,8 @@ Detector::Detector()
     
 }
 
+Detector::~Detector() = default;
+
 void Detector::validate() const
 {
     std::stringstream msg;

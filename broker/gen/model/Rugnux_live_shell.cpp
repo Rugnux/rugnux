@@ -44,6 +44,8 @@ Rugnux_live_shell::Rugnux_live_shell()
     
 }
 
+Rugnux_live_shell::~Rugnux_live_shell() = default;
+
 void Rugnux_live_shell::validate() const
 {
     std::stringstream msg;

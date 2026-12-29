@@ -31,7 +31,7 @@ class  Rugnux_settings
 {
 public:
     Rugnux_settings();
-    virtual ~Rugnux_settings() = default;
+    virtual ~Rugnux_settings();
 
 
     /// <summary>

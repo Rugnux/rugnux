@@ -31,7 +31,7 @@ class  Q_binning
 {
 public:
     Q_binning();
-    virtual ~Q_binning() = default;
+    virtual ~Q_binning();
 
     enum class eQ_binning {
     // To have a valid default value.

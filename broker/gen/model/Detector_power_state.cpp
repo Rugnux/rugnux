@@ -24,6 +24,8 @@ Detector_power_state::Detector_power_state()
     
 }
 
+Detector_power_state::~Detector_power_state() = default;
+
 void Detector_power_state::validate() const
 {
     std::stringstream msg;

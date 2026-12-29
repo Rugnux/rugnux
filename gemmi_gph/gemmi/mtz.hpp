@@ -1,4 +1,5 @@
 // Copyright 2019 Global Phasing Ltd.
+// Modified for Jungfraujoch: batches are made as their headers are read, not for the number stated.
 //
 // MTZ reflection file format.
 
@@ -172,6 +173,7 @@ struct GEMMI_DLL Mtz : public MtzMetadata {
   std::vector<Dataset> datasets;
   std::vector<Column> columns;
   std::vector<Batch> batches;
+  int stated_batches = 0;  // the number in NCOL, while the file is read
   std::vector<float> data;
 
   explicit Mtz(bool with_base=false) {

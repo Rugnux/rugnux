@@ -32,7 +32,7 @@ class  Detector_module
 {
 public:
     Detector_module();
-    virtual ~Detector_module() = default;
+    virtual ~Detector_module();
 
 
     /// <summary>

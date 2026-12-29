@@ -24,6 +24,8 @@ Dataset_settings_xray_fluorescence_spectrum::Dataset_settings_xray_fluorescence_
     
 }
 
+Dataset_settings_xray_fluorescence_spectrum::~Dataset_settings_xray_fluorescence_spectrum() = default;
+
 void Dataset_settings_xray_fluorescence_spectrum::validate() const
 {
     std::stringstream msg;

@@ -34,7 +34,7 @@ class  Powder_calibration_quality
 {
 public:
     Powder_calibration_quality();
-    virtual ~Powder_calibration_quality() = default;
+    virtual ~Powder_calibration_quality();
 
 
     /// <summary>

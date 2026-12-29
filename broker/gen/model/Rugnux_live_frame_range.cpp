@@ -28,6 +28,8 @@ Rugnux_live_frame_range::Rugnux_live_frame_range()
     
 }
 
+Rugnux_live_frame_range::~Rugnux_live_frame_range() = default;
+
 void Rugnux_live_frame_range::validate() const
 {
     std::stringstream msg;

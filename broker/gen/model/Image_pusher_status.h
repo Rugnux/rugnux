@@ -34,7 +34,7 @@ class  Image_pusher_status
 {
 public:
     Image_pusher_status();
-    virtual ~Image_pusher_status() = default;
+    virtual ~Image_pusher_status();
 
 
     /// <summary>

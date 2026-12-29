@@ -118,7 +118,7 @@ function PreviewImage({measuring, min_image_number, max_image_number}: MyProps) 
                 setConnectionError(false);
                 if (tmp !== null)
                     URL.revokeObjectURL(tmp);
-            }).catch(error => {
+            }).catch(() => {
             setConnectionError(true);
         })
     };
@@ -134,7 +134,6 @@ function PreviewImage({measuring, min_image_number, max_image_number}: MyProps) 
             if (sUrlRef.current !== null)
                 URL.revokeObjectURL(sUrlRef.current);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Auto-update poll; reads the latest settings via ref.
@@ -144,7 +143,6 @@ function PreviewImage({measuring, min_image_number, max_image_number}: MyProps) 
                 getImage(settingsRef.current);
         }, 2000);
         return () => clearInterval(id);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [update, measuring]);
 
     const update_image_id_mode = (event: ChangeEvent<HTMLInputElement>) => {
@@ -287,15 +285,13 @@ function PreviewImage({measuring, min_image_number, max_image_number}: MyProps) 
 
         <Grid container spacing={3}>
 
-            <Grid item xs={12} md={8}>
+            <Grid size={{xs: 12, md: 8}}>
                 <Paper sx={{width: "100%", height: "100%", p: 1,
                             display: "flex", justifyContent: "center", alignItems: "center"}}>
                     {(!connectionError && (sUrl !== null)) ?
                         <Stack
                             direction="row"
-                            justifyContent="center"
-                            alignItems="center"
-                            sx={{width: "100%"}}
+                            sx={{justifyContent: "center", alignItems: "center", width: "100%"}}
                         >
                             <TransformWrapper maxScale={32}>
                                 <TransformComponent>
@@ -307,12 +303,12 @@ function PreviewImage({measuring, min_image_number, max_image_number}: MyProps) 
                     }
                 </Paper>
             </Grid>
-            <Grid item xs={12} md={4}>
+            <Grid size={{xs: 12, md: 4}}>
                 <Paper sx={{width: "100%", height: "100%"}}>
                     <br/>
                     <Stack spacing={2} direction="column" sx={{
                         justifyContent: "center",
-                        alignItems: "center"}} alignItems="center">
+                        alignItems: "center"}}>
                         <div><strong>Preview image selection </strong></div>
                         <FormControl sx={{width:"83%"}}>
                             <RadioGroup value={imageIdMode} onChange={update_image_id_mode}>

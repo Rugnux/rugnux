@@ -14,7 +14,7 @@ function EmptyState({ icon, text }: { icon: ReactNode; text: string }) {
                    justifyContent: "center", gap: 1, width: "100%", minHeight: 160, py: 4,
                    color: "text.disabled" }}>
             <Box sx={{ fontSize: 44, display: "flex" }}>{icon}</Box>
-            <Typography variant="body2" color="text.secondary">{text}</Typography>
+            <Typography variant="body2" sx={{color: "text.secondary"}}>{text}</Typography>
         </Box>
     );
 }

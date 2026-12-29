@@ -30,7 +30,8 @@ void JFJochHDF5Reader::ReadFile(const std::string &filename, JFJochReader *pixel
             first++;
         if (detector.GetSaturationLimit() && has_pixels && first < static_cast<int64_t>(number_of_images)) {
             const StoredPixelFormat pixel = image_source_.GetStoredPixelFormat(number_of_images);
-            const int64_t pixel_max = (int64_t{1} << (pixel.bit_depth - (pixel.is_signed ? 1 : 0))) - 1;
+            const int64_t pixel_max = pixel.bit_depth >= 64 ? INT64_MAX
+                                      : (int64_t{1} << (pixel.bit_depth - (pixel.is_signed ? 1 : 0))) - 1;
             if (detector.GetSaturationLimit().value() - 1 > pixel_max)
                 detector.SaturationLimit(pixel_max);
         }

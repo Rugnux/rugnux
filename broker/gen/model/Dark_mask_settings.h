@@ -31,7 +31,7 @@ class  Dark_mask_settings
 {
 public:
     Dark_mask_settings();
-    virtual ~Dark_mask_settings() = default;
+    virtual ~Dark_mask_settings();
 
 
     /// <summary>

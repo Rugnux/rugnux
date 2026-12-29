@@ -32,7 +32,7 @@ class  Zeromq_metadata_settings
 {
 public:
     Zeromq_metadata_settings();
-    virtual ~Zeromq_metadata_settings() = default;
+    virtual ~Zeromq_metadata_settings();
 
 
     /// <summary>

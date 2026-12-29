@@ -31,7 +31,7 @@ class  Detector_power_state
 {
 public:
     Detector_power_state();
-    virtual ~Detector_power_state() = default;
+    virtual ~Detector_power_state();
 
     enum class eDetector_power_state {
     // To have a valid default value.

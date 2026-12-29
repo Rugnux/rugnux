@@ -32,7 +32,7 @@ class  Instrument_metadata
 {
 public:
     Instrument_metadata();
-    virtual ~Instrument_metadata() = default;
+    virtual ~Instrument_metadata();
 
 
     /// <summary>

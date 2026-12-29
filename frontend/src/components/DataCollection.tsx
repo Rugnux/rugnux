@@ -86,7 +86,7 @@ function DataCollection({frame_time_us}: MyProps) {
                                setS(prev => ({...prev, file_prefix: event.target.value}));
                            }
                        }
-                       value={s.file_prefix}
+                       value={s.file_prefix ?? ""}
                        sx={{width:"90%"}}
             />
             <TextField label={"Dataset tokens (optional, comma separated)"}

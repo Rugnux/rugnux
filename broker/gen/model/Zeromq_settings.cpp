@@ -31,6 +31,8 @@ Zeromq_settings::Zeromq_settings()
     
 }
 
+Zeromq_settings::~Zeromq_settings() = default;
+
 void Zeromq_settings::validate() const
 {
     std::stringstream msg;

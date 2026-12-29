@@ -24,6 +24,8 @@ Indexing_algorithm::Indexing_algorithm()
     
 }
 
+Indexing_algorithm::~Indexing_algorithm() = default;
+
 void Indexing_algorithm::validate() const
 {
     std::stringstream msg;

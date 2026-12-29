@@ -31,7 +31,7 @@ class  Indexing_algorithm
 {
 public:
     Indexing_algorithm();
-    virtual ~Indexing_algorithm() = default;
+    virtual ~Indexing_algorithm();
 
     enum class eIndexing_algorithm {
     // To have a valid default value.

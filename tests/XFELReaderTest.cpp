@@ -561,3 +561,22 @@ TEST_CASE("JFJochXTCReader_StoredPixels", "[portable]") {
     for (const auto &n: {a, b, c})
         std::filesystem::remove(n);
 }
+
+TEST_CASE("JFJochXTCReader_DeepNesting", "[portable]") {
+    // Containers one inside the other, far deeper than the stack would take
+    constexpr uint32_t DEPTH = 200000, XTC_HEADER = 20;
+    const std::string name = "xtc_reader_deep.xtc";
+    WriteXTC(name, 3, 2, 0, {{1, 2, 3, 4, 5, 6}});
+    {
+        std::ofstream f(name, std::ios::binary | std::ios::app);
+        std::vector<uint32_t> words = {0, 0, 12u << 24, 0, 0};
+        for (uint32_t i = 0; i < DEPTH; i++)
+            words.insert(words.end(), {0, 0, 0, 1, XTC_HEADER * (DEPTH - i)});
+        f.write(reinterpret_cast<const char *>(words.data()), static_cast<std::streamsize>(4 * words.size()));
+    }
+    JFJochXTCReader reader;
+    REQUIRE_NOTHROW(reader.ReadFiles({name}));
+    CHECK(reader.GetNumberOfImages() == 1);
+    reader.Close();
+    std::filesystem::remove(name);
+}

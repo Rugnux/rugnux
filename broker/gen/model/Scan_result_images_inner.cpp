@@ -67,6 +67,8 @@ Scan_result_images_inner::Scan_result_images_inner()
     
 }
 
+Scan_result_images_inner::~Scan_result_images_inner() = default;
+
 void Scan_result_images_inner::validate() const
 {
     std::stringstream msg;

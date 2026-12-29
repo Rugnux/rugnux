@@ -52,6 +52,8 @@ Powder_calibration_quality::Powder_calibration_quality()
     
 }
 
+Powder_calibration_quality::~Powder_calibration_quality() = default;
+
 void Powder_calibration_quality::validate() const
 {
     std::stringstream msg;

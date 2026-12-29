@@ -31,7 +31,7 @@ class  Detector_timing
 {
 public:
     Detector_timing();
-    virtual ~Detector_timing() = default;
+    virtual ~Detector_timing();
 
     enum class eDetector_timing {
     // To have a valid default value.

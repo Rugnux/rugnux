@@ -32,7 +32,7 @@ class  Fpga_status_inner
 {
 public:
     Fpga_status_inner();
-    virtual ~Fpga_status_inner() = default;
+    virtual ~Fpga_status_inner();
 
 
     /// <summary>

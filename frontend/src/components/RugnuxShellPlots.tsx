@@ -72,7 +72,7 @@ function RugnuxShellPlots({shells, d_min, fit, merge, row, height = 300}:
     return (
         <Box ref={ref} sx={row ? {display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5,
             "& > *": {bgcolor: livePalette(theme.palette.mode).panel, borderRadius: 1}} : undefined}>
-            {merge && <Typography color="text.secondary" sx={{mb: 1}}>Merge of {merge}</Typography>}
+            {merge && <Typography sx={{color: "text.secondary", mb: 1}}>Merge of {merge}</Typography>}
             {PANELS.map((panel, i) => {
                 if (!shells.some(sh => panel.value(sh) !== undefined))
                     return null;

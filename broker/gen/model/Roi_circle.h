@@ -32,7 +32,7 @@ class  Roi_circle
 {
 public:
     Roi_circle();
-    virtual ~Roi_circle() = default;
+    virtual ~Roi_circle();
 
 
     /// <summary>

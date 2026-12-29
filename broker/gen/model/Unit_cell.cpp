@@ -30,6 +30,8 @@ Unit_cell::Unit_cell()
     
 }
 
+Unit_cell::~Unit_cell() = default;
+
 void Unit_cell::validate() const
 {
     std::stringstream msg;

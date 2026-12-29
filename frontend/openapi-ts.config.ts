@@ -19,6 +19,5 @@ export default defineConfig({
         },
         '@hey-api/sdk',
         '@tanstack/react-query',
-        'zod',
     ],
 });

@@ -103,10 +103,10 @@ function SettingsPanel({
                     <Divider />
                 </>
             )}
-            <Stack spacing={spacing} alignItems="center" sx={[{ p: 3, textAlign: "center" }, sectionHeadingSx]}>
+            <Stack spacing={spacing} sx={[{ alignItems: "center", p: 3, textAlign: "center" }, sectionHeadingSx]}>
                 {children}
                 {onUpload && (
-                    <Stack direction="row" spacing={2} alignItems="center">
+                    <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
                         <Button variant="contained" color={dirty ? "warning" : "primary"} disableElevation
                                 onClick={onUpload} disabled={uploadDisabled}>
                             {uploadText}

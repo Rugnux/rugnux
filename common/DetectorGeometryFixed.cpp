@@ -8,6 +8,11 @@ DetectorGeometryFixed::DetectorGeometryFixed(int64_t width, int64_t height) {
     if ((width <= 0) || (height <= 0))
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "Cannot have negative fixed detector dimensions");
+    // The dimensions can come from a file header, and buffers are made for them
+    if (width > MAX_PIXELS / height)
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                              "Detector of " + std::to_string(width) + " x " + std::to_string(height)
+                              + " pixels is too large");
     this->width = width;
     this->height = height;
 }

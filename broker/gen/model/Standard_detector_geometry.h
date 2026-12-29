@@ -31,7 +31,7 @@ class  Standard_detector_geometry
 {
 public:
     Standard_detector_geometry();
-    virtual ~Standard_detector_geometry() = default;
+    virtual ~Standard_detector_geometry();
 
 
     /// <summary>

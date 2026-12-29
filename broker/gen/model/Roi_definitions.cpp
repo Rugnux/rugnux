@@ -24,6 +24,8 @@ Roi_definitions::Roi_definitions()
     
 }
 
+Roi_definitions::~Roi_definitions() = default;
+
 void Roi_definitions::validate() const
 {
     std::stringstream msg;

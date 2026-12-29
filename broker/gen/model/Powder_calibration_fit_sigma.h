@@ -31,7 +31,7 @@ class  Powder_calibration_fit_sigma
 {
 public:
     Powder_calibration_fit_sigma();
-    virtual ~Powder_calibration_fit_sigma() = default;
+    virtual ~Powder_calibration_fit_sigma();
 
 
     /// <summary>

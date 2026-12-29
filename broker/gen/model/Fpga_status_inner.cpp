@@ -38,6 +38,8 @@ Fpga_status_inner::Fpga_status_inner()
     
 }
 
+Fpga_status_inner::~Fpga_status_inner() = default;
+
 void Fpga_status_inner::validate() const
 {
     std::stringstream msg;

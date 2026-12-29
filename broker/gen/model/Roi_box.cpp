@@ -29,6 +29,8 @@ Roi_box::Roi_box()
     
 }
 
+Roi_box::~Roi_box() = default;
+
 void Roi_box::validate() const
 {
     std::stringstream msg;

@@ -187,6 +187,9 @@ ReferenceMtzData LoadReferenceMtz(const std::string& path,
             continue;
 
         const std::size_t row = static_cast<std::size_t>(i) * stride;
+        for (std::size_t c = 0; c < 3; ++c)
+            if (!(std::fabs(mtz.data[row + c]) <= INT16_MAX))
+                throw std::runtime_error("Miller indices out of range in reference MTZ");
         MergedReflection r;
         r.h = static_cast<int32_t>(mtz.data[row + 0]);
         r.k = static_cast<int32_t>(mtz.data[row + 1]);

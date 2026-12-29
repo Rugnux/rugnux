@@ -35,7 +35,7 @@ class  Detector_status
 {
 public:
     Detector_status();
-    virtual ~Detector_status() = default;
+    virtual ~Detector_status();
 
 
     /// <summary>

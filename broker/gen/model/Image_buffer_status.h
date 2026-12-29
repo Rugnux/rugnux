@@ -32,7 +32,7 @@ class  Image_buffer_status
 {
 public:
     Image_buffer_status();
-    virtual ~Image_buffer_status() = default;
+    virtual ~Image_buffer_status();
 
 
     /// <summary>

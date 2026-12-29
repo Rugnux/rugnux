@@ -30,6 +30,8 @@ Pixel_mask_statistics::Pixel_mask_statistics()
     
 }
 
+Pixel_mask_statistics::~Pixel_mask_statistics() = default;
+
 void Pixel_mask_statistics::validate() const
 {
     std::stringstream msg;

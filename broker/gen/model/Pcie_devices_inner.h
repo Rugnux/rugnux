@@ -32,7 +32,7 @@ class  Pcie_devices_inner
 {
 public:
     Pcie_devices_inner();
-    virtual ~Pcie_devices_inner() = default;
+    virtual ~Pcie_devices_inner();
 
 
     /// <summary>

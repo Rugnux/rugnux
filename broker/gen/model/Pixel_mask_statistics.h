@@ -31,7 +31,7 @@ class  Pixel_mask_statistics
 {
 public:
     Pixel_mask_statistics();
-    virtual ~Pixel_mask_statistics() = default;
+    virtual ~Pixel_mask_statistics();
 
 
     /// <summary>

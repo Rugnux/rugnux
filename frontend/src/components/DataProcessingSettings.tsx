@@ -119,23 +119,23 @@ function DataProcessingSettings({s: serverS, update}: MyProps) {
                                              control={<Switch checked={liveSync}
                                                               onChange={(e) => setLiveSync(e.target.checked)}/>}/>
                        </>}>
-                <Typography variant="body2" color={liveSync ? "warning.main" : dirty ? "warning.main" : "text.secondary"}>
+                <Typography variant="body2" sx={{color: liveSync ? "warning.main" : dirty ? "warning.main" : "text.secondary"}}>
                     {liveSync ? "Live sync on: each change is sent to the broker at once"
                         : dirty ? "Unsaved edits: press Upload to send them, or Revert"
                         : "Showing the broker's settings"}
                 </Typography>
                 <Grid container spacing={0}>
 
-                    <Grid item xs={1}/>
-                    <Grid item xs={10}>
-                        <Stack alignItems="flex-start">
+                    <Grid size={1}/>
+                    <Grid size={10}>
+                        <Stack sx={{ alignItems: "flex-start" }}>
                             {toggle("Spot finding", s.enable, (v) => commit({enable: v}), false)}
                             {/* Rejected by a broker whose detector finds spots on the FPGA: the edit then stays
                                 unsaved and the snackbar says why. */}
                             {toggle("Adaptive (self-calibrating) threshold", s.adaptive_threshold ?? false,
                                 (v) => commit({adaptive_threshold: v}))}
                         </Stack>
-                        <Typography variant="caption" display="block" sx={{ opacity: 0.7, mb: 1 }}>
+                        <Typography variant="caption" sx={{ display: "block", opacity: 0.7, mb: 1 }}>
                             Sets the count threshold per resolution ring from each image's own noise.
                             Not available where spots are found on the FPGA.
                         </Typography>
@@ -193,11 +193,11 @@ function DataProcessingSettings({s: serverS, update}: MyProps) {
                                        onChange={(v) => { setHighResGap(v); preview({high_res_gap_Q_recipA: v}); }}
                                        onCommit={(v) => commit({high_res_gap_Q_recipA: v})}/>
 
-                        <Stack alignItems="flex-start" sx={{ mt: 2 }}>
+                        <Stack sx={{ alignItems: "flex-start", mt: 2 }}>
                             {toggle("Indexing", s.indexing, (v) => commit({indexing: v}))}
                         </Stack>
                     </Grid>
-                    <Grid item xs={1}/>
+                    <Grid size={1}/>
                 </Grid>
         </SettingsPanel>
     );

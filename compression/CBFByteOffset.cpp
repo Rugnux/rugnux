@@ -49,7 +49,7 @@ void DecodeCBFByteOffset(const uint8_t *data, size_t size, int32_t *out, size_t 
             }
         }
 
-        value += delta;
+        value += static_cast<uint64_t>(delta);   // unsigned: a damaged stream may run past any range
         out[written] = static_cast<int32_t>(value);
         written++;
     }

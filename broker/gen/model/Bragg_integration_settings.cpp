@@ -26,6 +26,8 @@ Bragg_integration_settings::Bragg_integration_settings()
     
 }
 
+Bragg_integration_settings::~Bragg_integration_settings() = default;
+
 void Bragg_integration_settings::validate() const
 {
     std::stringstream msg;

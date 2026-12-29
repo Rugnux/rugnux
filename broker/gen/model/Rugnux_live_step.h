@@ -33,7 +33,7 @@ class  Rugnux_live_step
 {
 public:
     Rugnux_live_step();
-    virtual ~Rugnux_live_step() = default;
+    virtual ~Rugnux_live_step();
 
 
     /// <summary>

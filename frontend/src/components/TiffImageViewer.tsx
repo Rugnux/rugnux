@@ -179,13 +179,13 @@ function TiffImageViewer({ url, variant, height = 460 }: MyProps) {
 
     return (
         <Box sx={{ width: "100%" }}>
-            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
                 <Button variant="contained" disableElevation onClick={load} disabled={loading}>
                     {img ? "Reload" : "Load"}
                 </Button>
                 {loading && <CircularProgress size={20} />}
                 {img && (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: "text.secondary"}}>
                         {img.width} × {img.height}
                     </Typography>
                 )}
@@ -206,7 +206,7 @@ function TiffImageViewer({ url, variant, height = 460 }: MyProps) {
             <Paper variant="outlined" sx={{ mt: 2, height, overflow: "hidden",
                                             display: "flex", alignItems: "center", justifyContent: "center",
                                             bgcolor: variant === "mask" ? "#fafafa" : "#111" }}>
-                {error ? <Typography color="error">{error}</Typography>
+                {error ? <Typography sx={{color: "error.main"}}>{error}</Typography>
                     : img ? (
                         <TransformWrapper maxScale={40} doubleClick={{ mode: "reset" }}>
                             <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
@@ -214,7 +214,7 @@ function TiffImageViewer({ url, variant, height = 460 }: MyProps) {
                                         style={{ maxWidth: "100%", maxHeight: height, imageRendering: "pixelated" }} />
                             </TransformComponent>
                         </TransformWrapper>
-                    ) : <Typography color="text.secondary">Press “Load” to fetch the image.</Typography>}
+                    ) : <Typography sx={{color: "text.secondary"}}>Press “Load” to fetch the image.</Typography>}
             </Paper>
 
             {img && (
@@ -226,11 +226,11 @@ function TiffImageViewer({ url, variant, height = 460 }: MyProps) {
 
             {img && variant === "value" && (
                 <Box sx={{ mt: 1, display: "flex", alignItems: "center", gap: 1 }}>
-                    <Typography variant="caption" color="text.secondary">{lo}</Typography>
+                    <Typography variant="caption" sx={{color: "text.secondary"}}>{lo}</Typography>
                     <Box sx={{ flexGrow: 1, height: 12, borderRadius: 1,
                                background: `linear-gradient(to right, ${(CMAPS[cmapName] ?? CMAPS.Viridis)
                                    .map((s) => `rgb(${s[1]},${s[2]},${s[3]}) ${s[0] * 100}%`).join(",")})` }} />
-                    <Typography variant="caption" color="text.secondary">{hi}</Typography>
+                    <Typography variant="caption" sx={{color: "text.secondary"}}>{hi}</Typography>
                 </Box>
             )}
 

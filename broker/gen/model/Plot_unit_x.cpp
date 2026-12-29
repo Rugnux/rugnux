@@ -24,6 +24,8 @@ Plot_unit_x::Plot_unit_x()
     
 }
 
+Plot_unit_x::~Plot_unit_x() = default;
+
 void Plot_unit_x::validate() const
 {
     std::stringstream msg;

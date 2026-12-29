@@ -40,7 +40,7 @@ class  Dataset_settings
 {
 public:
     Dataset_settings();
-    virtual ~Dataset_settings() = default;
+    virtual ~Dataset_settings();
 
 
     /// <summary>

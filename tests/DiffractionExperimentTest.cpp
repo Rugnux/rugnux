@@ -1445,3 +1445,17 @@ TEST_CASE("DiffractionExperiment_MaxSpotCountGiven","[DiffractionExperiment]") {
     CHECK(x.GetMaxSpotCountGiven() == 700);
     CHECK(x.GetMaxSpotCount() == 700);
 }
+
+TEST_CASE("DatasetSettings_TotalImages", "[DiffractionExperiment]") {
+    org::openapitools::server::model::Dataset_settings input;
+    input.setBeamXPxl(100);
+    input.setBeamYPxl(100);
+    input.setDetectorDistanceMm(100);
+    input.setIncidentEnergyKeV(12);
+    input.setImagesPerTrigger(100000);
+    input.setNtrigger(100);
+    CHECK_NOTHROW(Convert(input));
+    input.setNtrigger(101);
+    CHECK_THROWS_AS(Convert(input), JFJochException);
+    CHECK_THROWS_AS(GridScanSettings(1LL << 40, 1, 1, false, false), JFJochException);
+}

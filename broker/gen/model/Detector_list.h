@@ -33,7 +33,7 @@ class  Detector_list
 {
 public:
     Detector_list();
-    virtual ~Detector_list() = default;
+    virtual ~Detector_list();
 
 
     /// <summary>

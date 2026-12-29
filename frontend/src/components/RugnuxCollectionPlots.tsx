@@ -81,7 +81,8 @@ function RugnuxCollectionPlots({s, height}: { s: rugnux_live_status, height: num
                             ]}
                             layout={{...common, uirevision: "collection", shapes: bands,
                                 yaxis: {...axis, rangemode: "tozero", title: title("spots", pal.traces[0])},
-                                yaxis2: {overlaying: "y", side: "right", rangemode: "tozero", showgrid: false, tickfont: {size: size - 1},
+                                // tickmode: ticks of its own, the default of Plotly 3; Plotly 4 would place them at the left axis' ticks
+                                yaxis2: {overlaying: "y", side: "right", rangemode: "tozero", showgrid: false, tickmode: "auto", tickfont: {size: size - 1},
                                     title: title("background", pal.traces[1])}}}/>
                     : <Empty text={noPoints}/>}
             </Box>

@@ -1,3 +1,5 @@
+![Rugnux: from diffraction images to structure at synchrotrons and XFELs in one program](docs/images/logo/rugnux-banner.png)
+
 # Jungfraujoch and Rugnux
 
 This repository is about doing macromolecular crystallography fast, at the edge and automatically.
@@ -6,7 +8,10 @@ detector's frame rate and with nothing to set by hand, so that merged data and, 
 refined structure are available seconds after the measurement ends.
 
 Repository: **https://gitea.psi.ch/mx/jungfraujoch**. Documentation:
-**https://jungfraujoch.readthedocs.io**.
+**https://jungfraujoch.readthedocs.io**. Papers:
+[Rugnux](https://doi.org/10.64898/2026.10.24.761522) (bioRxiv, 2026),
+[Jungfraujoch](https://doi.org/10.1107/S1600577522010268) (J. Synchrotron Rad., 2023); all are in
+[Publications](docs/PUBLICATIONS.md).
 
 ## The programs
 

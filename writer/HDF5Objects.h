@@ -245,7 +245,7 @@ public:
 
         file_space.SelectHyperslab(start, size);
         if (H5Dwrite(id,
-                     HDF5DataType(v[0]).GetID(),
+                     HDF5DataType(T{}).GetID(),
                      mem_space.GetID(),
                      file_space.GetID(),
                      H5P_DEFAULT,
@@ -314,11 +314,24 @@ public:
         return output;
     }
 
-    static void CheckSelectionSize(size_t elements, const std::vector<hsize_t>& size) {
+    // The number of elements of a selection read at once: a file can state any size without holding the data
+    static size_t SelectionElements(const std::vector<hsize_t>& size) {
+        constexpr size_t MAX_ELEMENTS = size_t{1} << 30;
         size_t n = 1;
-        for (const auto d: size)
+        for (const auto d: size) {
+            if (d > MAX_ELEMENTS || n * d > MAX_ELEMENTS)
+                throw JFJochException(JFJochExceptionCategory::HDF5, "Dataset is too large to be read at once");
             n *= d;
-        if (n != elements)
+        }
+        return n;
+    }
+
+    // The same for a selection of this dataset: HDF5 takes about 4 kB of memory for every chunk one read touches,
+    // so a dataset cut into more chunks than this is refused too
+    size_t ReadableElements(const std::vector<hsize_t>& size) const;
+
+    void CheckSelectionSize(size_t elements, const std::vector<hsize_t>& size) const {
+        if (ReadableElements(size) != elements)
             throw JFJochException(JFJochExceptionCategory::HDF5, "Vector size does not match the selection");
     }
 
@@ -329,10 +342,7 @@ public:
         HDF5DataSpace file_space(*this);
         file_space.SelectHyperslab(slab_start, slab_size);
 
-        size_t out_size = 1;
-        out_size *= data_type.GetElemSize();
-        for (unsigned long i : slab_size)
-            out_size *= i;
+        const size_t out_size = ReadableElements(slab_size) * data_type.GetElemSize();
         if (out_size == 0)
             throw JFJochException(JFJochExceptionCategory::HDF5,"Output size cannot be zero");
 
@@ -348,16 +358,18 @@ public:
         if (file_space.GetNumOfDimensions() == 0) {
             // Handle trivial case of scalar
             v.resize(1);
-            if (H5Dread(id, HDF5DataType(v[0]).GetID(), H5S_ALL, H5S_ALL, H5P_DEFAULT, v.data()) < 0)
+            if (H5Dread(id, HDF5DataType(T{}).GetID(), H5S_ALL, H5S_ALL, H5P_DEFAULT, v.data()) < 0)
                 throw JFJochException(JFJochExceptionCategory::HDF5, dataset_name + ": read unsuccessful");
             return;
         }
 
         if (file_space.GetNumOfDimensions() != 1)
             throw JFJochException(JFJochExceptionCategory::HDF5, "Dataset tries to read multi-dimensional value into 1D vector ");
-        v.resize(file_space.GetDimensions()[0]);
+        v.resize(ReadableElements(file_space.GetDimensions()));
+        if (v.empty())
+            return;
 
-        if (H5Dread(id, HDF5DataType(v[0]).GetID(), H5S_ALL, H5S_ALL, H5P_DEFAULT, v.data()) < 0)
+        if (H5Dread(id, HDF5DataType(T{}).GetID(), H5S_ALL, H5S_ALL, H5P_DEFAULT, v.data()) < 0)
             throw JFJochException(JFJochExceptionCategory::HDF5, "1D vector dataset read unsuccessful");
     }
 
@@ -370,7 +382,7 @@ public:
         HDF5DataSpace file_space(*this);
         file_space.SelectHyperslab(start, size);
 
-        if (H5Dread(id, HDF5DataType(v[0]).GetID(), mem_space.GetID(), file_space.GetID(), H5P_DEFAULT, v.data()) < 0)
+        if (H5Dread(id, HDF5DataType(T{}).GetID(), mem_space.GetID(), file_space.GetID(), H5P_DEFAULT, v.data()) < 0)
             throw JFJochException(JFJochExceptionCategory::HDF5, "Multidimensional vector dataset read unsuccessful");
     }
 
@@ -381,7 +393,7 @@ public:
         HDF5DataSpace file_space(*this);
         file_space.SelectHyperslabWithStride(start, size, stride);
 
-        if (H5Dread(id, HDF5DataType(v[0]).GetID(), mem_space.GetID(), file_space.GetID(), H5P_DEFAULT, v.data()) < 0)
+        if (H5Dread(id, HDF5DataType(T{}).GetID(), mem_space.GetID(), file_space.GetID(), H5P_DEFAULT, v.data()) < 0)
             throw JFJochException(JFJochExceptionCategory::HDF5, "Multidimensional vector dataset read unsuccessful");
     }
 
@@ -446,12 +458,12 @@ std::vector<T> HDF5Object::ReadVector(const std::string &name,
 
     if (start.empty() || (start.size() != size.size()))
         throw JFJochException(JFJochExceptionCategory::HDF5, "Dimension error");
-    size_t v_size = size[0];
-    for (int i = 1; i < size.size(); i++)
-        v_size *= size[i];
-    tmp.resize(v_size);
-
     HDF5DataSet dataset(*this, name);
+    const auto dim = HDF5DataSpace(dataset).GetDimensions();
+    for (size_t i = 0; i < size.size(); i++)
+        if (i >= dim.size() || start[i] > dim[i] || size[i] > dim[i] - start[i])
+            throw JFJochException(JFJochExceptionCategory::HDF5, name + " does not hold the elements to be read");
+    tmp.resize(dataset.ReadableElements(size));
     dataset.ReadVector(tmp, start, size);
 
     return tmp;

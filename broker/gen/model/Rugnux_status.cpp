@@ -37,6 +37,8 @@ Rugnux_status::Rugnux_status()
     
 }
 
+Rugnux_status::~Rugnux_status() = default;
+
 void Rugnux_status::validate() const
 {
     std::stringstream msg;

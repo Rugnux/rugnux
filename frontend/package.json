@@ -1,36 +1,26 @@
 {
   "name": "jungfraujoch-frontend",
   "version": "1.0.2",
-  "license": "GPL-3.0",
+  "license": "GPL-3.0-only",
   "private": true,
-  "homepage": "/frontend",
   "type": "module",
   "dependencies": {
-    "@emotion/react": "^11.10.4",
+    "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@mui/icons-material": "^6.5.0",
-    "@mui/material": "^6.5.0",
-    "@mui/x-data-grid": "^7.29.13",
-    "@tanstack/react-query": "^5.107.1",
-    "@types/node": "^25.9.9",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@typescript/native": "npm:typescript@^7.0.2",
-    "@vitejs/plugin-react-swc": "^4.3.3",
+    "@mui/icons-material": "^9.6.0",
+    "@mui/material": "^9.6.0",
+    "@mui/system": "^9.6.0",
+    "@mui/x-data-grid": "^9.20.0",
+    "@tanstack/react-query": "^5.108.9",
     "lodash": "^4.18.1",
-    "molstar": "5.13.1",
-    "plotly.js-cartesian-dist-min": "^3.7.0",
+    "molstar": "5.14.0",
+    "plotly.js": "npm:plotly.js-cartesian-dist-min@^4.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "react-plotly.js": "^2.6.0",
+    "react-plotly.js": "^4.1.0",
     "react-zoom-pan-pinch": "^3.4.3",
-    "remark-gfm": "^4.0.1",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.3.8",
-    "vite-plugin-svgr": "^4.5.0",
-    "vite-tsconfig-paths": "^6.1.1",
-    "zod": "^4.6.7"
+    "remark-gfm": "^4.0.1"
   },
   "scripts": {
     "start": "vite",
@@ -40,28 +30,34 @@
     "docs": "bash ../make_doc.sh dist/docs",
     "redocly4broker": "redocly build-docs ../broker/jfjoch_api.yaml --output=../broker/redoc-static.html",
     "licenses": "node scripts/generate-third-party-licenses.mjs",
-    "openapi": "openapi-ts"
+    "openapi": "openapi-ts",
+    "lint": "oxlint --report-unused-disable-directives --deny-warnings",
+    "check": "npm run check:code && npm run check:audit",
+    "check:code": "npm run lint && npm run check:client && npm run build && npm run licenses",
+    "check:client": "openapi-ts -o node_modules/.cache/client && diff -r src/client node_modules/.cache/client",
+    "check:audit": "npm audit --omit=dev"
   },
   "overrides": {
-    "styled-components": "5.3.11",
-    "js-yaml": "^4.3.2"
-  },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
+    "js-yaml": "^4.3.2",
+    "@hey-api/shared": {
+      "cross-spawn": "^7.1.2",
+      "semver": "^7.8.6"
+    }
   },
   "devDependencies": {
-    "@hey-api/openapi-ts": "^0.98.2",
-    "@redocly/cli": "^2.78.0",
-    "@types/lodash": "^4.17.27",
-    "@types/react-plotly.js": "^2.6.4"
+    "@hey-api/openapi-ts": "^0.99.0",
+    "@redocly/cli": "^2.97.0",
+    "@types/lodash": "^4.17.28",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.4.4"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

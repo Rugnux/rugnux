@@ -1,4 +1,5 @@
 // Copyright 2019 Global Phasing Ltd.
+// Modified for Jungfraujoch: fields past the end of a short record are read as blank.
 
 #include "gemmi/pdb.hpp"
 #include <cctype>             // for isalpha
@@ -25,8 +26,9 @@ int read_int(const char* p, int field_length) {
 
 double read_double(const char* p, int field_length) {
   double d = 0.;
-  // we don't check for errors here
-  fast_from_chars(p, p + field_length, d);
+  // EOF ends the field; we don't check for other errors here
+  const void* end = std::memchr(p, '\0', field_length);
+  fast_from_chars(p, end ? static_cast<const char*>(end) : p + field_length, d);
   return d;
 }
 
@@ -174,7 +176,7 @@ bool is_double(const char* p) {
   while (is_digit(*p)) ++p;
   if (*p == '.') {
     ++p;
-    while (is_digit(*++p)) ++p;
+    while (is_digit(*p)) ++p;
   }
   while (is_space(*p)) ++p;
   return *p == '\0';
@@ -741,7 +743,9 @@ void process_conn(Structure& st, const std::vector<std::string>& conn_records) {
     } else if (record[0] == 'C' || record[0] == 'c') { // CISPEP
       if (record.length() < 22)
         continue;
-      const char* r = record.c_str();
+      std::string padded = record;
+      padded.resize(std::max(record.size(), (size_t)59), ' ');
+      const char* r = padded.c_str();
       CisPep cispep;
       cispep.partner_c.chain_name = read_string(r + 14, 2);
       cispep.partner_c.res_id = read_res_id(r + 17, r + 11);
@@ -784,7 +788,7 @@ void read_metadata_from_remarks(Structure& st) {
     int num = read_int(line + 7, 3);
     switch (num) {
       case 2:
-        if (st.resolution == 0.0 && std::strstr(line, "ANGSTROM"))
+        if (st.resolution == 0.0 && remark.size() > 23 && std::strstr(line, "ANGSTROM"))
           st.resolution = read_double(line + 23, 7);
         break;
       case 3:

@@ -31,7 +31,7 @@ class  Rugnux_live_shell
 {
 public:
     Rugnux_live_shell();
-    virtual ~Rugnux_live_shell() = default;
+    virtual ~Rugnux_live_shell();
 
 
     /// <summary>

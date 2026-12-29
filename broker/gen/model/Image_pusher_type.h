@@ -31,7 +31,7 @@ class  Image_pusher_type
 {
 public:
     Image_pusher_type();
-    virtual ~Image_pusher_type() = default;
+    virtual ~Image_pusher_type();
 
     enum class eImage_pusher_type {
     // To have a valid default value.

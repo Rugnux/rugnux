@@ -48,6 +48,8 @@ Jfjoch_settings::Jfjoch_settings()
     
 }
 
+Jfjoch_settings::~Jfjoch_settings() = default;
+
 void Jfjoch_settings::validate() const
 {
     std::stringstream msg;

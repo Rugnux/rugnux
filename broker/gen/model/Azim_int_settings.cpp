@@ -38,6 +38,8 @@ Azim_int_settings::Azim_int_settings()
     
 }
 
+Azim_int_settings::~Azim_int_settings() = default;
+
 void Azim_int_settings::validate() const
 {
     std::stringstream msg;

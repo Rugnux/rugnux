@@ -38,7 +38,7 @@ function Calibration({s}: MyProps) {
     return (
         <SettingsPanel title="JUNGFRAU calibration">
             <b>Pedestal image</b>
-            <Stack direction="row" spacing={2} justifyContent="center">
+            <Stack direction="row" spacing={2} sx={{justifyContent: "center"}}>
                 <FormControl size="small" sx={{ width: 160 }}>
                     <InputLabel id="ped-gain">Gain level</InputLabel>
                     <Select labelId="ped-gain" label="Gain level" value={gain}
@@ -50,7 +50,7 @@ function Calibration({s}: MyProps) {
                 </FormControl>
                 <TextField label="Storage cell" type="number" size="small" value={sc}
                            onChange={(e) => setSc(Math.max(0, Number(e.target.value)))}
-                           inputProps={{ min: 0, max: 15 }} sx={{ width: 160 }} />
+                           slotProps={{ htmlInput: { min: 0, max: 15 } }} sx={{ width: 160 }} />
             </Stack>
             <TiffImageViewer url={`/preview/pedestal.tiff?gain_level=${gain}&sc=${sc}`} variant="value" />
 
@@ -65,7 +65,7 @@ function Calibration({s}: MyProps) {
                         pageSizeOptions={[4, 8, 16]}
                     />
                   </Box>
-                : <Typography color="text.secondary">No calibration statistics available.</Typography>}
+                : <Typography sx={{color: "text.secondary"}}>No calibration statistics available.</Typography>}
         </SettingsPanel>
     );
 }

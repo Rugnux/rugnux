@@ -32,7 +32,7 @@ class  Broker_status
 {
 public:
     Broker_status();
-    virtual ~Broker_status() = default;
+    virtual ~Broker_status();
 
 
     /// <summary>

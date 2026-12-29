@@ -31,13 +31,13 @@ mkdir -p "$WORK"
 JUNIT=$(realpath -m "${JUNIT:-$WORK/junit.xml}")
 
 # The client is made again only if something it is made of has changed.
-STAMP=$(cat "$SOURCE"/{VERSION,gen_python_client.sh,broker/jfjoch_api.yaml} "$HERE/requirements.txt" | sha256sum)
+STAMP=$(cat "$SOURCE"/{VERSION,gen_python_client.sh,get_openapi_generator.sh,broker/jfjoch_api.yaml} "$HERE/requirements.txt" | sha256sum)
 if [ "$(cat "$WORK/stamp" 2>/dev/null)" != "$STAMP" ]; then
     rm -rf "$WORK/venv" "$WORK/client"
     python3.12 -m venv "$WORK/venv"
     "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check -r "$HERE/requirements.txt"
     mkdir "$WORK/client"
-    cp "$SOURCE/VERSION" "$SOURCE/gen_python_client.sh" "$WORK/client"
+    cp "$SOURCE"/{VERSION,gen_python_client.sh,get_openapi_generator.sh} "$WORK/client"
     ln -s "$SOURCE/broker" "$WORK/client/broker"
     if ! (cd "$WORK/client" && PATH="$WORK/venv/bin:$PATH" bash gen_python_client.sh sync) > "$WORK/client.log" 2>&1; then
         tail -50 "$WORK/client.log"

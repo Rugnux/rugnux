@@ -31,7 +31,7 @@ class  Image_format_settings
 {
 public:
     Image_format_settings();
-    virtual ~Image_format_settings() = default;
+    virtual ~Image_format_settings();
 
 
     /// <summary>

@@ -33,7 +33,7 @@ class  Detector_module_placement
 {
 public:
     Detector_module_placement();
-    virtual ~Detector_module_placement() = default;
+    virtual ~Detector_module_placement();
 
 
     /// <summary>

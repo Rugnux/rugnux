@@ -31,7 +31,7 @@ class  Integration_model
 {
 public:
     Integration_model();
-    virtual ~Integration_model() = default;
+    virtual ~Integration_model();
 
     enum class eIntegration_model {
     // To have a valid default value.

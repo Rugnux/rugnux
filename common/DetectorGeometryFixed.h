@@ -9,6 +9,8 @@ class DetectorGeometryFixed : public DetectorGeometry {
     int64_t width;
     int64_t height;
 public:
+    static constexpr int64_t MAX_PIXELS = 1LL << 28;   // over ten times the largest detector there is
+
     DetectorGeometryFixed(int64_t width, int64_t height);
     int64_t GetModulesNum() const override;
     int64_t GetWidth(bool geom_transformed) const override;

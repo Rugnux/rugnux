@@ -1,5 +1,10 @@
 # Rugnux
 
+```{image} images/logo/rugnux-lockup.svg
+:alt: The Rugnux logo
+:width: 360px
+```
+
 `rugnux` is the crystallographic processing program of Jungfraujoch, the data-processing half of
 the system (see [Naming](NAMING.md) for where the name comes from). One run takes a dataset from the
 diffraction images to a placed and refined model. It does spot finding, indexing, geometry

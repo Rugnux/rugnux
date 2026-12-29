@@ -31,7 +31,7 @@ class  Detector_selection
 {
 public:
     Detector_selection();
-    virtual ~Detector_selection() = default;
+    virtual ~Detector_selection();
 
 
     /// <summary>

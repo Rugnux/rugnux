@@ -53,7 +53,7 @@ class  Jfjoch_statistics
 {
 public:
     Jfjoch_statistics();
-    virtual ~Jfjoch_statistics() = default;
+    virtual ~Jfjoch_statistics();
 
 
     /// <summary>

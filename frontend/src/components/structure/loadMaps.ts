@@ -96,22 +96,6 @@ export async function loadMapLayer(
     return { dataRef: data.ref, volumeRef, reprRefs, rmsd: map.rmsd, mean: map.mean };
 }
 
-/** σ slider update: param-only change, re-mesh without recompute. */
-export async function updateLayerSigma(
-    plugin: PluginContext,
-    layer: MapLayer,
-    sigma: number,
-): Promise<void> {
-    const sigmas = layer.reprRefs.length === 2 ? [+sigma, -sigma] : [sigma];
-    const b = plugin.build();
-    layer.reprRefs.forEach((ref, i) => {
-        b.to(ref).update((old: { type: { params: { isoValue: unknown } } }) => {
-            old.type.params.isoValue = abs(layer, sigmas[i]);
-        });
-    });
-    await b.commit();
-}
-
 export function setLayerVisible(plugin: PluginContext, layer: MapLayer, visible: boolean): void {
     setSubtreeVisibility(plugin.state.data, layer.volumeRef, !visible); // arg = isHidden
 }

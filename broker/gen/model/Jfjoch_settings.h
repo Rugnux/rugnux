@@ -50,7 +50,7 @@ class  Jfjoch_settings
 {
 public:
     Jfjoch_settings();
-    virtual ~Jfjoch_settings() = default;
+    virtual ~Jfjoch_settings();
 
 
     /// <summary>

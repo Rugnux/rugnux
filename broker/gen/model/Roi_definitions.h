@@ -34,7 +34,7 @@ class  Roi_definitions
 {
 public:
     Roi_definitions();
-    virtual ~Roi_definitions() = default;
+    virtual ~Roi_definitions();
 
 
     /// <summary>

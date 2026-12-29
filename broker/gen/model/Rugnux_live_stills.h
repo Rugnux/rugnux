@@ -32,7 +32,7 @@ class  Rugnux_live_stills
 {
 public:
     Rugnux_live_stills();
-    virtual ~Rugnux_live_stills() = default;
+    virtual ~Rugnux_live_stills();
 
 
     /// <summary>

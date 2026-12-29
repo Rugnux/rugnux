@@ -40,7 +40,7 @@ class  Rugnux_live_status
 {
 public:
     Rugnux_live_status();
-    virtual ~Rugnux_live_status() = default;
+    virtual ~Rugnux_live_status();
 
 
     /// <summary>

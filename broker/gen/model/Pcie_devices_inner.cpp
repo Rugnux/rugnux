@@ -27,6 +27,8 @@ Pcie_devices_inner::Pcie_devices_inner()
     
 }
 
+Pcie_devices_inner::~Pcie_devices_inner() = default;
+
 void Pcie_devices_inner::validate() const
 {
     std::stringstream msg;

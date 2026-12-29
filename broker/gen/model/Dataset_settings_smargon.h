@@ -32,7 +32,7 @@ class  Dataset_settings_smargon
 {
 public:
     Dataset_settings_smargon();
-    virtual ~Dataset_settings_smargon() = default;
+    virtual ~Dataset_settings_smargon();
 
 
     /// <summary>

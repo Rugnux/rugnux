@@ -182,6 +182,16 @@ std::vector<hsize_t> GetDimension(HDF5Object &object, const std::string &path) {
     return dim;
 }
 
+// The images a file states, checked before anything is sized by their number: the limit of
+// DatasetSettings::ImagesPerTrigger, less the images before them.
+size_t CheckedImageCount(hsize_t images, size_t before = 0) {
+    constexpr size_t MAX_IMAGES = 10000000;
+    if (images > MAX_IMAGES || before > MAX_IMAGES - images)
+        throw JFJochException(JFJochExceptionCategory::HDF5,
+                              "The file states " + std::to_string(images) + " images, more than are supported");
+    return images;
+}
+
 std::vector<HDF5VirtualDatasetMapping> ReadVDSImageMappings(HDF5Object &file,
                                                             const std::string &dataset_name) {
     HDF5DataSet dataset(file, dataset_name);
@@ -401,12 +411,12 @@ void ReadVector(std::vector<T> &v,
                 size_t image0,
                 size_t nimages) {
     try {
-        auto tmp = file.ReadOptVector<T>(dataset_name);
-        if (tmp.size() <= nimages) {
-            v.resize(image0 + nimages);
-            for (int i = 0; i < tmp.size(); i++)
-                v[image0 + i] = tmp[i];
-        }
+        if (file.Exists(dataset_name) && HDF5DataSet::SelectionElements(file.GetDimension(dataset_name)) > nimages)
+            return;
+        const auto tmp = file.ReadOptVector<T>(dataset_name);
+        v.resize(image0 + nimages);
+        for (size_t i = 0; i < tmp.size(); i++)
+            v[image0 + i] = tmp[i];
     } catch (JFJochException &e) {
     }
 }
@@ -525,6 +535,8 @@ constexpr bool IS_STILLS = std::is_same_v<typename ReflectionContainer::value_ty
 template <class ReflectionContainer>
 void AppendReflections(const StoredReflections &s, size_t begin, size_t end, ReflectionContainer &reflections,
                        const std::optional<std::array<int32_t, 9>> &reindex) {
+    if (begin > end || end > s.h.size())   // an index that points outside the table, or a table without columns
+        throw JFJochException(JFJochExceptionCategory::HDF5, "Wrong size of reflections dataset");
     reflections.reserve(reflections.size() + (end - begin));
     for (size_t i = begin; i < end; i++) {
         int32_t hh = s.h[i], kk = s.k[i], ll = s.l[i];
@@ -852,7 +864,7 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
             dataset->sweep_quality = master_file->ReadOptVector<uint8_t>("/entry/MX/sweepQuality");
             if (master_file->Exists("/entry/MX/sweepQualityReasons")) {
                 const auto dim = master_file->GetDimension("/entry/MX/sweepQualityReasons");
-                for (size_t i = 0; i < (dim.empty() ? 0 : dim[0]); i++)
+                for (size_t i = 0; i < std::min<size_t>(dim.empty() ? 0 : dim[0], 256); i++)   // named by a byte
                     dataset->sweep_quality_reasons.push_back(
                         master_file->ReadElement<std::string>("/entry/MX/sweepQualityReasons", i)
                                 .value_or(""));
@@ -860,7 +872,7 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
             dataset->frame_disposition = master_file->ReadOptVector<uint8_t>("/entry/MX/frameDisposition");
             if (master_file->Exists("/entry/MX/frameDispositionCodes")) {
                 const auto dim = master_file->GetDimension("/entry/MX/frameDispositionCodes");
-                for (size_t i = 0; i < (dim.empty() ? 0 : dim[0]); i++)
+                for (size_t i = 0; i < std::min<size_t>(dim.empty() ? 0 : dim[0], 256); i++)   // named by a byte
                     dataset->frame_disposition_codes.push_back(
                         master_file->ReadElement<std::string>("/entry/MX/frameDispositionCodes", i)
                                 .value_or(""));
@@ -879,7 +891,7 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
             data_layout = dcpl.GetLayout();
 
             auto dim = GetDimension(*master_file, "/entry/data/data");
-            number_of_images = dim[0];
+            number_of_images = CheckedImageCount(dim[0]);
             image_size_y = dim[dim.size() - 2];
             image_size_x = dim[dim.size() - 1];
             if (dim.size() == 4)
@@ -917,7 +929,7 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
                 try {
                     const auto [linked_file, data_path] = master_file->GetLinkedTarget(dname);
                     HDF5ReadOnlyFile data_file(ResolveRelativeToMaster(directory.string(), linked_file));
-                    images_per_file = GetDimension(data_file, data_path)[0];
+                    images_per_file = CheckedImageCount(GetDimension(data_file, data_path)[0]);
                 } catch (JFJochException &) {
                 }
             }
@@ -959,7 +971,7 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
                         throw JFJochException(JFJochExceptionCategory::HDF5,
                                               fmt::format("its frames start at {}, not at {}",
                                                           images.ReadAttrInt("image_nr_low"), frame0 + 1));
-                    fimages = dim[0];
+                    fimages = CheckedImageCount(dim[0], offset);
                     if (image_size_x == 0) {
                         image_size_y = dim[dim.size() - 2];
                         image_size_x = dim[dim.size() - 1];
@@ -1122,7 +1134,10 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
             // A _process.h5 of an input it could not link to holds the per-image analysis without the
             // images: as many images as it has per-image entries, none of them with pixels.
             if (master_file->Exists("/entry/detector/number")) {
-                number_of_images = master_file->GetDimension("/entry/detector/number")[0];
+                const auto dim = master_file->GetDimension("/entry/detector/number");
+                if (dim.size() != 1)
+                    throw JFJochException(JFJochExceptionCategory::HDF5, "Wrong dimension of /entry/detector/number");
+                number_of_images = CheckedImageCount(dim[0]);
                 images_per_file = number_of_images;
                 read_master_per_image();
             }
@@ -1428,14 +1443,14 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
             } else if (dim.size() == 2) {
                 dataset->azimuthal_bins = dim[0];
                 dataset->q_bins = dim[1];
-                dataset->az_int_bin_to_q.resize(dim[0] * dim[1]);
+                dataset->az_int_bin_to_q.resize(HDF5DataSet::SelectionElements(dim));
                 bin_to_q_dataset.ReadVector(dataset->az_int_bin_to_q, {0, 0}, dim);
             } else
                 throw JFJochException(JFJochExceptionCategory::HDF5, "Wrong dimension of /entry/azint/image dataset");
             if (master_file->Exists("/entry/azint/bin_to_phi")) {
                 HDF5DataSet bin_to_phi_dataset(*master_file, "/entry/azint/bin_to_phi");
-                if (dataset->q_bins > 0) {
-                    dataset->az_int_bin_to_phi.resize(dim[0] * dim[1]);
+                if (dim.size() == 2) {
+                    dataset->az_int_bin_to_phi.resize(HDF5DataSet::SelectionElements(dim));
                     bin_to_phi_dataset.ReadVector(dataset->az_int_bin_to_phi, {0, 0}, dim);
                 } else {
                     bin_to_phi_dataset.ReadVector(dataset->az_int_bin_to_phi);
@@ -1550,12 +1565,13 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
         DetectorModules modules = ReadNXmxModules(*master_file, detector.GetPixelSize_mm() / 1000.0,
                                                   detector.GetImageOrientation());
         for (const auto &m: modules.Get())
-            if (m.x0 < 0 || m.y0 < 0 || m.x0 + m.width > static_cast<int64_t>(image_size_x)
-                || m.y0 + m.height > static_cast<int64_t>(image_size_y)) {
+            if (m.x0 < 0 || m.y0 < 0 || m.width <= 0 || m.height <= 0
+                || m.width > static_cast<int64_t>(image_size_x) - m.x0
+                || m.height > static_cast<int64_t>(image_size_y) - m.y0) {
                 Logger("HDF5Reader").Warning("The detector modules the file states do not fit its {} x {} frames "
-                                             "(one covers columns {}-{}, rows {}-{}): they are not used, and the "
-                                             "image is read as one panel", image_size_x, image_size_y, m.x0,
-                                             m.x0 + m.width - 1, m.y0, m.y0 + m.height - 1);
+                                             "(one is {} x {} pixels from column {}, row {}): they are not used, and "
+                                             "the image is read as one panel", image_size_x, image_size_y, m.width,
+                                             m.height, m.x0, m.y0);
                 modules = {};
                 break;
             }
@@ -1567,8 +1583,12 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
         // reading of a file that does not state one. What is read here is metadata - the one place
         // frame time is divided by is the JUNGFRAU summation, which a dataset read from a DECTRIS-style
         // file never reaches.
-        const auto count_time_s = master_file->GetOptFloat("/entry/instrument/detector/count_time");
-        const auto frame_time_s = master_file->GetOptFloat("/entry/instrument/detector/frame_time");
+        const auto stated_time = [&](const std::string &name) {
+            const auto s = master_file->GetOptFloat(name);
+            return s && std::fabs(*s) < 1e9f ? s : std::nullopt;   // one that is no number is not stated
+        };
+        const auto count_time_s = stated_time("/entry/instrument/detector/count_time");
+        const auto frame_time_s = stated_time("/entry/instrument/detector/frame_time");
         if (count_time_s || frame_time_s) {
             const auto to_ns = [](float s) {
                 return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<float>(s));
@@ -1710,7 +1730,9 @@ HDF5MetadataSource::OpenResult HDF5MetadataSource::Open(const std::string &filen
                 .master_filename = master_filename,
                 .legacy_files = std::move(legacy_format_files),
                 .images_per_file = images_per_file,
-                .vds_mappings = std::move(vds_data_mappings)
+                .vds_mappings = std::move(vds_data_mappings),
+                .width = image_size_x,
+                .height = image_size_y
             },
             .number_of_images = number_of_images
         };

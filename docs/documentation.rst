@@ -12,6 +12,7 @@ Documentation
 
    <div class="jfj-card">
    <p class="jfj-card__kicker">Data processing</p>
+   <img class="jfj-card__mark" src="_static/rugnux-icon.svg" alt="">
    <h2 class="jfj-card__title">Rugnux</h2>
    <p class="jfj-card__text">Processes a stored macromolecular diffraction dataset, a rotation
    sweep or serial stills, from the images to merged data: spot finding, indexing, integration,
@@ -31,6 +32,7 @@ Documentation
 
    <div class="jfj-card">
    <p class="jfj-card__kicker">Desktop application</p>
+   <img class="jfj-card__mark" src="_static/jfjoch.png" alt="">
    <h2 class="jfj-card__title">Jungfraujoch Viewer</h2>
    <p class="jfj-card__text">Shows what is in a diffraction dataset: every image with its spots,
    predictions and resolution rings, per-image statistics over the sweep, grid-scan maps, and
@@ -44,6 +46,7 @@ Documentation
 
    <div class="jfj-card">
    <p class="jfj-card__kicker">Data acquisition</p>
+   <img class="jfj-card__mark" src="_static/jfjoch.png" alt="">
    <h2 class="jfj-card__title">Jungfraujoch</h2>
    <p class="jfj-card__text">The data-acquisition and real-time analysis system for the PSI
    JUNGFRAU and EIGER detectors, and for DECTRIS detectors through their control unit: an FPGA

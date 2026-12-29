@@ -27,7 +27,6 @@ IF (NOT JFJOCH_PORTABLE_ONLY)
     ADD_EXECUTABLE(jfjoch_broker jfjoch_broker.cpp JFJochBrokerHttp.cpp JFJochBrokerHttp.h)
 
     TARGET_LINK_LIBRARIES(jfjoch_broker JFJochBroker httplib::httplib ${CMAKE_DL_LIBS})
-    TARGET_INCLUDE_DIRECTORIES(jfjoch_broker PUBLIC gen/api)
     # Where it finds the libraries of detector_control/SLSDetectorLoader.cpp
     SET_TARGET_PROPERTIES(jfjoch_broker PROPERTIES BUILD_RPATH "$ORIGIN/../detector_control"
             INSTALL_RPATH "$ORIGIN/../lib/jfjoch-${JFJOCH_VERSION}")

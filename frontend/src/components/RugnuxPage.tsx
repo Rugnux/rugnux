@@ -105,7 +105,7 @@ function Header({s, name, deadline_s, measuring, pal}:
     return (
         <Box sx={{display: "grid", gridTemplateColumns: {xs: "1fr", md: "minmax(0, 1fr) auto"}, gap: 4, alignItems: "center"}}>
             <Box sx={{minWidth: 0}}>
-                <Stack direction="row" spacing={2} alignItems="center" sx={{minWidth: 0, height: 32, mb: 1.5}}>
+                <Stack direction="row" spacing={2} sx={{alignItems: "center", minWidth: 0, height: 32, mb: 1.5}}>
                     <Typography sx={{fontSize: "1.5rem", fontWeight: 900, letterSpacing: ".08em", textTransform: "uppercase",
                         color: p.colour, whiteSpace: "nowrap", lineHeight: 1, ...(running && {animation: `${pulse} 2.4s ease-in-out infinite`,
                             "@media (prefers-reduced-motion: reduce)": {animation: "none"}})}}>

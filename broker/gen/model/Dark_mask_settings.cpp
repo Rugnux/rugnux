@@ -29,6 +29,8 @@ Dark_mask_settings::Dark_mask_settings()
     
 }
 
+Dark_mask_settings::~Dark_mask_settings() = default;
+
 void Dark_mask_settings::validate() const
 {
     std::stringstream msg;

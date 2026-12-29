@@ -32,7 +32,7 @@ class  Zeromq_preview_settings
 {
 public:
     Zeromq_preview_settings();
-    virtual ~Zeromq_preview_settings() = default;
+    virtual ~Zeromq_preview_settings();
 
 
     /// <summary>

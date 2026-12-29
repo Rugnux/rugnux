@@ -32,7 +32,7 @@ class  Dataset_settings_xray_fluorescence_spectrum
 {
 public:
     Dataset_settings_xray_fluorescence_spectrum();
-    virtual ~Dataset_settings_xray_fluorescence_spectrum() = default;
+    virtual ~Dataset_settings_xray_fluorescence_spectrum();
 
 
     /// <summary>

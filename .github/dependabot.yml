@@ -1,0 +1,39 @@
+# Dependabot version updates: one grouped pull request a month per ecosystem, majors one by one.
+# Security updates (the alerts) need no entry here; they are switched on in the repository's
+# security settings and use the same directories.
+version: 2
+updates:
+  # Web frontend. Without this entry Dependabot looks for package.json in "/" only and finds nothing.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7            # a release settles for a week before it is proposed
+    groups:
+      frontend-runtime:          # what ends up in the bundle the broker serves
+        dependency-type: production
+        update-types: [minor, patch]
+      frontend-tooling:          # vite, typescript, openapi-ts, redocly, oxlint, @types/*
+        dependency-type: development
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Frontend
+
+  # The actions of .github/workflows (those of .gitea/workflows are not looked at)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Sphinx and its dependencies, installed by make_doc.sh
+  - package-ecosystem: pip
+    directory: /docs
+    schedule:
+      interval: monthly
+    groups:
+      docs:
+        patterns: ["*"]

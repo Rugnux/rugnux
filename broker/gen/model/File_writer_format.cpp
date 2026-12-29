@@ -24,6 +24,8 @@ File_writer_format::File_writer_format()
     
 }
 
+File_writer_format::~File_writer_format() = default;
+
 void File_writer_format::validate() const
 {
     std::stringstream msg;

@@ -31,6 +31,8 @@ Standard_detector_geometry::Standard_detector_geometry()
     
 }
 
+Standard_detector_geometry::~Standard_detector_geometry() = default;
+
 void Standard_detector_geometry::validate() const
 {
     std::stringstream msg;

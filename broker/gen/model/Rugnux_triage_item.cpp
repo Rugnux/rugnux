@@ -29,6 +29,8 @@ Rugnux_triage_item::Rugnux_triage_item()
     
 }
 
+Rugnux_triage_item::~Rugnux_triage_item() = default;
+
 void Rugnux_triage_item::validate() const
 {
     std::stringstream msg;

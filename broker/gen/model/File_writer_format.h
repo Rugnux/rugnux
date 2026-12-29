@@ -31,7 +31,7 @@ class  File_writer_format
 {
 public:
     File_writer_format();
-    virtual ~File_writer_format() = default;
+    virtual ~File_writer_format();
 
     enum class eFile_writer_format {
     // To have a valid default value.

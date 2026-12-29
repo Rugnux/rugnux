@@ -32,6 +32,8 @@ Rotation_axis::Rotation_axis()
     
 }
 
+Rotation_axis::~Rotation_axis() = default;
+
 void Rotation_axis::validate() const
 {
     std::stringstream msg;

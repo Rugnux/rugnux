@@ -510,7 +510,7 @@ documentation gives to users, with its commands ([below](#all-3600-images-the-ex
 ```
 tools/battery/e2e_fetch.sh DATA/9zlo                           # 10.8 GB from Zenodo, checked against e2e_data.md5
 tools/battery/e2e_fetch.sh DATA/9zlo ASP0887_09_0114_{master,data_00000{1..4}}.h5      # 2.4 GB: the first 800 images
-$B e2e --rugnux $R [--set full] [--extra=--no-gpu] [--steps rot,mr] [--threads N] [--label L]
+$B e2e --rugnux $R [--set full] [--extra=--no-gpu] [--steps rot,mr] [--threads N] [--label L] [--right-only]
 $B e2e-check RUN                     # a finished run against today's e2e.json
 $B e2e-parity RUN_CPU RUN_GPU        # two runs of one build, file by file
 $B e2e-bless RUN                     # accept the run's values: rewrites e2e.json and e2e_reference.txt
@@ -547,6 +547,9 @@ and `remerge`, `still` needs `rot`).
   A failure means that the result moved. If the change was meant, `e2e-bless` accepts it, and the diff of
   `e2e.json` and `e2e_reference.txt` goes into the same commit for the reviewer. It refuses a run that breaks
   a `right` limit, and it never changes a `tol` or a `right` limit.
+
+With `--right-only` a `blessed` value that moved is reported but does not fail the test. CI uses it on Windows, whose
+mathematical library rounds differently: on the first 800 images one decision about the rocking width hangs on that.
 
 `e2e_reference.txt` is every 8th reflection of the accepted merge. 99% of them must be within 0.05 sigma.
 

@@ -27,6 +27,8 @@ Powder_calibration_output::Powder_calibration_output()
     
 }
 
+Powder_calibration_output::~Powder_calibration_output() = default;
+
 void Powder_calibration_output::validate() const
 {
     std::stringstream msg;

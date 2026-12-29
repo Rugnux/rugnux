@@ -38,9 +38,9 @@ function PixelMask({s}: MyProps) {
                        onUpload={() => file && submit(file)}
                        uploadDisabled={!file || pending}
                        snackbar={snackbar}>
-            <Grid container spacing={0}>
-                <Grid item xs={1}/>
-                <Grid item xs={10}>
+            <Grid container spacing={0} sx={{width: "100%"}}>
+                <Grid size={1}/>
+                <Grid size={10}>
                     <TableContainer component={Paper} style={{marginLeft: "auto", marginRight: "auto"}}>
                         <Table size="small" aria-label="simple table">
                             <TableBody>
@@ -60,7 +60,7 @@ function PixelMask({s}: MyProps) {
                         </Table>
                     </TableContainer>
                 </Grid>
-                <Grid item xs={1}/>
+                <Grid size={1}/>
             </Grid>
             <div>
                 <a href="/config/mask.tiff">Download pixel mask</a><br/>
@@ -68,7 +68,7 @@ function PixelMask({s}: MyProps) {
             </div>
             <TextField
                 type="file"
-                inputProps={{accept: '.tiff'}}
+                slotProps={{htmlInput: {accept: '.tiff'}}}
                 onChange={handleFileChange}
             />
         </SettingsPanel>

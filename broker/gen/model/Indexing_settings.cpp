@@ -40,6 +40,8 @@ Indexing_settings::Indexing_settings()
     
 }
 
+Indexing_settings::~Indexing_settings() = default;
+
 void Indexing_settings::validate() const
 {
     std::stringstream msg;

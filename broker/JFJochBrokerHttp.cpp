@@ -15,6 +15,7 @@
 
 #include "Helpers.h"
 #include "../common/GitInfo.h"
+#include "../common/ParseJSON.h"
 #include "../preview/JFJochTIFF.h"
 #include "OpenAPIConvert.h"
 #include "../writer/RugnuxModelFile.h"
@@ -222,6 +223,7 @@ void JFJochBrokerHttp::attach(httplib::Server &server) {
 }
 
 void JFJochBrokerHttp::register_routes(httplib::Server &server) {
+    // httplib reads a route with a dot in it as a regular expression, so the dot is escaped.
     auto bind_noarg = [this](auto method) {
         return [this, method](const httplib::Request &, httplib::Response &res) {
             try {
@@ -237,7 +239,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
             using Model = decltype(model_tag);
             Model v;
             try {
-                const auto body = nlohmann::json::parse(req.body);
+                const auto body = ParseJSON(req.body);
                 body.get_to(v);
                 v.validate();
                 CheckRead(body, v, "the request");
@@ -288,14 +290,14 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
     server.Delete("/config/rugnux/model", bind_noarg(&JFJochBrokerHttp::config_rugnux_model_delete));
     server.Get("/rugnux/status", bind_noarg(&JFJochBrokerHttp::rugnux_status_get));
     server.Post("/rugnux/clear", bind_noarg(&JFJochBrokerHttp::rugnux_clear_post));
-    server.Get("/rugnux/model.cif", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Get(R"(/rugnux/model\.cif)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             rugnux_model_cif_get(parse_query_string(req, "stage"), res);
         } catch (const std::exception &e) {
             send_error(res, handleOperationException(e));
         }
     });
-    server.Get("/rugnux/map.ccp4", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Get(R"(/rugnux/map\.ccp4)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             rugnux_map_ccp4_get(parse_query_string(req, "type"), parse_query_string(req, "stage"), res);
         } catch (const std::exception &e) {
@@ -313,7 +315,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
             send_error(res, handleOperationException(e));
         }
     });
-    server.Put("/config/internal_generator_image.tiff", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Put(R"(/config/internal_generator_image\.tiff)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             config_internal_generator_image_tiff_put(parse_query_value<int64_t>(req, "id"), req, res);
         } catch (const std::exception &e) {
@@ -321,7 +323,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
         }
     });
     server.Get("/config/mask", bind_noarg(&JFJochBrokerHttp::config_mask_get));
-    server.Get("/config/mask.tiff", bind_noarg(&JFJochBrokerHttp::config_mask_tiff_get));
+    server.Get(R"(/config/mask\.tiff)", bind_noarg(&JFJochBrokerHttp::config_mask_tiff_get));
     server.Get("/config/roi", bind_noarg(&JFJochBrokerHttp::config_roi_get));
     server.Put("/config/roi", bind_json(&JFJochBrokerHttp::config_roi_put, Roi_definitions{}));
     server.Get("/config/select_detector", bind_noarg(&JFJochBrokerHttp::config_select_detector_get));
@@ -331,8 +333,8 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
     server.Put("/config/spot_finding", bind_json(&JFJochBrokerHttp::config_spot_finding_put, Spot_finding_settings{}));
     server.Get("/config/user_mask", bind_noarg(&JFJochBrokerHttp::config_user_mask_get));
     server.Put("/config/user_mask", bind_req(&JFJochBrokerHttp::config_user_mask_put));
-    server.Get("/config/user_mask.tiff", bind_noarg(&JFJochBrokerHttp::config_user_mask_tiff_get));
-    server.Put("/config/user_mask.tiff", bind_req(&JFJochBrokerHttp::config_user_mask_tiff_put));
+    server.Get(R"(/config/user_mask\.tiff)", bind_noarg(&JFJochBrokerHttp::config_user_mask_tiff_get));
+    server.Put(R"(/config/user_mask\.tiff)", bind_req(&JFJochBrokerHttp::config_user_mask_tiff_put));
     server.Get("/config/zeromq_metadata", bind_noarg(&JFJochBrokerHttp::config_zeromq_metadata_get));
     server.Put("/config/zeromq_metadata",
                bind_json(&JFJochBrokerHttp::config_zeromq_metadata_put, Zeromq_metadata_settings{}));
@@ -344,7 +346,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
     server.Get("/fpga_status", bind_noarg(&JFJochBrokerHttp::fpga_status_get));
     server.Post("/image_buffer/clear", bind_noarg(&JFJochBrokerHttp::image_buffer_clear_post));
 
-    server.Get("/image_buffer/image.cbor", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Get(R"(/image_buffer/image\.cbor)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             image_buffer_image_cbor_get(parse_query_value<int64_t>(req, "id"), res);
         } catch (const std::exception &e) {
@@ -352,7 +354,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
         }
     });
 
-    server.Get("/image_buffer/image.jpeg", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Get(R"(/image_buffer/image\.jpeg)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             image_buffer_image_jpeg_get(
                 parse_query_value<int64_t>(req, "id"),
@@ -373,7 +375,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
         }
     });
 
-    server.Get("/image_buffer/image.tiff", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Get(R"(/image_buffer/image\.tiff)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             image_buffer_image_tiff_get(parse_query_value<int64_t>(req, "id"), res);
         } catch (const std::exception &e) {
@@ -381,13 +383,13 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
         }
     });
 
-    server.Get("/image_buffer/start.cbor", bind_noarg(&JFJochBrokerHttp::image_buffer_start_cbor_get));
+    server.Get(R"(/image_buffer/start\.cbor)", bind_noarg(&JFJochBrokerHttp::image_buffer_start_cbor_get));
     server.Get("/image_buffer/status", bind_noarg(&JFJochBrokerHttp::image_buffer_status_get));
     server.Get("/image_pusher/status", bind_noarg(&JFJochBrokerHttp::image_pusher_status_get));
     server.Post("/initialize", bind_noarg(&JFJochBrokerHttp::initialize_post));
     server.Post("/pedestal", bind_noarg(&JFJochBrokerHttp::pedestal_post));
 
-    server.Get("/preview/pedestal.tiff", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Get(R"(/preview/pedestal\.tiff)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             preview_pedestal_tiff_get(parse_query_value<int32_t>(req, "gain_level"),
                                       parse_query_value<int32_t>(req, "sc"),
@@ -397,7 +399,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
         }
     });
 
-    server.Get("/preview/plot.bin", [this](const httplib::Request &req, httplib::Response &res) {
+    server.Get(R"(/preview/plot\.bin)", [this](const httplib::Request &req, httplib::Response &res) {
         try {
             preview_plot_bin_get(parse_query_string(req, "type"),
                                  parse_query_string(req, "roi"),

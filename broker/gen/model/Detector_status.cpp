@@ -26,6 +26,8 @@ Detector_status::Detector_status()
     
 }
 
+Detector_status::~Detector_status() = default;
+
 void Detector_status::validate() const
 {
     std::stringstream msg;

@@ -1,4 +1,5 @@
 // Copyright 2018 Global Phasing Ltd.
+// Modified for Jungfraujoch: a read of any length past the end of a MemoryStream is refused.
 //
 // Input abstraction.
 // Used to decouple file reading and decompression.
@@ -112,7 +113,7 @@ struct MemoryStream final : public AnyStream {
   int getc() override { return cur < end ? *cur++ : EOF; }
 
   bool read(void* buf, size_t len) override {
-    if (cur + len > end)
+    if (cur > end || len > size_t(end - cur))
       return false;
     std::memcpy(buf, cur, len);
     cur += len;

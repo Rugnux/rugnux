@@ -33,7 +33,7 @@ class  Roi_azim_list
 {
 public:
     Roi_azim_list();
-    virtual ~Roi_azim_list() = default;
+    virtual ~Roi_azim_list();
 
 
     /// <summary>

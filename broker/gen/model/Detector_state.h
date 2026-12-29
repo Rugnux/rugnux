@@ -31,7 +31,7 @@ class  Detector_state
 {
 public:
     Detector_state();
-    virtual ~Detector_state() = default;
+    virtual ~Detector_state();
 
     enum class eDetector_state {
     // To have a valid default value.

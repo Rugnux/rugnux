@@ -1,0 +1,36 @@
+name: CI files
+
+# Marks a pull request from outside with a red cross if it changes files that CI runs, before anyone approves
+# its CI run. The cross means "read these files first" and stays; do not make this a required check.
+#
+# pull_request_target takes this file from the default branch, so a pull request cannot change the check. Never check
+# out or run anything of the pull request here: this trigger has the rights of the repository itself.
+
+on:
+  pull_request_target:
+
+permissions:
+  pull-requests: read
+
+jobs:
+  check:
+    name: No changes to CI files
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+          CHANGED: ${{ github.event.pull_request.changed_files }}
+          # The list of .github/CODEOWNERS
+          CI_FILES: '^(\.github|\.gitea|tools/ci|tests/e2e|docs/_ext)/|(^|/)CMakeLists\.txt$|\.(cmake|sh)$|^docs/(conf\.py|requirements\.txt)$|^frontend/package(-lock)?\.json$'
+        run: |
+          # GitHub lists 3000 files at most
+          if (( CHANGED > 3000 )); then echo "::error::$CHANGED files changed, too many to check"; exit 1; fi
+          # As JSON strings: a file name is the author's text and must not be read as a command of the log
+          gh api --paginate "$FILES" --jq '.[] | .filename, (.previous_filename // empty) | select(test(env.CI_FILES)) | @json' > found.txt
+          if [[ -s found.txt ]]; then
+            echo "::error::This pull request changes files that CI runs. Read them before approving its CI run."
+            cat found.txt
+            exit 1
+          fi

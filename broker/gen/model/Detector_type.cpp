@@ -24,6 +24,8 @@ Detector_type::Detector_type()
     
 }
 
+Detector_type::~Detector_type() = default;
+
 void Detector_type::validate() const
 {
     std::stringstream msg;

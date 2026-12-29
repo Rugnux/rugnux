@@ -26,6 +26,8 @@ Error_message::Error_message()
     
 }
 
+Error_message::~Error_message() = default;
+
 void Error_message::validate() const
 {
     std::stringstream msg;

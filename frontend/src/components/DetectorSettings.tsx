@@ -52,7 +52,7 @@ function DetectorSettings({s: serverS}: MyProps) {
     const [pedestalG1FramesErr, setPedestalG1FramesErr] = useState(false);
     const [pedestalG2FramesErr, setPedestalG2FramesErr] = useState(false);
     const [pedestalMinImageCountErr, setPedestalMinImageCountErr] = useState(false);
-    const [eigerThresholdErr, setEigerThresholdErr] = useState(false);
+    const [, setEigerThresholdErr] = useState(false);
     const [eigerThresholdKeVOld, setEigerThresholdKeVOld] = useState(6.0);
     const [downloadCounter, setDownloadCounter] = useState(0);
     const { submit, pending, snackbar } = useUpload(putConfigDetectorMutation());
@@ -144,7 +144,7 @@ function DetectorSettings({s: serverS}: MyProps) {
         setS(prev => ({...prev, timing: d}));
     };
 
-    const handleChange = (event : SelectChangeEvent<String>) => {
+    const handleChange = (event : SelectChangeEvent<string>) => {
         setStorageCellListValue(String(event.target.value).toString());
         setS(prev => ({...prev, jungfrau_storage_cell_count: Number(event.target.value)}));
     };
@@ -161,8 +161,8 @@ function DetectorSettings({s: serverS}: MyProps) {
         <Divider/>
         <Box sx={{ p: 3, textAlign: 'center' }}>
         <Grid container spacing={4}>
-            <Grid item xs={12} md={6}>
-                <Stack spacing={3} alignItems="center">
+            <Grid size={{xs: 12, md: 6}}>
+                <Stack spacing={3} sx={{ alignItems: "center" }}>
                     <NumberTextField start_val={s.frame_time_us}
                                      label={"Internal frame time"}
                                      units={"us"}
@@ -287,8 +287,8 @@ function DetectorSettings({s: serverS}: MyProps) {
                 </Stack>
             </Grid>
 
-            <Grid item xs={12} md={6}>
-                <Stack spacing={3} alignItems="center">
+            <Grid size={{xs: 12, md: 6}}>
+                <Stack spacing={3} sx={{ alignItems: "center" }}>
                     <Box>
                         <b>JUNGFRAU settings</b>
                         <FormGroup>
@@ -334,7 +334,7 @@ function DetectorSettings({s: serverS}: MyProps) {
                                          fullWidth/>
                     </Box>
                     <b>JUNGFRAU Pedestal</b>
-                    <Stack direction="row" spacing={1} justifyContent="center">
+                    <Stack direction="row" spacing={1} sx={{ justifyContent: "center" }}>
                         <NumberTextField start_val={s.jungfrau_pedestal_g0_frames}
                                          label={"G0"}
                                          min={0}

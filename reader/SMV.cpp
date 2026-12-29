@@ -87,6 +87,11 @@ double Num(const std::map<std::string, std::string> &kv, const std::string &key,
     try { return std::stod(it->second); } catch (const std::exception &) { return dflt; }
 }
 
+// A number held as a count: one no count comes near is brought to the most kept here
+int64_t Count(double v) {
+    return std::isnan(v) ? 0 : static_cast<int64_t>(std::clamp(v, -1e15, 1e15));
+}
+
 // The first key of `keys` the header actually carries. SMV accumulated synonyms over twenty years
 // of writers and the spellings are not interchangeable between files, only between vendors.
 double NumAny(const std::map<std::string, std::string> &kv,
@@ -215,7 +220,7 @@ void ParseDtrek(const std::map<std::string, std::string> &kv, const std::string 
         h.polarization_normal = std::array<double, 3>{polarz[1], polarz[2], polarz[3]};
     }
 
-    h.overflow_ratio = static_cast<int64_t>(Num(kv, "RAXIS_COMPRESSION_RATIO"));
+    h.overflow_ratio = Count(Num(kv, "RAXIS_COMPRESSION_RATIO"));
     const auto id = kv.find(det + "DETECTOR_IDENTIFICATION");
     if (id != kv.end())
         h.detector = id->second;
@@ -228,12 +233,16 @@ std::optional<std::map<std::string, std::string>> HeaderBlock(const std::string 
 Header Parse(const std::map<std::string, std::string> &kv, const std::string &path) {
     Header h;
     h.raw = kv;
-    h.nx = static_cast<int64_t>(Num(kv, "SIZE1"));
-    h.ny = static_cast<int64_t>(Num(kv, "SIZE2"));
-    if (h.nx <= 0 || h.ny <= 0)
+    const double nx = Num(kv, "SIZE1"), ny = Num(kv, "SIZE2"), header_bytes = Num(kv, "HEADER_BYTES", 512);
+    if (!(nx >= 1 && nx <= INT32_MAX && ny >= 1 && ny <= INT32_MAX))
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               path + ": SMV header states no image size");
-    h.data_offset = static_cast<size_t>(Num(kv, "HEADER_BYTES", 512));
+    if (!(header_bytes >= 0 && header_bytes <= INT32_MAX))
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                              path + ": SMV header states an impossible HEADER_BYTES");
+    h.nx = static_cast<int64_t>(nx);
+    h.ny = static_cast<int64_t>(ny);
+    h.data_offset = static_cast<size_t>(header_bytes);
 
     const auto order = kv.find("BYTE_ORDER");
     h.little_endian = (order == kv.end()) || order->second.find("little") != std::string::npos;
@@ -270,7 +279,7 @@ Header Parse(const std::map<std::string, std::string> &kv, const std::string &pa
     h.start_angle_deg = NumAny(kv, {"OSC_START", "PHI", "START_PHI", "OMEGA"});
     h.two_theta_deg = NumAny(kv, {"TWOTHETA", "TWO_THETA", "DETECTOR_2THETA"});
     h.exposure_s = NumAny(kv, {"TIME", "EXPOSURE_TIME"});
-    h.saturation = static_cast<int64_t>(NumAny(kv, {"CCD_IMAGE_SATURATION", "SATURATED_VALUE"}));
+    h.saturation = Count(NumAny(kv, {"CCD_IMAGE_SATURATION", "SATURATED_VALUE"}));
     const auto sn = kv.find("DETECTOR_SN");
     h.detector = sn != kv.end() ? ("SMV detector S/N " + sn->second) : "SMV";
     // Which circle the file says moved. OSC_AXIS names it where present; otherwise these are

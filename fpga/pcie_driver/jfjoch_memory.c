@@ -64,6 +64,10 @@ int jfjoch_cdev_mmap(struct file *file, struct vm_area_struct *vma) {
 
     struct jfjoch_drvdata *drvdata = container_of(file->private_data, struct jfjoch_drvdata, miscdev);
 
+    // The buffers hold the images: they are for those who can control the card, not for all who can read its status
+    if (!(file->f_mode & FMODE_WRITE))
+        return -EACCES;
+
     if (vma->vm_flags & VM_EXEC) {
         return -EINVAL;
     }

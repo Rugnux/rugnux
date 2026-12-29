@@ -1,74 +1,24 @@
 // Generate frontend/dist/THIRD_PARTY_LICENSES.txt: the third-party attribution file for the
 // npm packages bundled into the built frontend.
 //
-// Self-contained (no extra dependency): it asks npm for the *production* dependency tree, then
-// reads each package's own license file from node_modules and concatenates them. Run via
-// `npm run licenses` (also invoked by the CMake `frontend` build target).
+// Self-contained (no extra dependency): `npm run build` leaves the list of the packages whose code
+// is in the bundle in dist/bundled-packages.json (the bundledPackages plugin of vite.config.ts);
+// this reads each package's own licence file from node_modules and concatenates them. Run via
+// `npm run licenses` after a build (the CMake `frontend` target and CI do both).
 
-import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const frontendDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const nodeModules = join(frontendDir, "node_modules");
+const listFile = join(frontendDir, "dist", "bundled-packages.json");
 const outFile = join(frontendDir, "dist", "THIRD_PARTY_LICENSES.txt");
 
 const LICENSE_FILE = /^(licen[sc]e|copying|notice)([.-].*)?$/i;
 
-// Set of "name@version" strings that actually ship in production (excludes devDependencies).
-function productionPackages() {
-  const json = execFileSync("npm", ["ls", "--omit=dev", "--all", "--json"], {
-    cwd: frontendDir,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  const set = new Set();
-  const walk = (deps) => {
-    for (const [name, info] of Object.entries(deps || {})) {
-      if (info.version) set.add(`${name}@${info.version}`);
-      walk(info.dependencies);
-    }
-  };
-  walk(JSON.parse(json).dependencies);
-  return set;
-}
-
-// Map "name@version" -> package directory, by scanning every node_modules in the install tree.
-function installedPackages() {
-  const map = new Map();
-  const scan = (nm) => {
-    if (!existsSync(nm)) return;
-    for (const entry of readdirSync(nm)) {
-      if (entry.startsWith(".")) continue;
-      if (entry.startsWith("@")) {
-        for (const sub of readdirSync(join(nm, entry))) record(join(nm, entry, sub));
-      } else {
-        record(join(nm, entry));
-      }
-    }
-  };
-  const record = (dir) => {
-    const pkgJson = join(dir, "package.json");
-    if (!existsSync(pkgJson)) return;
-    try {
-      const pkg = JSON.parse(readFileSync(pkgJson, "utf8"));
-      if (pkg.name && pkg.version) map.set(`${pkg.name}@${pkg.version}`, { dir, pkg });
-    } catch { /* ignore unparseable package.json */ }
-    scan(join(dir, "node_modules"));
-  };
-  scan(nodeModules);
-  return map;
-}
-
 function findLicenseText(dir) {
   const file = readdirSync(dir).find((f) => LICENSE_FILE.test(f));
-  if (!file) return null;
-  try {
-    return readFileSync(join(dir, file), "utf8").trimEnd();
-  } catch {
-    return null;
-  }
+  return file ? readFileSync(join(dir, file), "utf8").trimEnd() : null;
 }
 
 function licenseId(pkg) {
@@ -85,37 +35,46 @@ function repoUrl(pkg) {
   return pkg.homepage || "";
 }
 
-const prod = productionPackages();
-const installed = installedPackages();
+let dirs;
+try {
+  dirs = JSON.parse(readFileSync(listFile, "utf8"));
+} catch {
+  console.error(`${listFile} not found: run "npm run build" first.`);
+  process.exit(1);
+}
 
 const blocks = [];
-const missing = [];
-for (const id of [...prod].sort((a, b) => a.localeCompare(b))) {
-  const found = installed.get(id);
-  if (!found) continue; // present in tree report but not on disk (e.g. bundled) — skip
-  const { dir, pkg } = found;
+const problems = [];
+for (const rel of dirs) {
+  const dir = join(frontendDir, rel);
+  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  const id = `${pkg.name}@${pkg.version}`;
   const text = findLicenseText(dir);
-  if (!text) missing.push(`${id} (${licenseId(pkg)})`);
+  if (!text) problems.push(`${id}: no licence file in the package`);
+  if (licenseId(pkg) === "UNKNOWN") problems.push(`${id}: no licence named in its package.json`);
   const url = repoUrl(pkg);
   blocks.push(
     `${"=".repeat(80)}\n` +
       `${id}  —  ${licenseId(pkg)}\n` +
       (url ? `${url}\n` : "") +
       `${"=".repeat(80)}\n\n` +
-      (text || `License: ${licenseId(pkg)} (no license file shipped in this package)`),
+      text,
   );
+}
+blocks.sort((a, b) => a.localeCompare(b));
+
+// A notice with a hole in it is not a notice: a package without a licence text stops the build.
+if (problems.length) {
+  console.error("Third-party notice not written:\n  " + problems.join("\n  "));
+  process.exit(1);
 }
 
 const header =
   "Third-party software bundled in the Jungfraujoch frontend\n" +
   "=========================================================\n\n" +
-  "The Jungfraujoch frontend is licensed under GPL-3.0. It bundles the following npm packages\n" +
-  "(production dependencies). Each package's license and notice text follows.\n\n" +
-  `Generated by scripts/generate-third-party-licenses.mjs — ${prod.size} packages.\n` +
-  (missing.length
-    ? `\nPackages without a bundled license file (license field shown above):\n  ${missing.join("\n  ")}\n`
-    : "");
+  "The Jungfraujoch frontend is licensed under GPL-3.0-only. Its JavaScript bundle contains code of\n" +
+  "the following npm packages. Each package's license and notice text follows.\n\n" +
+  `Generated by scripts/generate-third-party-licenses.mjs — ${blocks.length} packages.\n`;
 
-mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, header + "\n" + blocks.join("\n\n") + "\n", "utf8");
-console.log(`Wrote ${outFile} (${blocks.length} packages, ${missing.length} without license file).`);
+console.log(`Wrote ${outFile} (${blocks.length} packages).`);

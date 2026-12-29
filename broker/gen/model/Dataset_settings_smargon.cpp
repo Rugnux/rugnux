@@ -28,6 +28,8 @@ Dataset_settings_smargon::Dataset_settings_smargon()
     
 }
 
+Dataset_settings_smargon::~Dataset_settings_smargon() = default;
+
 void Dataset_settings_smargon::validate() const
 {
     std::stringstream msg;

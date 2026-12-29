@@ -33,7 +33,7 @@ class  Indexing_settings
 {
 public:
     Indexing_settings();
-    virtual ~Indexing_settings() = default;
+    virtual ~Indexing_settings();
 
 
     /// <summary>

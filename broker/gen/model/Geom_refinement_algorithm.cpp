@@ -24,6 +24,8 @@ Geom_refinement_algorithm::Geom_refinement_algorithm()
     
 }
 
+Geom_refinement_algorithm::~Geom_refinement_algorithm() = default;
+
 void Geom_refinement_algorithm::validate() const
 {
     std::stringstream msg;

@@ -1370,7 +1370,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = jfjoch_client.DefaultApi(api_client)
     id = 56 # int | Image id to upload (optional)
-    body = None # bytearray |  (optional)
+    body = None # bytes |  (optional)
 
     try:
         # Load binary image for internal FPGA generator
@@ -1387,7 +1387,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **id** | **int**| Image id to upload | [optional] 
- **body** | **bytearray**|  | [optional] 
+ **body** | **bytes**|  | [optional] 
 
 ### Return type
 
@@ -1442,7 +1442,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = jfjoch_client.DefaultApi(api_client)
     id = 56 # int | Image ID to upload (optional)
-    body = None # bytearray |  (optional)
+    body = None # bytes |  (optional)
 
     try:
         # Load TIFF image for internal FPGA generator
@@ -1459,7 +1459,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **id** | **int**| Image ID to upload | [optional] 
- **body** | **bytearray**|  | [optional] 
+ **body** | **bytes**|  | [optional] 
 
 ### Return type
 
@@ -1485,7 +1485,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **config_mask_get**
-> bytearray config_mask_get()
+> bytes config_mask_get()
 
 Get mask of the detector (binary)
 
@@ -1531,7 +1531,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -1551,7 +1551,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **config_mask_tiff_get**
-> bytearray config_mask_tiff_get()
+> bytes config_mask_tiff_get()
 
 Get mask of the detector (TIFF)
 
@@ -1597,7 +1597,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -1901,7 +1901,7 @@ configuration = jfjoch_client.Configuration(
 with jfjoch_client.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = jfjoch_client.DefaultApi(api_client)
-    body = None # bytearray |  (optional)
+    body = None # bytes |  (optional)
 
     try:
         # Upload the model used by rugnux live mode
@@ -1917,7 +1917,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **body** | **bytearray**|  | [optional] 
+ **body** | **bytes**|  | [optional] 
 
 ### Return type
 
@@ -2279,7 +2279,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **config_user_mask_get**
-> bytearray config_user_mask_get()
+> bytes config_user_mask_get()
 
 Detector must be Initialized. Get user mask of the detector (binary) 
 
@@ -2322,7 +2322,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -2374,7 +2374,7 @@ configuration = jfjoch_client.Configuration(
 with jfjoch_client.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = jfjoch_client.DefaultApi(api_client)
-    body = None # bytearray |  (optional)
+    body = None # bytes |  (optional)
 
     try:
         # Upload user mask of the detector (binary)
@@ -2390,7 +2390,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **body** | **bytearray**|  | [optional] 
+ **body** | **bytes**|  | [optional] 
 
 ### Return type
 
@@ -2416,7 +2416,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **config_user_mask_tiff_get**
-> bytearray config_user_mask_tiff_get()
+> bytes config_user_mask_tiff_get()
 
 Detector must be Initialized. Get user mask of the detector (TIFF) 
 
@@ -2459,7 +2459,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -2512,7 +2512,7 @@ configuration = jfjoch_client.Configuration(
 with jfjoch_client.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = jfjoch_client.DefaultApi(api_client)
-    body = None # bytearray |  (optional)
+    body = None # bytes |  (optional)
 
     try:
         # Upload user mask of the detector
@@ -2528,7 +2528,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **body** | **bytearray**|  | [optional] 
+ **body** | **bytes**|  | [optional] 
 
 ### Return type
 
@@ -3076,7 +3076,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **image_buffer_image_cbor_get**
-> bytearray image_buffer_image_cbor_get(id=id)
+> bytes image_buffer_image_cbor_get(id=id)
 
 Get image message in CBOR format
 
@@ -3133,7 +3133,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -3156,7 +3156,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **image_buffer_image_jpeg_get**
-> bytearray image_buffer_image_jpeg_get(id=id, show_user_mask=show_user_mask, show_roi=show_roi, show_spots=show_spots, show_predictions=show_predictions, show_beam_center=show_beam_center, saturation=saturation, jpeg_quality=jpeg_quality, show_res_ring=show_res_ring, color=color, show_res_est=show_res_est)
+> bytes image_buffer_image_jpeg_get(id=id, show_user_mask=show_user_mask, show_roi=show_roi, show_spots=show_spots, show_predictions=show_predictions, show_beam_center=show_beam_center, saturation=saturation, jpeg_quality=jpeg_quality, show_res_ring=show_res_ring, color=color, show_res_est=show_res_est)
 
 Get preview image in JPEG format using custom settings
 
@@ -3198,7 +3198,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     saturation = 3.4 # float | Saturation value to set contrast in the preview image; if not provided, then autocontrast procedure is used (optional)
     jpeg_quality = 100 # int | Quality of JPEG image (100 - highest; 0 - lowest) (optional) (default to 100)
     show_res_ring = 0.1 # float | Show resolution ring, provided in Angstrom (optional) (default to 0.1)
-    color = indigo # str | Color scale for preview image (optional) (default to indigo)
+    color = 'indigo' # str | Color scale for preview image (optional) (default to 'indigo')
     show_res_est = False # bool | Show resolution estimation as a ring (optional) (default to False)
 
     try:
@@ -3226,12 +3226,12 @@ Name | Type | Description  | Notes
  **saturation** | **float**| Saturation value to set contrast in the preview image; if not provided, then autocontrast procedure is used | [optional] 
  **jpeg_quality** | **int**| Quality of JPEG image (100 - highest; 0 - lowest) | [optional] [default to 100]
  **show_res_ring** | **float**| Show resolution ring, provided in Angstrom | [optional] [default to 0.1]
- **color** | **str**| Color scale for preview image | [optional] [default to indigo]
+ **color** | **str**| Color scale for preview image | [optional] [default to &#39;indigo&#39;]
  **show_res_est** | **bool**| Show resolution estimation as a ring | [optional] [default to False]
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -3255,7 +3255,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **image_buffer_image_tiff_get**
-> bytearray image_buffer_image_tiff_get(id=id)
+> bytes image_buffer_image_tiff_get(id=id)
 
 Get preview image in TIFF format
 
@@ -3310,7 +3310,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -3332,7 +3332,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **image_buffer_start_cbor_get**
-> bytearray image_buffer_start_cbor_get()
+> bytes image_buffer_start_cbor_get()
 
 Get Start message in CBOR format
 
@@ -3385,7 +3385,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -3679,7 +3679,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **preview_pedestal_tiff_get**
-> bytearray preview_pedestal_tiff_get(gain_level, sc=sc)
+> bytes preview_pedestal_tiff_get(gain_level, sc=sc)
 
 Get pedestal in TIFF format
 
@@ -3726,7 +3726,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -3748,7 +3748,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **preview_plot_bin_get**
-> bytearray preview_plot_bin_get(type, roi=roi)
+> bytes preview_plot_bin_get(type, roi=roi)
 
 Generate 1D plot from Jungfraujoch and send in raw binary format. Data are provided as (32-bit) float binary array. This format doesn't transmit information about X-axis, only values, so it is of limited use for azimuthal integration. 
 
@@ -3805,7 +3805,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -3865,7 +3865,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     binning = 1 # int | Binning of frames for the plot (0 = default binning) (optional) (default to 1)
     fill = 3.4 # float | Fill value for elements that were missed during data collection  (optional)
     experimental_coord = False # bool | If measurement has goniometer axis defined, plot X-axis will represent rotation angle If measurement has grid scan defined, plot X-axis and Y-axis will represent grid position, Z will be used as the final value For still measurement the number is ignored  (optional) (default to False)
-    azint_unit = Q_recipA # str | Unit used for azim int.  (optional) (default to Q_recipA)
+    azint_unit = 'Q_recipA' # str | Unit used for azim int.  (optional) (default to 'Q_recipA')
 
     try:
         # Generate 1D plot from Jungfraujoch
@@ -3887,7 +3887,7 @@ Name | Type | Description  | Notes
  **binning** | **int**| Binning of frames for the plot (0 &#x3D; default binning) | [optional] [default to 1]
  **fill** | **float**| Fill value for elements that were missed during data collection  | [optional] 
  **experimental_coord** | **bool**| If measurement has goniometer axis defined, plot X-axis will represent rotation angle If measurement has grid scan defined, plot X-axis and Y-axis will represent grid position, Z will be used as the final value For still measurement the number is ignored  | [optional] [default to False]
- **azint_unit** | **str**| Unit used for azim int.  | [optional] [default to Q_recipA]
+ **azint_unit** | **str**| Unit used for azim int.  | [optional] [default to &#39;Q_recipA&#39;]
 
 ### Return type
 
@@ -4053,7 +4053,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **rugnux_map_ccp4_get**
-> bytearray rugnux_map_ccp4_get(type=type, stage=stage)
+> bytes rugnux_map_ccp4_get(type=type, stage=stage)
 
 Get an electron-density map of the last rugnux live run
 
@@ -4094,7 +4094,7 @@ configuration = jfjoch_client.Configuration(
 with jfjoch_client.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = jfjoch_client.DefaultApi(api_client)
-    type = 2fofc # str | `2fofc`: the 2mFo-DFc map; `fofc`: the mFo-DFc difference map; `anom`: the anomalous difference map, (F(+) - F(-)) on the model phases less 90 degrees, where the merge kept the Bijvoet pairs (`anomalous_map` in `/rugnux/status`)  (optional) (default to 2fofc)
+    type = '2fofc' # str | `2fofc`: the 2mFo-DFc map; `fofc`: the mFo-DFc difference map; `anom`: the anomalous difference map, (F(+) - F(-)) on the model phases less 90 degrees, where the merge kept the Bijvoet pairs (`anomalous_map` in `/rugnux/status`)  (optional) (default to '2fofc')
     stage = 'stage_example' # str | `placed`: the model as placed; `refined`: the model refined (`refined_model` in `/rugnux/status`). Default: the refined model where there is one, otherwise the placed one.  (optional)
 
     try:
@@ -4113,12 +4113,12 @@ with jfjoch_client.ApiClient(configuration) as api_client:
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **type** | **str**| &#x60;2fofc&#x60;: the 2mFo-DFc map; &#x60;fofc&#x60;: the mFo-DFc difference map; &#x60;anom&#x60;: the anomalous difference map, (F(+) - F(-)) on the model phases less 90 degrees, where the merge kept the Bijvoet pairs (&#x60;anomalous_map&#x60; in &#x60;/rugnux/status&#x60;)  | [optional] [default to 2fofc]
+ **type** | **str**| &#x60;2fofc&#x60;: the 2mFo-DFc map; &#x60;fofc&#x60;: the mFo-DFc difference map; &#x60;anom&#x60;: the anomalous difference map, (F(+) - F(-)) on the model phases less 90 degrees, where the merge kept the Bijvoet pairs (&#x60;anomalous_map&#x60; in &#x60;/rugnux/status&#x60;)  | [optional] [default to &#39;2fofc&#39;]
  **stage** | **str**| &#x60;placed&#x60;: the model as placed; &#x60;refined&#x60;: the model refined (&#x60;refined_model&#x60; in &#x60;/rugnux/status&#x60;). Default: the refined model where there is one, otherwise the placed one.  | [optional] 
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 
@@ -4141,7 +4141,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **rugnux_model_cif_get**
-> bytearray rugnux_model_cif_get(stage=stage)
+> bytes rugnux_model_cif_get(stage=stage)
 
 Get the model as placed by the last rugnux live run
 
@@ -4202,7 +4202,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-**bytearray**
+**bytes**
 
 ### Authorization
 

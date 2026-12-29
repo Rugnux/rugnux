@@ -32,7 +32,7 @@ class  Rugnux_live_frame_range
 {
 public:
     Rugnux_live_frame_range();
-    virtual ~Rugnux_live_frame_range() = default;
+    virtual ~Rugnux_live_frame_range();
 
 
     /// <summary>

@@ -38,6 +38,8 @@ Rugnux_settings::Rugnux_settings()
     
 }
 
+Rugnux_settings::~Rugnux_settings() = default;
+
 void Rugnux_settings::validate() const
 {
     std::stringstream msg;

@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "JFJochTIFF.h"
+#include "../common/DetectorGeometryFixed.h"
 #include "../common/JFJochException.h"
 
 
@@ -119,6 +120,10 @@ CompressedImage ReadTIFF(const std::string &s, std::vector<uint8_t> &buffer) {
     TIFF* tiff = TIFFStreamOpen("MemTIFF", &input_TIFF_stream);
     if (tiff == nullptr)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,"Not a proper TIFF file");
+    struct Closer {
+        TIFF *t;
+        ~Closer() { TIFFClose(t); }
+    } closer{tiff};
 
     TIFFGetField(tiff, TIFFTAG_IMAGEWIDTH, &cols);  // get the width of the image
     TIFFGetField(tiff, TIFFTAG_IMAGELENGTH, &lines);    // get the height of the image
@@ -137,21 +142,19 @@ CompressedImage ReadTIFF(const std::string &s, std::vector<uint8_t> &buffer) {
     if (scanline_bytes != TIFFScanlineSize(tiff))
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, "TIFFScanlineSize mismatch");
 
-    // Guard the buffer size against overflow: a huge IMAGELENGTH could otherwise wrap
-    // scanline_bytes * lines to a small value, undersizing the buffer that TIFFReadScanline writes into.
-    if (lines > SIZE_MAX / scanline_bytes)
+    const CompressedImageMode mode = CalcImageMode(elem_size_bytes, (format == SAMPLEFORMAT_IEEEFP), (format == SAMPLEFORMAT_INT));
+    if (cols > DetectorGeometryFixed::MAX_PIXELS / lines)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, "TIFF image too large");
 
-    buffer.resize(scanline_bytes * lines);
-
+    // Line by line: memory is touched only for lines that are in the file
+    buffer.clear();
+    buffer.reserve(scanline_bytes * lines);
     for (uint32_t i = 0; i < lines; i++) {
+        buffer.resize(buffer.size() + scanline_bytes);
         if (TIFFReadScanline(tiff, buffer.data() + static_cast<size_t>(i) * scanline_bytes, i, 0) < 0)
             throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, "TIFFReadScanline error");
     }
 
-    TIFFClose(tiff);
-
-    CompressedImageMode mode = CalcImageMode(elem_size_bytes, (format == SAMPLEFORMAT_IEEEFP), (format == SAMPLEFORMAT_INT));
     return CompressedImage(buffer, cols, lines, mode);
 }
 

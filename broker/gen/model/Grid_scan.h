@@ -31,7 +31,7 @@ class  Grid_scan
 {
 public:
     Grid_scan();
-    virtual ~Grid_scan() = default;
+    virtual ~Grid_scan();
 
 
     /// <summary>

@@ -31,7 +31,7 @@ class  Geom_refinement_algorithm
 {
 public:
     Geom_refinement_algorithm();
-    virtual ~Geom_refinement_algorithm() = default;
+    virtual ~Geom_refinement_algorithm();
 
     enum class eGeom_refinement_algorithm {
     // To have a valid default value.

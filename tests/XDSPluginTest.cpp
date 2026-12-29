@@ -264,3 +264,59 @@ TEST_CASE("XDSPlugin_GetData_Integrated", "[HDF5][XDS][Plugin]") {
     remove("test_xds_integrated_master.h5");
     REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
 }
+
+TEST_CASE("XDSPlugin_MalformedDataFiles", "[HDF5][XDS][Plugin]") {
+    RegisterHDF5Filter();
+    const std::string name = "test_xds_malformed_master.h5";
+    const auto write = [&](const std::vector<hsize_t> &first_dim) {
+        HDF5File file(name);
+        HDF5Group entry(file, "entry");
+        HDF5Group instrument(entry, "instrument");
+        HDF5Group detector(instrument, "detector");
+        detector.SaveScalar("x_pixel_size", 75e-6);
+        detector.SaveScalar("y_pixel_size", 75e-6);
+        detector.SaveVector("pixel_mask", std::vector<uint32_t>(6 * 8, 0), {6, 8});
+        HDF5Group data(entry, "data");
+        if (first_dim[0] > 0)
+            data.SaveVector("data_000001", std::vector<uint16_t>(first_dim[0] * 6 * 8, 3), first_dim);
+        else {
+            const hid_t space = H5Screate_simple(3, first_dim.data(), nullptr);
+            H5Dclose(H5Dcreate2(data.GetID(), "data_000001", H5T_NATIVE_UINT16, space, H5P_DEFAULT, H5P_DEFAULT,
+                                H5P_DEFAULT));
+            H5Sclose(space);
+        }
+        data.SaveVector("data_000002", std::vector<uint32_t>(2 * 6 * 8, 4), {2, 6, 8});
+    };
+    int info[1024] = {}, error_flag = 0, nx = 0, ny = 0, nbytes = 0, number_of_frames = 0;
+    float qx = 0, qy = 0;
+
+    // No images in the first data file: how many a file holds is not known
+    write({0, 6, 8});
+    plugin_open(name.c_str(), info, &error_flag);
+    if (error_flag == 0)
+        plugin_get_header(&nx, &ny, &nbytes, &qx, &qy, &number_of_frames, info, &error_flag);
+    if (error_flag == 0) {
+        int frame = 1;
+        std::vector<int> pixels(6 * 8);
+        plugin_get_data(&frame, &nx, &ny, pixels.data(), info, &error_flag);
+    }
+    CHECK(error_flag < 0);
+    plugin_close(&error_flag);
+
+    // 16-bit pixels in the first data file, 32-bit ones in the second
+    write({2, 6, 8});
+    plugin_open(name.c_str(), info, &error_flag);
+    REQUIRE(error_flag == 0);
+    plugin_get_header(&nx, &ny, &nbytes, &qx, &qy, &number_of_frames, info, &error_flag);
+    REQUIRE(error_flag == 0);
+    std::vector<int> pixels(static_cast<size_t>(nx) * ny);
+    int frame = 1;
+    plugin_get_data(&frame, &nx, &ny, pixels.data(), info, &error_flag);
+    CHECK(error_flag == 0);
+    CHECK(pixels[0] == 3);
+    frame = 3;
+    plugin_get_data(&frame, &nx, &ny, pixels.data(), info, &error_flag);
+    CHECK(error_flag < 0);
+    ClosePlugin();
+    remove(name.c_str());
+}

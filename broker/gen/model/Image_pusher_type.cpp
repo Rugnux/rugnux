@@ -24,6 +24,8 @@ Image_pusher_type::Image_pusher_type()
     
 }
 
+Image_pusher_type::~Image_pusher_type() = default;
+
 void Image_pusher_type::validate() const
 {
     std::stringstream msg;

@@ -5,8 +5,8 @@
 # cuobjdump, and the headers and static libraries of the runtime. Run by the CI jobs in the
 # jfjoch-build image and not at the image build: the image is public, and CUDA not ours to publish.
 #
-#   docker/install-cuda.sh           # to build for x86-64
-#   docker/install-cuda.sh sbsa      # to cross-compile for aarch64
+#   tools/ci/install-cuda.sh           # to build for x86-64
+#   tools/ci/install-cuda.sh sbsa      # to cross-compile for aarch64
 #
 # To change the version, take paths and checksums from
 # https://developer.download.nvidia.com/compute/cuda/redist/redistrib_<version>.json

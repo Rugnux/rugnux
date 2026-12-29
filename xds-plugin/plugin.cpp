@@ -89,6 +89,8 @@ namespace {
         image_size_y = dim[1];
         images_per_file = dim[0];
         total_image_number = dim[0];
+        if (images_per_file == 0)
+            throw PluginError(-1, dataset_name + " holds no images");
 
         if (format == FileWriterFormat::NXmxLegacy) {
             int dataset = 2;
@@ -118,13 +120,13 @@ namespace {
         pixel_size_x = hdf5_file->GetFloat("/entry/instrument/detector/x_pixel_size");
         pixel_size_y = hdf5_file->GetFloat("/entry/instrument/detector/y_pixel_size");
 
-        one_byte_mask = std::vector<uint8_t>(image_size_x * image_size_y, 0);
-
         auto mask_tmp = hdf5_file->ReadVector<uint32_t>(
                 "/entry/instrument/detector/pixel_mask",
                 {0, 0},
                 {image_size_y, image_size_x}
         );
+
+        one_byte_mask = std::vector<uint8_t>(mask_tmp.size(), 0);
 
         // Module edge (bit 30) and chip edge (bit 31) pixels are not defective, but they do not measure
         // like the rest: a module edge pixel is larger and reads high, a chip edge pixel is split from
@@ -281,6 +283,9 @@ void plugin_get_data(int *frame_number, int *nx, int *ny, int *data_array,
                                 pixel_byte_depth);
             ConvertToIntAndMask(decompressed_image, data_array);
         } else {
+            // A later data file can store its pixels differently from the first
+            if (tmp.size() != image_size_x * image_size_y * pixel_byte_depth)
+                throw PluginError(-1, "Pixels are not stored as in the first data file");
             ConvertToIntAndMask(tmp, data_array);
         }
         *error_flag = 0;

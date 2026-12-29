@@ -32,7 +32,7 @@ class  Scan_result_images_inner
 {
 public:
     Scan_result_images_inner();
-    virtual ~Scan_result_images_inner() = default;
+    virtual ~Scan_result_images_inner();
 
 
     /// <summary>

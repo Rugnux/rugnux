@@ -29,6 +29,7 @@ std::string Gunzip(const uint8_t *data, size_t size) {
     z_stream s{};
     if (inflateInit2(&s, 15 + 32) != Z_OK)
         throw std::runtime_error("cannot start zlib");
+    constexpr size_t MAX_SIZE = size_t{1} << 30;   // no text is near it; a small stream can unpack to any size
     std::string out;
     char buf[1 << 16];
     s.next_in = const_cast<Bytef *>(data);
@@ -45,6 +46,10 @@ std::string Gunzip(const uint8_t *data, size_t size) {
             throw std::runtime_error("the gzip stream is damaged");
         }
         out.append(buf, sizeof buf - s.avail_out);
+        if (out.size() > MAX_SIZE) {
+            inflateEnd(&s);
+            throw std::runtime_error("the gzip stream unpacks to more than 1 GB");
+        }
         if (ret == Z_OK && s.avail_in == 0 && s.avail_out != 0) {
             inflateEnd(&s);
             throw std::runtime_error("the gzip stream is cut short");

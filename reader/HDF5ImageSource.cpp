@@ -3,6 +3,7 @@
 
 #include "HDF5ImageSource.h"
 #include "../common/JFJochException.h"
+#include "spdlog/fmt/fmt.h"
 
 #include <algorithm>
 
@@ -127,6 +128,11 @@ HDF5ImageSource::GetDataset(const HDF5ImageLocator::Location &loc) const {
         entry.channels = dim[1];
     entry.height = dim[rank - 2];
     entry.width = dim[rank - 1];
+    if (entry.width != locator_.GetWidth() || entry.height != locator_.GetHeight())
+        throw JFJochException(JFJochExceptionCategory::HDF5,
+                              fmt::format("{} of {} holds images of {} x {} pixels, not of {} x {}", loc.dataset,
+                                          loc.path, entry.width, entry.height, locator_.GetWidth(),
+                                          locator_.GetHeight()));
     entry.mode = CalcImageMode(datatype.GetElemSize(), datatype.IsFloat(), datatype.IsSigned());
 
     // One chunk per image: [1, h, w], or [1, 1, h, w] for a multichannel dataset - and stored as this code
@@ -195,6 +201,9 @@ HDF5ImageSource::PrepareDirectRead(const HDF5ImageLocator::Location &loc) const 
                       [](const hsize_t *offset, unsigned, haddr_t addr, hsize_t size, void *op) -> int {
                           const auto &d = *static_cast<const OpenDataset *>(op);
                           const size_t i = offset[0] * d.channels + (d.multichannel ? offset[1] : 0);
+                          constexpr size_t MAX_CHUNKS = size_t{1} << 26;
+                          if (i >= MAX_CHUNKS)
+                              return 0;   // read through HDF5
                           if (i >= d.chunks.size())
                               d.chunks.resize(i + 1, {HADDR_UNDEF, 0});
                           d.chunks[i] = {addr, size};

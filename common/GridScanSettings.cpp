@@ -20,6 +20,9 @@ GridScanSettings::GridScanSettings(int64_t in_n_fast,
     if (n_fast <= 0)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "Number of elements in fast direction must be positive");
+    if (n_fast > 10*1000*1000)
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                              "Number of elements in fast direction above 10,000,000");
     if (grid_elem_x_um == 0.0f || grid_elem_y_um == 0.0f)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "Grid elements must be non-zero");

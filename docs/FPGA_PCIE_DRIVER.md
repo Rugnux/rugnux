@@ -19,7 +19,8 @@ modprobe jfjoch
 ```
 
 ## Ownership of the character devices
-By default, character devices `/dev/jfjoch<device number>` are owned by root (user/group) and are not accessible by others. 
+By default, character devices `/dev/jfjoch<device number>` are owned by root (user/group) with mode `0664`: only root can
+configure and run the card, and every local user can open it for reading, which is how `jfjoch_pcie_status` works without root rights.
 This means that `jfjoch_broker` must be running as superuser, which might not be optimal for security reasons in most cases.
 The behavior can be changed by creating `udev` rules. Create a file called `/etc/udev/rules.d/99-jfjoch.rules` 
 with the following content:
@@ -30,6 +31,9 @@ It is OK to provide only group, for example to make the devices accessible by gr
 ```
 KERNEL=="jfjoch*", GROUP="jungfrau"
 ```
+
+The buffers that hold the images can be read only by those who may also write to the device: root, the owner and the group.
+**They can read all data passing through the card**, so give these rights only to people trusted with all data measured on it.
 
 ## DKMS
 To avoid problems with updating the kernel, it is possible to use DKMS to autobuild Jungfraujoch kernel

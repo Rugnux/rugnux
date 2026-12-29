@@ -33,8 +33,7 @@ else
     exit 1
 fi
 
-OPENAPI_VERSION=7.20.0
-wget https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/${OPENAPI_VERSION}/openapi-generator-cli-${OPENAPI_VERSION}.jar -O openapi-generator-cli.jar
+bash get_openapi_generator.sh 7.28.0 openapi-generator-cli.jar
 
 SRC=' version:.*'
 DST=" version: $VERSION"
@@ -52,7 +51,8 @@ rm -rf python-client
 # The --git-* properties only end up as the source URL in the generated README/pyproject; they must
 # name the current repository (gitea.psi.ch/mx/jungfraujoch), not the retired git.psi.ch instance.
 java -jar openapi-generator-cli.jar generate -i broker/jfjoch_api.yaml -o python-client/ -g python --git-host=gitea.psi.ch --git-repo-id jungfraujoch --git-user-id mx --additional-properties=packageName=jfjoch_client,packageVersion=$VERSION
-java -jar openapi-generator-cli.jar generate -i broker/jfjoch_api.yaml -o broker/gen -g cpp-pistache-server
+# Only the models are used (the REST server is hand-written, broker/JFJochBrokerHttp.cpp), so only they are generated
+java -jar openapi-generator-cli.jar generate -i broker/jfjoch_api.yaml -o broker/gen -g cpp-pistache-server --global-property models,supportingFiles=Helpers.h:Helpers.cpp
 
 # Bump package.json BEFORE npm install, so the regenerated package-lock.json records the
 # new version instead of the previous one.

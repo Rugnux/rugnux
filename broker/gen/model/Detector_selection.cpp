@@ -25,6 +25,8 @@ Detector_selection::Detector_selection()
     
 }
 
+Detector_selection::~Detector_selection() = default;
+
 void Detector_selection::validate() const
 {
     std::stringstream msg;

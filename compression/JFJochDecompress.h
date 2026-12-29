@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <vector>
 #include <cstring>
 
@@ -44,9 +45,11 @@ size_t JFJochDecompressHperfBlocks(uint8_t *output,
     if ((block_size == 0) || ((block_size % BSHUF_BLOCKED_MULT) != 0))
         throw JFJochException(JFJochExceptionCategory::Compression, "Invalid block size");
 
-    std::vector<char> decompressed_block(block_size * elem_size);
-    std::vector<char> scratch(block_size * elem_size);
-    std::vector<uint8_t> unshuffled(output ? 0 : block_size * elem_size);
+    // No block holds more than the image, whatever block size the stream states
+    const size_t block_bytes = std::min(block_size, nelements) * elem_size;
+    std::vector<char> decompressed_block(block_bytes);
+    std::vector<char> scratch(block_bytes);
+    std::vector<uint8_t> unshuffled(output ? 0 : block_bytes);
 
     const uint8_t *src_ptr = source;
     const uint8_t *const source_end = source + source_size;

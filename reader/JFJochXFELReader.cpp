@@ -356,10 +356,10 @@ void JFJochXFELReader::ReadPanelTable(const std::vector<std::string> &files, std
             throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, "No shot groups in " + files[0]);
     }
     const size_t nsensor = m.posx.size();
-    if (nsensor == 0 || m.posy.size() != nsensor || m.angle.size() != nsensor || m.pixel.size() != nsensor)
+    if (nsensor == 0 || nsensor > 1000 || m.posy.size() != nsensor || m.angle.size() != nsensor || m.pixel.size() != nsensor)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               files[0] + ": /metadata does not state the same number of positions, angles and "
-                                         "pixel sizes");
+                                         "pixel sizes, for 1 to 1000 sensors");
     if (!(m.distance_mm > 0))
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, files[0] + " states no camera length");
 
@@ -507,6 +507,9 @@ void JFJochXFELReader::Open(const std::vector<std::string> &files) {
         } else if (file.Exists(geom_.data)) {
             const auto dim = file.GetDimension(geom_.data);
             if (dim.size() == 3) {
+                if (dim[0] > 10000000)   // the limit of DatasetSettings::ImagesPerTrigger
+                    throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                                          files_[f] + " states " + std::to_string(dim[0]) + " frames, more than are supported");
                 for (hsize_t i = 0; i < dim[0]; i++)
                     frames_.push_back({f, geom_.data, static_cast<int64_t>(i), ""});
             } else if (dim.size() == 2)
@@ -517,6 +520,10 @@ void JFJochXFELReader::Open(const std::vector<std::string> &files) {
 
         // Every file has to store its frames the way the first does: the decoding is set up once.
         const Layout l = ReadLayout(file, frames_[first]);
+        if (l.width == 0 || l.height == 0 || l.width > DetectorGeometryFixed::MAX_PIXELS / l.height)
+            throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                                  files_[f] + " states frames of " + std::to_string(l.width) + " x "
+                                  + std::to_string(l.height) + " pixels");
         if (first == 0)
             layout_ = l;
         else if (!(l == layout_))
@@ -625,6 +632,9 @@ void JFJochXFELReader::Place() {
                     ? position(p, fs + 0.5, ss + 0.5)
                     : std::pair{bl.x0 + fs * static_cast<double>(bl.fx) + ss * static_cast<double>(bl.sx),
                                 bl.y0 + fs * static_cast<double>(bl.fy) + ss * static_cast<double>(bl.sy)};
+                if (!(std::fabs(x) < 1e7 && std::fabs(y) < 1e7))   // pixels; also a position that is no number
+                    throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                                          "Panel " + p.name + " is placed nowhere near the beam");
                 min_x = std::min(min_x, x); max_x = std::max(max_x, x);
                 min_y = std::min(min_y, y); max_y = std::max(max_y, y);
             }
@@ -635,6 +645,9 @@ void JFJochXFELReader::Place() {
     const double beam_y = std::ceil(blocks[0].y0 - min_y) + 2 - blocks[0].y0;
     width_ = stored ? frame_width_ : static_cast<size_t>(std::ceil(beam_x + max_x)) + 3;
     height_ = stored ? frame_height_ : static_cast<size_t>(std::ceil(beam_y + max_y)) + 3;
+
+    if (width_ > DetectorGeometryFixed::MAX_PIXELS / height_)
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, "The panel needs too large an image");
 
     // Everything starts as a gap; the panels' pixels are put on top, less the bad regions.
     std::vector<uint32_t> mask(width_ * height_, 1u << PixelMask::ModuleGapPixelBit);
@@ -753,7 +766,7 @@ void JFJochXFELReader::Place() {
         saturation = type_max / adu_per_photon_;
     }
     if (saturation.has_value())
-        detector.SaturationLimit(static_cast<int64_t>(std::floor(saturation.value())));
+        detector.SaturationLimit(static_cast<int64_t>(std::floor(std::min(saturation.value(), 1e15))));   // of 64-bit pixels
     detector.BitDepthImage(32);
     detector.MinFrameTime(std::chrono::microseconds(0));
     detector.MinCountTime(std::chrono::microseconds(0));
@@ -872,6 +885,10 @@ bool JFJochXFELReader::ReadStored(const Frame &frame, const Layout &layout, Buff
     {
         std::unique_lock ul(hdf5_mutex);
         HDF5DataSet dataset(FileAt(frame.file), frame.dataset);
+        // A frame in a dataset of its own is checked only here
+        if (HDF5DataSpace(dataset).GetNumOfDimensions() != start.size())
+            throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                                  frame.dataset + " of " + files_[frame.file] + " is not stored as the first frame is");
         unsigned filter_mask = 0;
         if (layout.direct_chunks) {
             haddr_t addr = HADDR_UNDEF;
@@ -886,9 +903,12 @@ bool JFJochXFELReader::ReadStored(const Frame &frame, const Layout &layout, Buff
         // A chunk stored with one of its filters skipped (its filter mask) is not the encoding decoded
         // below: HDF5 reads it, as it reads a frame that is not stored as one chunk.
         if (!layout.direct_chunks || filter_mask != 0) {
-            if (layout.plain_type)
+            if (layout.plain_type) {
                 dataset.ReadVectorToU8(stored, start, count);
-            else {
+                if (stored.size() != n * size)
+                    throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, frame.dataset + " of "
+                                          + files_[frame.file] + " is not stored as the first frame is");
+            } else {
                 std::vector<float> v(frame_width_ * frame_height_);
                 dataset.ReadVector(v, start, count);
                 stored.resize(v.size() * sizeof(float));
