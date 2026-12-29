@@ -1,6 +1,6 @@
 name: Frontend
 
-# The web frontend alone, in about a minute, for pull requests that change it - Dependabot's above all.
+# The web frontend alone, in about a minute, for pull requests that change it.
 # It must not be made a required check: a workflow skipped by its path filter leaves a required check
 # pending for ever.
 

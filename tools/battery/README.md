@@ -505,19 +505,21 @@ and decides P 32 2 1.
 `battery.py e2e` runs one open-arm set, 9zlo (first 800 images, 80 deg), through the whole program and
 holds every result to a stated value. CI runs it on every push. It is made to fail: a run that merely
 finishes proves nothing. `--set full` is a second test: all 3600 images of 9zlo, the example the
-documentation gives to users, with its commands ([below](#all-3600-images-the-example-for-users)).
+documentation gives to users, with its commands ([below](#all-3600-images-the-example-for-users)). `--set sacla`
+is a third one, for serial data ([below](#serial-data-the-sacla-example)).
 
 ```
 tools/battery/e2e_fetch.sh DATA/9zlo                           # 10.8 GB from Zenodo, checked against e2e_data.md5
 tools/battery/e2e_fetch.sh DATA/9zlo ASP0887_09_0114_{master,data_00000{1..4}}.h5      # 2.4 GB: the first 800 images
-$B e2e --rugnux $R [--set full] [--extra=--no-gpu] [--steps rot,mr] [--threads N] [--label L] [--right-only]
+tools/battery/e2e_fetch.sh --sacla DATA/9v3d                   # 10.1 GB from CXIDB, for --set sacla
+$B e2e --rugnux $R [--set full|sacla] [--extra=--no-gpu] [--steps rot,mr] [--threads N] [--label L] [--right-only]
 $B e2e-check RUN                     # a finished run against today's e2e.json
 $B e2e-parity RUN_CPU RUN_GPU        # two runs of one build, file by file
 $B e2e-bless RUN                     # accept the run's values: rewrites e2e.json and e2e_reference.txt
 ```
 
 The last three know from the run which set it is, and take or rewrite `e2e_full.json` and
-`e2e_full_reference.txt` for the full one.
+`e2e_full_reference.txt` for the full one, `e2e_sacla.json` for the serial one.
 
 Each command exits with 1 when a check does not hold. The run is an ordinary run directory; the checks are
 in its `e2e_results.json` and `report.md`. The site config needs `runs_root` and the open arm's
@@ -599,6 +601,24 @@ On 4 cores and one T4 the test takes about 5 min; on 4 cores without a GPU about
 peak of 8 GB. `--extra` plants faults here as above. A fault in the later images alone (one image in ten empty in one
 of the 18 files, or the images from the 2000th on read one too early) changes no `right` limit and is found by the
 `blessed` ones.
+
+#### Serial data: the SACLA example
+
+`--set sacla` runs the serial example of `README.md`: three hit files of one run of CXIDB 236 (lysozyme, 2424 images,
+Cheetah-SACLA HDF5 of an MPCCD) with the known cell and space group and the deposited model 9V3D. It has one step,
+`still`, and shows what forced stills of 9zlo cannot: a serial format with the panel layout in the files, real snapshots,
+several input files, and the refinement of the panels. When a `blessed` value of it moves, the numbers in `README.md`
+move too.
+
+Its `right` limits are the deposition's cell, resolution (1.68 A) and R-free (0.225, from all its images; here at most
+0.2 for the model as deposited, which was refined against these reflections too) and its structure factors. Those are
+amplitudes, and the correlation of their squares with the intensities is only 0.90 (at least 0.88).
+
+Its tolerances: 5 GPU runs on 8 to 48 threads gave the same report. Without a GPU, on 32 threads, the largest changes were
+5 more observations, 0.0002 in CC1/2 of the half sets, 0.0001 in the correlation with the deposition and 0.0003 in the
+refined R. The program takes the hand from the model, so `-S P41212` is no fault the test can find.
+
+It takes about 1.5 min with a GPU and 12 min on 4 cores without one, with a peak of 3.4 GB.
 
 ### Stress: hunting crashes that do not reproduce
 

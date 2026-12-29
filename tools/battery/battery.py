@@ -920,7 +920,8 @@ def cmd_e2e(a, site):
     """The end-to-end test (e2e.json): its steps in one run directory, then every limit; exits 1 when one
     does not hold."""
     man = e2e.load(a.set)
-    base = select(site, [man["arm"]], man["set"], None)[0]
+    # serial data is not in the open arm's manifest, which is for rotation: the set brings its own row
+    base = dict(man["row"], arm=man["arm"]) if "row" in man else select(site, [man["arm"]], man["set"], None)[0]
     extra = a.extra.split()
     names = a.steps.split(",") if a.steps else None
     sets = e2e.rows(man, base, names, gpu="--no-gpu" not in extra)
@@ -1378,7 +1379,8 @@ def main():
     ee.add_argument("--extra", default="", help="extra rugnux arguments, applied to every step (--extra=--no-gpu)")
     ee.add_argument("--set", default=e2e.SETS[0], choices=e2e.SETS,
                     help="800: the first 800 images and everything the program does (e2e.json, the default); full: all "
-                         "3600 images with the commands of the documentation (e2e_full.json)")
+                         "3600 images with the commands of the documentation (e2e_full.json); sacla: serial data, the "
+                         "documentation's SACLA example (e2e_sacla.json)")
     ee.add_argument("--steps", help="comma-separated steps of the set (default: all this device is fast enough for)")
     ee.add_argument("--right-only", action="store_true",
                     help="fail on the `right` limits only; the `blessed` ones, the values of Linux, are still reported")

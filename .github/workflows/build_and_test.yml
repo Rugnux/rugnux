@@ -558,11 +558,12 @@ jobs:
       - name: Durin and the Jungfraujoch plugin
         run: tests/e2e/durin/run.sh build
 
-  # rugnux on PDB 9ZLO, every result held to a value: the first 800 images, and all 3600, the example of the
-  # documentation. On Windows only the limits that say the answer is right count, not the values of Linux: its
-  # mathematical library rounds differently, and one decision about these images hangs on that
-  rugnux-9zlo:
-    name: test:rugnux:9zlo:${{ matrix.set }}:${{ matrix.artifact }}
+  # rugnux on public data, every result held to a value. PDB 9ZLO, rotation: the first 800 images, and all 3600, the
+  # example of the documentation. PDB 9V3D, serial: its SACLA example. On Windows only the limits that say the answer
+  # is right count, not the values of Linux: its mathematical library rounds differently, and one decision about these
+  # images hangs on that
+  rugnux-e2e:
+    name: test:rugnux:${{ matrix.data }}:${{ matrix.set }}:${{ matrix.artifact }}
     needs: [linux, windows]
     if: ${{ !cancelled() }}   # a failed build stops only its own platform
     runs-on: ${{ matrix.runner }}
@@ -571,17 +572,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - set: 800
+          - data: 9zlo
+            set: 800
+            list: e2e_data.md5
             artifact: linux
             archive: tgz
             runner: ubuntu-24.04
             files: ASP0887_09_0114_master.h5 ASP0887_09_0114_data_000001.h5 ASP0887_09_0114_data_000002.h5 ASP0887_09_0114_data_000003.h5 ASP0887_09_0114_data_000004.h5
-          - set: full
+          - data: 9zlo
+            set: full
+            list: e2e_data.md5
             artifact: linux
             archive: tgz
             runner: ubuntu-24.04
             options: --set full
-          - set: 800
+          - data: 9v3d
+            set: sacla
+            list: e2e_sacla_data.md5
+            artifact: linux
+            archive: tgz
+            runner: ubuntu-24.04
+            source: --sacla
+            options: --set sacla
+          - data: 9zlo
+            set: 800
+            list: e2e_data.md5
             artifact: windows
             archive: zip
             runner: windows-latest
@@ -602,11 +617,11 @@ jobs:
           path: packages
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: tools/battery/e2e_data/open/9zlo
-          key: 9zlo-${{ matrix.set }}-${{ hashFiles('tools/battery/e2e_data.md5') }}
+          path: tools/battery/e2e_data/open/${{ matrix.data }}
+          key: ${{ matrix.data }}-${{ matrix.set }}-${{ hashFiles(format('tools/battery/{0}', matrix.list)) }}
           enableCrossOsArchive: true
-      - name: Images from Zenodo
-        run: tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo ${{ matrix.files }}
+      - name: Images from Zenodo or CXIDB
+        run: tools/battery/e2e_fetch.sh ${{ matrix.source }} tools/battery/e2e_data/open/${{ matrix.data }} ${{ matrix.files }}
       - name: Run and check
         run: |
           mkdir program
@@ -701,7 +716,7 @@ jobs:
   # branch can change it, and asks for the confirmation
   publish:
     name: Publish release
-    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, install-aarch64, dials, broker, durin, rugnux-9zlo, unit-tests, rugnux]
+    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, install-aarch64, dials, broker, durin, rugnux-e2e, unit-tests, rugnux]
     if: github.event_name == 'workflow_dispatch' && inputs.create_release && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: release

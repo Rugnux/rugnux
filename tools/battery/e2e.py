@@ -4,6 +4,7 @@
 """The end-to-end test: one open-arm set (9zlo, its first 800 images) through the whole program, with
 every result held to a stated value (README, 'The end-to-end test'). `--set full` is the second test: all
 3600 images, with the commands the documentation gives to users (e2e_full.json, e2e_full_reference.txt).
+`--set sacla` is serial data, the documentation's SACLA example (e2e_sacla.json).
 
 e2e.json lists the steps: a rotation run that keeps its _process.h5, that file merged again, merged with
 the AlphaFold prediction and with a wrong model (--mode scale), the placed model refined, and the images
@@ -39,7 +40,7 @@ import score
 import timing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SETS = ("800", "full")  # the default one first
+SETS = ("800", "full", "sacla")  # the default one first
 RESULTS = "e2e_results.json"
 
 SHELLS = 10             # equal-count resolution shells for a scale and a correlation of their own
@@ -52,7 +53,7 @@ NUMBER = re.compile(r"[-+]?\d+\.?\d*(?:[eE][-+]?\d+)?")
 
 
 def file_of(which, name):
-    """A file of one of the two sets: e2e.json, e2e_full.json, e2e_reference.txt, ..."""
+    """A file of one of the sets: e2e.json, e2e_full.json, e2e_reference.txt, ..."""
     return os.path.join(HERE, ("e2e" if which == SETS[0] else "e2e_" + which) + name)
 
 

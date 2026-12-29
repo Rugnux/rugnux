@@ -1,0 +1,59 @@
+{
+ "about": "The end-to-end test of serial data (README: 'The end-to-end test'; battery.py e2e --set sacla): the SACLA example of README.md, three hit files of one run of CXIDB 236, with the command given there. The rules are those of e2e.json: 'right' limits come from outside the program (the deposition 9V3D and its structure factors: 1.68 A, R-free 0.225; a random structure's R of 0.586) and are set by hand; 'blessed' values are written by battery.py e2e-bless. When one of those moves, the numbers in README.md move too.",
+ "set": "9v3d",
+ "arm": "open",
+ "row": {"id": "9v3d", "inputs": ["9v3d/run157084-0.h5", "9v3d/run157084-1.h5", "9v3d/run157084-2.h5"], "wavelength": 1.24, "ref": {"sg": "P 43 21 2", "sgno": 96, "cell": [79.45, 79.45, 38.15, 90.0, 90.0, 90.0], "dmin": 1.68}},
+ "parity": {"key_relative": 0.001, "keys": {}, "ignore": [], "limits": {"reflections_apart": {"max": 50}, "columns_apart": {"value": "NONE"}, "group_and_cell": {"value": "NONE"}, "cell_apart": {"max": 0.01}, "cc": {"min": 0.999}, "r": {"max": 0.01}}},
+ "steps": {
+  "still": {
+   "why": "the command of README.md: cell and space group given, the panel layout from the files, the deposited model",
+   "args": ["-C", "79.45,79.45,38.15,90,90,90", "-S", "P43212"],
+   "model": "models/pdb/9v3d.cif.gz",
+   "right": {
+    "exit_code": {"value": 0},
+    "crash": {"value": "NONE"},
+    "device": {"value": "as asked"},
+    "battery_verdict": {"value": "pass"},
+    "file_problems": {"value": "NONE"},
+    "EXPERIMENT_TYPE": {"value": "STILLS"},
+    "IMAGES_PROCESSED": {"value": "2424"},
+    "IMAGES_MISSING": {"value": "0"},
+    "IMAGES_UNREADABLE": {"value": "0"},
+    "INDEXING_RATE": {"min": 0.9},
+    "SPACE_GROUP_NAME": {"value": "P 43 21 2"},
+    "UNIT_CELL_CONSTANTS": {"value": "79.45 79.45 38.15 90 90 90", "tol": 0.3},
+    "FITTED_RESOLUTION": {"max": 1.85},
+    "COMPLETENESS": {"min": 97},
+    "deposited_common": {"min": 13000},
+    "MODEL_FIT": {"value": "ACCEPTED"},
+    "R_FREE": {"max": 0.2},
+    "CC_MODEL_CONFIRMED_TO_D_MIN": {"max": 1.85},
+    "REFINE": {"value": "PERFORMED"},
+    "REFINE_R_FREE": {"max": 0.225},
+    "REFINE_RMSD_BONDS": {"max": 0.02},
+    "deposited_cc": {"min": 0.88},
+    "deposited_r": {"max": 0.26}
+   },
+   "blessed": {
+    "UNIT_CELL_CONSTANTS": {"value": "79.340 79.340 38.119 90.000 90.000 90.000", "tol": 0.005},
+    "DETECTOR_DISTANCE": {"value": "70.449", "tol": 0.005},
+    "DIRECT_BEAM": {"value": "1056.54 1085.13", "tol": 0.03},
+    "INDEXING_RATE": {"value": "0.9460", "tol": 0.001},
+    "IMAGES_MERGED": {"value": "2256", "tol": 4},
+    "FITTED_RESOLUTION": {"value": "1.73", "tol": 0.02},
+    "UNIQUE_REFLECTIONS": {"value": "13935", "tol": 10},
+    "TOTAL_OBSERVATIONS": {"value": "262586", "tol": 300},
+    "I_OVER_SIGMA": {"value": "12.97", "tol": 0.03},
+    "R_SPLIT": {"value": "0.0879", "tol": 0.0005},
+    "CC_HALF_SPLIT": {"value": "0.9682", "tol": 0.001},
+    "deposited_cc": {"value": 0.9005, "tol": 0.001},
+    "deposited_r": {"value": 0.2387, "tol": 0.001},
+    "R_FREE": {"value": "0.1708", "tol": 0.001},
+    "R_WORK": {"value": "0.1701", "tol": 0.001},
+    "CC_MODEL_OVERALL": {"value": "0.9547", "tol": 0.001},
+    "REFINE_R_FREE": {"value": "0.1642", "tol": 0.005},
+    "REFINE_R_WORK": {"value": "0.1367", "tol": 0.005}
+   }
+  }
+ }
+}
