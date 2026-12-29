@@ -1,4 +1,4 @@
-name: 9ZLO on the Windows GPU runner
+name: 9ZLO on free Windows, without GPU
 'on':
   push: null
 permissions:
@@ -8,89 +8,22 @@ defaults:
   run:
     shell: bash
 jobs:
-  driver:
-    name: driver
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  windows-9zlo:
+    name: 9zlo:windows:${{ matrix.set }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - set: 800
+        - set: full
+          options: --set full
     steps:
-    - name: Driver from NVIDIA
-      run: 'mkdir driver
-
-        curl -fsSL --retry 3 -o driver/driver.exe https://us.download.nvidia.com/tesla/582.16/582.16-data-center-tesla-desktop-winserver-2022-2025-dch-international.exe
-
-        [ "$(stat -c %s driver/driver.exe)" = 712394432 ]
-
-        '
-    - uses: actions/cache/save@v6
-      with:
-        path: driver
-        key: nvidia-driver-windows-582.16
-        enableCrossOsArchive: true
-  gpu-windows:
-    name: 9zlo:windows-gpu
-    runs-on: windows-gpu
-    timeout-minutes: 25
-    steps:
-    - name: The machine
-      shell: powershell
-      run: '$ErrorActionPreference = ''Continue''
-
-        $env:Path = "C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin;" + $env:Path
-
-        "C:\Program Files\Git\usr\bin", "C:\Program Files\Git\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-
-        $gpu = (nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>&1 | Out-String).Trim()
-
-        $bash = (where.exe bash 2>&1 | Out-String).Trim() -replace "\s+", " ; "
-
-        $disk = (Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name) $([int]($_.Free/1GB)) GB free" }) -join ", "
-
-        Write-Output "::notice title=machine::GPU $gpu / cores $env:NUMBER_OF_PROCESSORS / $disk / work $env:GITHUB_WORKSPACE / bash $bash"
-
-        exit 0
-
-        '
-    - name: Driver from the cache
-      timeout-minutes: 3
-      uses: actions/cache/restore@v6
-      with:
-        path: driver
-        key: nvidia-driver-windows-582.16
-        enableCrossOsArchive: true
-        fail-on-cache-miss: true
-    - name: Install the driver
-      timeout-minutes: 8
-      shell: powershell
-      run: '$sig = Get-AuthenticodeSignature driver\driver.exe
-
-        if ($sig.Status -ne ''Valid'' -or $sig.SignerCertificate.Subject -notmatch ''NVIDIA'') { Write-Output "::error title=driver::signature $($sig.Status)"; exit 1 }
-
-        $t = Get-Date
-
-        $p = Start-Process -FilePath "$PWD\driver\driver.exe" -ArgumentList ''-s'', ''-noreboot'', ''-noeula'' -PassThru -Wait
-
-        $v = (nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>&1 | Out-String).Trim()
-
-        Write-Output "::notice title=driver installed::exit code $($p.ExitCode), $([int]((Get-Date) - $t).TotalSeconds) s, now $v"
-
-        exit 0
-
-        '
-    - name: Driver new enough for CUDA 13
-      timeout-minutes: 1
-      run: 'd=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | tr -d "\r")
-
-        echo "::notice title=driver::$d on $(uname -s)"
-
-        [ "${d%%.*}" -ge 580 ]
-
-        '
     - name: Line ends
-      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
         git config --global core.autocrlf false
-
-        '
     - uses: actions/checkout@v7
     - uses: actions/setup-python@v6
       with:
@@ -102,64 +35,37 @@ jobs:
         run-id: '52553812536'
         github-token: ${{ github.token }}
     - name: Unpack
-      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        df -h .
         python -m pip install --quiet gemmi numpy h5py
-
         mkdir program
-
         cd program
-
         python -m zipfile -e ../packages/rugnux-*.zip .
-
-        find . -name "rugnux.exe"
-
-        '
+        find . -name rugnux.exe
     - name: Images from the cache
-      id: images
-      timeout-minutes: 5
       uses: actions/cache/restore@v6
       with:
         path: tools/battery/e2e_data/open/9zlo
-        key: 9zlo-full-all-systems
+        key: 9zlo-${{ matrix.set }}-all-systems
         enableCrossOsArchive: true
         fail-on-cache-miss: true
-    - name: 9ZLO, 800 images
-      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-
+    - name: Run and check
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
         rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
-
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux"
-
-        '
-    - name: 9ZLO, all 3600 images
-      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-
-        rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
-
-        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set full
-
-        '
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --extra=--no-gpu ${{ matrix.options }}
     - name: Report
-      if: steps.images.outcome == 'success' && !cancelled()
-      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
-
-        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
-
-        '
-      timeout-minutes: 1
+      if: always()
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n')"; done
     - name: Why it failed
       if: failure()
       shell: bash
-      run: 'sleep 1
-
-        enc() { cut -c1-300 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n''; }
-
+      run: |
+        sleep 1
+        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
         echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
-
-        echo "::error title=errors::$(grep -aE ''error|Error|ERROR|FAILED|fatal|not found'' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
-
+        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
         df -h . | tail -1
-
-        '
-    needs: driver
