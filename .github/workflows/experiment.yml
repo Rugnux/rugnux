@@ -1,0 +1,217 @@
+name: Notarizing and paid Mac
+'on':
+  push: null
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  prerequisites:
+    name: Prerequisites
+    runs-on: ubuntu-latest
+    container:
+      image: node:22.24.0-trixie@sha256:797b650165d4bcb42a5b09cf1322cd75269a46d9aa4c7dcfae4442f30b0380ea
+    steps:
+    - uses: actions/checkout@v7
+    - name: Tools
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        apt-get update
+        apt-get -y install python3-venv default-jre-headless python3-setuptools python3-wheel
+    - name: Build documentation
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        bash make_doc.sh
+        rm -rf public/.doctrees
+    - name: Build web frontend
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        cd frontend
+        npm ci
+        npm run build
+        npm run licenses
+        npm run redocly
+        cp -a ../public dist/docs
+    - name: Build python clients
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        bash gen_python_client.sh
+    - name: Collect
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        mkdir prerequisites
+        mv public prerequisites/docs_html
+        mv frontend/dist prerequisites/frontend_dist
+        mv dist prerequisites/python-clients
+    - uses: actions/upload-artifact@v7
+      with:
+        name: prerequisites
+        path: prerequisites/
+        retention-days: 3
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: |
+        sleep 1
+        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+        df -h . | tail -1
+  dataset:
+    name: Dataset from LFS
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: tests/data/*.h5
+        key: dataset-${{ hashFiles('tests/data/*.h5') }}
+    - name: Fetch from LFS
+      if: steps.cache.outputs.cache-hit != 'true'
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        git lfs pull --include 'tests/data/*.h5'
+    - uses: actions/upload-artifact@v7
+      with:
+        name: dataset
+        path: tests/data/*.h5
+        compression-level: 0
+        retention-days: 3
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: |
+        sleep 1
+        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+        df -h . | tail -1
+  macos:
+    name: macos:${{ matrix.runner }}
+    needs:
+    - prerequisites
+    - dataset
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 170
+    steps:
+    - uses: actions/checkout@v7
+    - name: Fetch CMake and Qt
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        docker/macos-tools.sh ci-tools
+        echo "$PWD/ci-tools/CMake.app/Contents/bin" >> "$GITHUB_PATH"
+    - name: Configure
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DCMAKE_PREFIX_PATH="$PWD/ci-tools/qt"
+    - name: Portable tests
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        cmake --build build --target jfjoch_portable_test -j "$(sysctl -n hw.ncpu)"
+        cd build/tests
+        ./jfjoch_portable_test "[portable]~[Metal]"
+    - name: Metal engines are bit-identical to the CPU engines
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        cd build/tests
+        ./jfjoch_portable_test "[Metal]"
+    - uses: actions/download-artifact@v8
+      with:
+        name: prerequisites
+        path: build
+    - name: Build
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        cmake --build build -j "$(sysctl -n hw.ncpu)"
+    - name: Certificate
+      env:
+        P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+        P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      run: |
+        keychain=$RUNNER_TEMP/signing.keychain-db
+        password=$(uuidgen)
+        echo "$P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+        security create-keychain -p "$password" "$keychain"
+        security set-keychain-settings -lut 21600 "$keychain"
+        security unlock-keychain -p "$password" "$keychain"
+        security import "$RUNNER_TEMP/certificate.p12" -P "$P12_PASSWORD" -T /usr/bin/codesign -f pkcs12 -k "$keychain"
+        rm "$RUNNER_TEMP/certificate.p12"
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+        security list-keychains -d user -s "$keychain" login.keychain-db
+        identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/^ *[0-9]*) \([0-9A-F]*\) "Developer ID Application: .*/\1/p' | head -1)
+        if [ -z "$identity" ]; then echo "no Developer ID Application identity in the certificate"; exit 1; fi
+        security find-certificate -p "$keychain" | openssl x509 -noout -enddate
+        echo "JFJOCH_MACOS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+    - name: Package, signed
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        cmake -DJFJOCH_MACOS_SIGNING_IDENTITY="$JFJOCH_MACOS_SIGNING_IDENTITY" build
+        cmake --build build -j "$(sysctl -n hw.ncpu)"
+        cd build
+        cpack
+        ls -l *.dmg *.tgz
+    - name: Check the signatures
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        app=$(ls -d build/_CPack_Packages/Darwin/DragNDrop/*/ALL_IN_ONE/jfjoch_viewer.app)
+        mkdir program
+        tar xzf build/rugnux-*.tgz -C program
+        for signed in "$app" "$(find program -name rugnux -type f)"; do
+          codesign --verify --deep --strict "$signed"
+          codesign -d --verbose=2 "$signed" > signature.txt 2>&1
+          grep -E 'flags=.*runtime' signature.txt
+          grep -E 'Authority=Developer ID Application' signature.txt
+        done
+    - name: Notarize
+      env:
+        NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+        JFJOCH_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+        JFJOCH_NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        export JFJOCH_NOTARY_KEY=$RUNNER_TEMP/notary.p8
+        echo "$NOTARY_KEY_P8" > "$JFJOCH_NOTARY_KEY"
+        tools/notarize_macos.sh build/jfjoch-viewer-*.dmg build/rugnux-*.tgz
+        xcrun stapler validate build/jfjoch-viewer-*.dmg
+    - name: Remove the certificate and the key
+      if: always()
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+        rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12"
+    - uses: actions/download-artifact@v8
+      with:
+        name: dataset
+        path: data
+    - name: Run rugnux
+      run: |
+        exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+        "$(find program -name rugnux -type f)" -o result data/rotation_master.h5 | tee output.txt
+        grep -E 'Space group +P 4[13] 21 2' output.txt
+    - uses: actions/upload-artifact@v7
+      with:
+        name: macos-${{ matrix.runner }}
+        path: 'build/jfjoch-viewer-*.dmg
+
+          build/rugnux-*.tgz
+
+          '
+        retention-days: 3
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: |
+        sleep 1
+        enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+        echo "::error title=errors::$(grep -aE 'error|Error|ERROR|FAILED|fatal|not found' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+        df -h . | tail -1
+    environment: apple-signing
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+        - macos-latest
+        - macos-latest-xlarge
