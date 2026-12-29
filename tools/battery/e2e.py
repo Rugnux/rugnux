@@ -496,6 +496,8 @@ def run_cli(binary, run_dir, master, extra, timeout):
         os.path.abspath(step_dir(man, "rot", run_dir)), "p_process.h5")}
     out = []
     for c in man["cli"]:
+        if os.name == "nt" and c.get("interrupt_at"):
+            continue                            # Windows cannot send Ctrl+C to one program alone
         wd = os.path.join(run_dir, "work", "cli", c["name"])
         os.makedirs(wd)
         for name, how in c.get("files", {}).items():
