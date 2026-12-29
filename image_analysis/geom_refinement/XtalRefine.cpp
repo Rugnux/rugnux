@@ -3,7 +3,9 @@
 
 #include "XtalRefine.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <type_traits>
 
 #include "Dual.h"
