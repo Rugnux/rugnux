@@ -1,81 +1,138 @@
-name: rugnux on Windows ARM64
+name: 9ZLO on the Windows GPU runner
 'on':
-  push:
+  push: null
 permissions:
   contents: read
+  actions: read
 defaults:
   run:
     shell: bash
 jobs:
-  windows-arm64:
-    name: rugnux:windows-arm64
-    runs-on: windows-11-arm
-    timeout-minutes: 120
+  gpu-windows:
+    name: 9zlo:windows-gpu
+    runs-on: windows-gpu
+    timeout-minutes: 15
     steps:
-      - name: Line ends
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          architecture: x64
-      - name: Environment of the build
-        shell: pwsh
-        run: |
-          python -m pip install --quiet ninja gemmi numpy h5py
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
-          if (-not $vs) { throw 'Visual Studio with C++ for ARM64 not found' }
-          "@call `"$vs\VC\Auxiliary\Build\vcvarsarm64.bat`"" | Set-Content -Encoding ascii env.cmd
-          Get-Content env.cmd
-      - name: Configure
-        shell: cmd
-        run: |
-          call env.cmd
-          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DJFJOCH_RUGNUX_ONLY=ON > configure.log 2>&1
-          set rc=%errorlevel%
-          type configure.log
-          exit /b %rc%
-      - name: Build
-        shell: cmd
-        run: |
-          call env.cmd
-          cmake --build build --target rugnux jfjoch_portable_test > build.log 2>&1
-          set rc=%errorlevel%
-          type build.log
-          exit /b %rc%
-      - name: Is it ARM64
-        run: |
-          f=$(find build -name rugnux.exe | head -1)
-          t=$(python -c "import struct,sys; b=open(sys.argv[1],'rb').read(4096); o=struct.unpack_from('<I',b,60)[0]; print(hex(struct.unpack_from('<H',b,o+4)[0]))" "$f")
-          echo "::notice title=machine type::$t (0xaa64 is ARM64), $(nproc) cores"
-          [ "$t" = 0xaa64 ]
-      - name: Portable tests
-        run: |
-          cd build/tests
-          ./jfjoch_portable_test.exe "[portable]" 2>&1 | tee ../../test.log
-          echo "::notice title=tests::$(tail -n 3 ../../test.log | tr -d '\r' | tr '\n' ' ')"
-      - name: Images from the cache
-        uses: actions/cache/restore@v6
-        with:
-          path: tools/battery/e2e_data/open/9zlo
-          key: 9zlo-800-all-systems
-          enableCrossOsArchive: true
-          fail-on-cache-miss: true
-      - name: 9ZLO, 800 images
-        run: |
-          rugnux=$(cygpath -w "$(find "$PWD/build" -name rugnux.exe | head -1)")
-          python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --extra=--no-gpu 2>&1 | tee e2e.log
-      - name: Report
-        if: always()
-        run: |
-          for f in tools/battery/e2e_data/runs/*/report.md; do [ -e "$f" ] || continue; cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n')"; done
-      - name: Why it failed
-        if: failure()
-        run: |
-          enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
-          for f in configure.log build.log test.log e2e.log; do
-            [ -s $f ] || continue
-            echo "::error title=$f, errors::$(grep -aE 'error|Error|FAILED|fatal' $f | head -n 25 | enc)"
-            echo "::error title=$f, end::$(tail -n 15 $f | enc)"
-          done
+    - name: The machine
+      shell: powershell
+      run: '$ErrorActionPreference = ''Continue''
+
+        $env:Path = "C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin;" + $env:Path
+
+        "C:\Program Files\Git\usr\bin", "C:\Program Files\Git\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+        $gpu = (nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>&1 | Out-String).Trim()
+
+        $bash = (where.exe bash 2>&1 | Out-String).Trim() -replace "\s+", " ; "
+
+        $disk = (Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name) $([int]($_.Free/1GB)) GB free" }) -join ", "
+
+        Write-Output "::notice title=machine::GPU $gpu / cores $env:NUMBER_OF_PROCESSORS / $disk / work $env:GITHUB_WORKSPACE / bash $bash"
+
+        exit 0
+
+        '
+    - name: Driver from the cache
+      timeout-minutes: 3
+      uses: actions/cache/restore@v6
+      with:
+        path: driver
+        key: nvidia-driver-windows-582.16
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Install the driver
+      timeout-minutes: 8
+      shell: powershell
+      run: '$sig = Get-AuthenticodeSignature driver\driver.exe
+
+        if ($sig.Status -ne ''Valid'' -or $sig.SignerCertificate.Subject -notmatch ''NVIDIA'') { Write-Output "::error title=driver::signature $($sig.Status)"; exit 1 }
+
+        $t = Get-Date
+
+        $p = Start-Process -FilePath "$PWD\driver\driver.exe" -ArgumentList ''-s'', ''-noreboot'', ''-noeula'' -PassThru -Wait
+
+        $v = (nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>&1 | Out-String).Trim()
+
+        Write-Output "::notice title=driver installed::exit code $($p.ExitCode), $([int]((Get-Date) - $t).TotalSeconds) s, now $v"
+
+        exit 0
+
+        '
+    - name: Driver new enough for CUDA 13
+      timeout-minutes: 1
+      run: 'd=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | tr -d "\r")
+
+        echo "::notice title=driver::$d on $(uname -s)"
+
+        [ "${d%%.*}" -ge 580 ]
+
+        '
+    - name: Line ends
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        git config --global core.autocrlf false
+
+        '
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@v8
+      with:
+        name: windows
+        path: packages
+        run-id: '52553812536'
+        github-token: ${{ github.token }}
+    - name: Unpack
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        python -m pip install --quiet gemmi numpy h5py
+
+        mkdir program
+
+        cd program
+
+        python -m zipfile -e ../packages/rugnux-*.zip .
+
+        find . -name "rugnux.exe"
+
+        '
+    - name: Images from the cache
+      id: images
+      timeout-minutes: 5
+      uses: actions/cache/restore@v6
+      with:
+        path: tools/battery/e2e_data/open/9zlo
+        key: 9zlo-800-all-systems
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: 9ZLO, 800 images
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux"
+
+        '
+    - name: Report
+      if: steps.images.outcome == 'success' && !cancelled()
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
+
+        '
+      timeout-minutes: 1
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: 'sleep 1
+
+        enc() { cut -c1-300 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n''; }
+
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+
+        echo "::error title=errors::$(grep -aE ''error|Error|ERROR|FAILED|fatal|not found'' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+
+        df -h . | tail -1
+
+        '
