@@ -39,7 +39,7 @@ namespace {
         criteria.min_score = 0.0;
         criteria.min_peak = PEAK_FLOOR_SIGMA;
         std::vector<gemmi::Blob> blobs = gemmi::find_blobs_by_flood_fill(map, criteria);
-        std::sort(blobs.begin(), blobs.end(), [](const gemmi::Blob &x, const gemmi::Blob &y) {
+        std::stable_sort(blobs.begin(), blobs.end(), [](const gemmi::Blob &x, const gemmi::Blob &y) {
             return x.peak_value > y.peak_value;
         });
         if (blobs.size() > MAX_DIFFERENCE_PEAKS)

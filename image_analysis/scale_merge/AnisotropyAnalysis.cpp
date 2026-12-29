@@ -1003,7 +1003,7 @@ namespace {
         }
         std::vector<int32_t> by_s2(kept.size());
         std::iota(by_s2.begin(), by_s2.end(), 0);
-        std::sort(by_s2.begin(), by_s2.end(), [&](int32_t a, int32_t b) { return s2[a] < s2[b]; });
+        std::sort(by_s2.begin(), by_s2.end(), [&](int32_t a, int32_t b) { return s2[a] != s2[b] ? s2[a] < s2[b] : a < b; });
         std::vector<int> shell(kept.size());
         for (size_t i = 0; i < by_s2.size(); ++i)
             shell[by_s2[i]] = std::min(n_shells - 1, static_cast<int>(i * n_shells / by_s2.size()));

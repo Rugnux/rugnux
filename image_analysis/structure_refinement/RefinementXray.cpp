@@ -620,7 +620,9 @@ void EstimateLikelihoodParameters(const RefinementReflections &refl, const std::
     // still gives the likelihood a scale.
     if (free.size() < FREE_PER_BIN)
         free.insert(free.end(), work.begin(), work.end());
-    std::sort(free.begin(), free.end(), [&](size_t a, size_t b) { return refl.inv_d2[a] < refl.inv_d2[b]; });
+    std::sort(free.begin(), free.end(), [&](size_t a, size_t b) {
+        return refl.inv_d2[a] != refl.inv_d2[b] ? refl.inv_d2[a] < refl.inv_d2[b] : a < b;
+    });
     const size_t bins = std::clamp<size_t>(free.size() / FREE_PER_BIN, 1, MAX_BINS);
     // the working reflections of each bin: those from its first free reflection's 1/d^2 to the next bin's
     std::vector<double> lower(bins);

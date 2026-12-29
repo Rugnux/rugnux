@@ -11,6 +11,7 @@
 ADD_EXECUTABLE(jfjoch_portable_test EXCLUDE_FROM_ALL
         PortableTest.cpp
         TestData.h
+        SpotUtilsTest.cpp
         ZSTDCompressorTest.cpp
         JFJochReaderTest.cpp
         CrystFELGeometryTest.cpp

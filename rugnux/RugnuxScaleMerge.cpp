@@ -139,8 +139,7 @@ namespace {
                 std::isfinite(m.d) && m.d > 0.0f)
                 rs.emplace_back(m.d, m.I / m.sigma);
         if (rs.size() >= 400) {
-            std::sort(rs.begin(), rs.end(),
-                      [](const auto &a, const auto &b) { return a.first > b.first; });   // low -> high res
+            std::sort(rs.begin(), rs.end(), std::greater<>());   // low -> high res
             const int bins = std::clamp(static_cast<int>(rs.size() / 100), 1, 40);
             const size_t per = (rs.size() + bins - 1) / static_cast<size_t>(bins);
             // The shell means, then their best NON-INCREASING fit (pool adjacent violators, weighted

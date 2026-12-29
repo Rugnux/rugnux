@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <tuple>
 
 #include "../../common/JFJochMath.h"
 #include "../../common/ParallelFor.h"
@@ -127,7 +128,7 @@ RockingWidthFit FitRockingWidth(const std::vector<IntegrationOutcome> &frames, c
         }
     }
     std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
-        return a.key != b.key ? a.key < b.key : a.image < b.image;
+        return std::tie(a.key, a.image, a.frame, a.idx) < std::tie(b.key, b.image, b.frame, b.idx);
     });
 
     // Rocking events with at least two partials (one partial says nothing about the curve's shape) and no
@@ -155,8 +156,12 @@ RockingWidthFit FitRockingWidth(const std::vector<IntegrationOutcome> &frames, c
     }
     if (events.size() > FIT_EVENTS) {
         std::nth_element(events.begin(), events.begin() + FIT_EVENTS, events.end(),
-                         [](const Event &a, const Event &b) { return a.strength > b.strength; });
+                         [](const Event &a, const Event &b) {
+                             return a.strength != b.strength ? a.strength > b.strength : a.begin < b.begin;
+                         });
         events.resize(FIT_EVENTS);
+        // nth_element leaves the strongest in no defined order, and the sums below run over them.
+        std::sort(events.begin(), events.end(), [](const Event &a, const Event &b) { return a.begin < b.begin; });
     }
 
     const double deg = PI / 180.0;

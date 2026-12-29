@@ -52,27 +52,27 @@
     "TWINNING_VERDICT": {"value": "NO_INDICATION"},
     "ANISOTROPY_VERDICT": {"value": "CANNOT_DETERMINE"},
     "ICE_RINGS_DETECTED": {"value": "FALSE"},
-    "UNIT_CELL_CONSTANTS": {"value": "38.348 89.847 106.852 90.000 90.000 90.000", "tol": 0.005},
+    "UNIT_CELL_CONSTANTS": {"value": "38.348 89.846 106.852 90.000 90.000 90.000", "tol": 0.005},
     "DETECTOR_DISTANCE": {"value": "250.021", "tol": 0.01},
     "DIRECT_BEAM": {"value": "2102.79 2235.23", "tol": 0.02},
-    "ROTATION_AXIS": {"value": "-0.999996 -0.000501 -0.002832", "tol": 2e-05},
+    "ROTATION_AXIS": {"value": "-0.999996 -0.000516 -0.002831", "tol": 2e-05},
     "MOSAICITY_DEG": {"value": "0.153", "tol": 0.002},
-    "INCLUDE_RESOLUTION_RANGE": {"value": "45.921 1.654", "tol": 0.003},
+    "INCLUDE_RESOLUTION_RANGE": {"value": "45.921 1.653", "tol": 0.003},
     "FITTED_RESOLUTION": {"value": "1.74", "tol": 0.02},
-    "UNIQUE_REFLECTIONS": {"value": "40981", "tol": 20},
-    "TOTAL_OBSERVATIONS": {"value": "133948", "tol": 50},
+    "UNIQUE_REFLECTIONS": {"value": "41002", "tol": 20},
+    "TOTAL_OBSERVATIONS": {"value": "133996", "tol": 50},
     "OBSERVATIONS_REJECTED": {"value": 0, "tol": 2},
-    "COMPLETENESS": {"value": "90.6", "tol": 0.1},
+    "COMPLETENESS": {"value": "90.7", "tol": 0.1},
     "MULTIPLICITY": {"value": "3.27", "tol": 0.01},
-    "I_OVER_SIGMA": {"value": "7.65", "tol": 0.02},
-    "R_MEAS": {"value": "0.0952", "tol": 0.0003},
+    "I_OVER_SIGMA": {"value": "7.64", "tol": 0.02},
+    "R_MEAS": {"value": "0.0953", "tol": 0.0003},
     "LOWRES_R_MEAS": {"value": "0.03", "tol": 0.002},
     "CC_HALF": {"value": "0.9985", "tol": 0.0002},
-    "HIGHRES_CC_HALF": {"value": "0.202", "tol": 0.004},
-    "ISA": {"value": "38.54", "tol": 0.2},
-    "ERROR_MODEL_A": {"value": "0.9958", "tol": 0.003},
-    "WILSON_B": {"value": "37.02", "tol": 0.1},
-    "SECOND_MOMENT_I": {"value": "2.0322", "tol": 0.003},
+    "HIGHRES_CC_HALF": {"value": "0.2", "tol": 0.004},
+    "ISA": {"value": "38.35", "tol": 0.2},
+    "ERROR_MODEL_A": {"value": "0.9959", "tol": 0.003},
+    "WILSON_B": {"value": "36.96", "tol": 0.1},
+    "SECOND_MOMENT_I": {"value": "2.0326", "tol": 0.003},
     "MAIN_LATTICE_SPOTS_PCT": {"value": "61.2", "tol": 0.2},
     "reference_missing": {"max": 2},
     "reference_i_sigma": {"max": 0.05},
@@ -115,12 +115,12 @@
     "model_files": {"value": "p_model.pdb p_maps.mtz"}
    },
    "blessed": {
-    "R_FREE": {"value": "0.4561", "tol": 0.002},
-    "R_WORK": {"value": "0.4422", "tol": 0.002},
-    "R_MODEL_SHELL_SCALED": {"value": "0.4412", "tol": 0.002},
-    "CC_MODEL_OVERALL": {"value": "0.7495", "tol": 0.002},
+    "R_FREE": {"value": "0.4563", "tol": 0.002},
+    "R_WORK": {"value": "0.4424", "tol": 0.002},
+    "R_MODEL_SHELL_SCALED": {"value": "0.4414", "tol": 0.002},
+    "CC_MODEL_OVERALL": {"value": "0.7492", "tol": 0.002},
     "CC_MODEL_CONFIRMED_TO_D_MIN": {"value": "1.65", "tol": 0.05},
-    "placement_cc": {"value": 0.607, "tol": 0.01}
+    "placement_cc": {"value": 0.608, "tol": 0.01}
    }
   },
   "null": {
@@ -153,8 +153,8 @@
     "REFINE_R_FREE": {"max": 0.32}
    },
    "blessed": {
-    "REFINE_R_FREE": {"value": "0.2881", "tol": 0.01},
-    "REFINE_R_WORK": {"value": "0.2626", "tol": 0.01},
+    "REFINE_R_FREE": {"value": "0.2930", "tol": 0.01},
+    "REFINE_R_WORK": {"value": "0.2722", "tol": 0.01},
     "REFINE_RMSD_BONDS": {"value": "0.0035", "tol": 0.003},
     "REFINE_ATOMS": {"value": "2272"}
    }
@@ -180,17 +180,17 @@
    },
    "blessed": {
     "SPACE_GROUP_NAME": {"value": "P 21 21 21"},
-    "UNIT_CELL_CONSTANTS": {"value": "38.411 90.392 107.133 90.000 90.000 90.000", "tol": 0.05},
-    "DETECTOR_DISTANCE": {"value": "250.704", "tol": 0.1},
+    "UNIT_CELL_CONSTANTS": {"value": "38.410 90.389 107.131 90.000 90.000 90.000", "tol": 0.05},
+    "DETECTOR_DISTANCE": {"value": "250.697", "tol": 0.1},
     "DIRECT_BEAM": {"value": "2102.58 2235.11", "tol": 0.2},
     "FITTED_RESOLUTION": {"value": "1.83", "tol": 0.03},
-    "UNIQUE_REFLECTIONS": {"value": "17651", "tol": 300},
-    "TOTAL_OBSERVATIONS": {"value": "171834", "tol": 4000},
-    "R_SPLIT": {"value": "0.1269", "tol": 0.003},
-    "CC_HALF_SPLIT": {"value": "0.9829", "tol": 0.002},
+    "UNIQUE_REFLECTIONS": {"value": "17646", "tol": 300},
+    "TOTAL_OBSERVATIONS": {"value": "165517", "tol": 4000},
+    "R_SPLIT": {"value": "0.1272", "tol": 0.003},
+    "CC_HALF_SPLIT": {"value": "0.9827", "tol": 0.002},
     "I_OVER_SIGMA": {"value": "4.28", "tol": 0.1},
-    "deposited_cc": {"value": 0.955, "tol": 0.003},
-    "rotation_cc": {"value": 0.881, "tol": 0.005}
+    "deposited_cc": {"value": 0.9559, "tol": 0.003},
+    "rotation_cc": {"value": 0.8887, "tol": 0.005}
    }
   }
  }

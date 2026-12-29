@@ -205,16 +205,15 @@ namespace {
     static_assert(RowOf(0, 1, 0) == AxialRow{0, -1, 0});
 
     // Median of an unordered set (reordered in place); 0 for an empty set.
-    // Sort reflection indices from low to high resolution. The same std::sort on the same comparison of
-    // d as always - so reflections at equal d come out in the order they always did - but over copies
-    // of d held beside the indices: comparing through the index fetched a whole MergedReflection, from
-    // anywhere in the merge, twice per comparison.
+    // Sort reflection indices from low to high resolution, reflections at equal d by index. Over copies of d
+    // held beside the indices: comparing through the index fetched a whole MergedReflection, from anywhere in
+    // the merge, twice per comparison.
     void SortLowToHighResolution(std::vector<size_t>& order, const std::vector<MergedReflection>& merged) {
         struct Item { float d; size_t i; };
         std::vector<Item> items(order.size());
         for (size_t j = 0; j < order.size(); ++j)
             items[j] = {merged[order[j]].d, order[j]};
-        std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.d > b.d; });
+        std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.d != b.d ? a.d > b.d : a.i < b.i; });
         for (size_t j = 0; j < order.size(); ++j)
             order[j] = items[j].i;
     }
@@ -1908,7 +1907,7 @@ SearchSpaceGroupResult SearchSpaceGroup(
                     continue;
                 by_r.emplace_back(os.r_stat, rot);
             }
-            std::sort(by_r.begin(), by_r.end(),
+            std::stable_sort(by_r.begin(), by_r.end(),
                       [](const auto &a, const auto &b) { return a.first < b.first; });
             if (by_r.size() >= 2) {
                 c.r_spread = 1.0;
@@ -2192,7 +2191,7 @@ SearchSpaceGroupResult SearchSpaceGroup(
 
     for (const auto& [rk, s] : op_cache)
         result.operator_scores.push_back(s);
-    std::sort(result.operator_scores.begin(), result.operator_scores.end(),
+    std::stable_sort(result.operator_scores.begin(), result.operator_scores.end(),
               [](const auto& a, const auto& b) {
                   // cc is NaN for an operator PearsonCC could not score; a NaN key breaks
                   // std::sort's ordering (out-of-bounds UB), so rank those last explicitly.
@@ -2278,7 +2277,7 @@ SearchSpaceGroupResult SearchSpaceGroup(
         e.refused_reason = c.why;
         result.point_group_ledger.push_back(e);
     }
-    std::sort(result.point_group_ledger.begin(), result.point_group_ledger.end(),
+    std::stable_sort(result.point_group_ledger.begin(), result.point_group_ledger.end(),
               [](const PointGroupLedgerEntry& a, const PointGroupLedgerEntry& b) {
                   return a.order > b.order;
               });
@@ -2963,7 +2962,7 @@ SearchSpaceGroupResult SearchSpaceGroup(
                 || (!s.glide_unmeasurable
                     && s.glide_absence_evidence >= opt.min_glide_evidence_per_reflection));
     };
-    std::sort(result.candidates.begin(), result.candidates.end(),
+    std::stable_sort(result.candidates.begin(), result.candidates.end(),
               [&](const SpaceGroupCandidateScore& a, const SpaceGroupCandidateScore& b) {
                   if (eligible(a) != eligible(b))
                       return eligible(a);
@@ -3001,7 +3000,8 @@ SearchSpaceGroupResult SearchSpaceGroup(
                   if (a.unjudged_screw_claims != b.unjudged_screw_claims)
                       return a.unjudged_screw_claims > b.unjudged_screw_claims;
                   // Genuinely indistinguishable (e.g. I23 vs I2_13, or an enantiomorphic pair): lower
-                  // space-group number is the representative.
+                  // space-group number is the representative. Settings of one group stay in the order
+                  // they were enumerated in (stable_sort).
                   return a.space_group.number < b.space_group.number;
               });
 

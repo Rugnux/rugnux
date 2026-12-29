@@ -905,7 +905,7 @@ namespace {
         // is then taken over them in this same order.
         std::vector<std::pair<double, double>> kept_e2_s;
         double sum = 0.0, sum2 = 0.0;
-        std::sort(refl.begin(), refl.end(), [](const auto* a, const auto* b) { return a->d > b->d; });
+        std::stable_sort(refl.begin(), refl.end(), [](const auto* a, const auto* b) { return a->d > b->d; });
         const size_t n_bins = std::max<size_t>(1, refl.size() / ZONE_BIN);
         for (size_t b = 0; b < n_bins; ++b) {
             const size_t first = b * refl.size() / n_bins, last = (b + 1) * refl.size() / n_bins;
@@ -1303,7 +1303,7 @@ std::vector<OperatorHalfSetTest> TestOperatorsOnHalfSets(const std::vector<Scale
     for (auto& [k, obs] : observations) {
         if (obs.size() < 2)
             continue;
-        std::sort(obs.begin(), obs.end(),
+        std::stable_sort(obs.begin(), obs.end(),
                   [](const ScaledFull* a, const ScaledFull* b) { return a->image_number < b->image_number; });
         double sw[2] = {0.0, 0.0}, swI[2] = {0.0, 0.0};
         for (size_t i = 0; i < obs.size(); ++i) {

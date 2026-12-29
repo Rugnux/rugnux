@@ -317,7 +317,7 @@ std::vector<ObservedRingRadius> RingRadiiFromProfile(const std::vector<float> &p
             out.push_back({static_cast<float>(sum_wr / sum_w), height});
     }
 
-    std::sort(out.begin(), out.end(),
+    std::stable_sort(out.begin(), out.end(),
               [](const ObservedRingRadius &a, const ObservedRingRadius &b) { return a.height > b.height; });
     return out;
 }
@@ -402,7 +402,7 @@ std::vector<DistanceCandidate> CandidateDistancesFromPowderRings(
     for (int step = 1; step < STEPS; ++step)
         if (score[step] > 0.0 && score[step] >= score[step - 1] && score[step] > score[step + 1])
             peaks.push_back(step);
-    std::sort(peaks.begin(), peaks.end(), [&](int a, int b) { return score[a] > score[b]; });
+    std::stable_sort(peaks.begin(), peaks.end(), [&](int a, int b) { return score[a] > score[b]; });
 
     std::vector<DistanceCandidate> out;
     for (const int step : peaks) {

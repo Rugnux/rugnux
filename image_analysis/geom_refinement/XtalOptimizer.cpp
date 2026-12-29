@@ -3,6 +3,7 @@
 
 #include "../../common/JFJochMath.h"
 #include <algorithm>
+#include <tuple>
 #include <Eigen/Dense>
 
 #include "XtalOptimizer.h"
@@ -26,9 +27,8 @@ static std::vector<double> SpotConfidenceWeights(const std::vector<SpotToSave> &
     constexpr size_t spots_per_shell = 32;
 
     // Resolution order. Sorting a packed (resolution, index) array rather than an index vector with a
-    // projection into the spots keeps the comparisons off the 80-byte records - the same keys in the
-    // same order, so introsort makes the same comparisons and the same swaps, and the order it leaves
-    // is the same.
+    // projection into the spots keeps the comparisons off the 80-byte records. The index orders spots
+    // of equal resolution.
     struct SpotByRes {
         float d_A;
         uint32_t index;
@@ -36,7 +36,7 @@ static std::vector<double> SpotConfidenceWeights(const std::vector<SpotToSave> &
     std::vector<SpotByRes> by_res(spots.size());
     for (size_t i = 0; i < spots.size(); i++)
         by_res[i] = {spots[i].d_A, static_cast<uint32_t>(i)};
-    std::ranges::sort(by_res, {}, &SpotByRes::d_A);
+    std::ranges::sort(by_res, {}, [](const SpotByRes &s) { return std::tuple{s.d_A, s.index}; });
 
     const size_t nshells = std::max<size_t>(1, spots.size() / spots_per_shell);
     std::vector<double> weight(spots.size());

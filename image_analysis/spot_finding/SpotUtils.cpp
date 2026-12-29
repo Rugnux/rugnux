@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <tuple>
 
 #include "../../common/JFJochMath.h"
 #include "SpotUtils.h"
@@ -243,14 +244,16 @@ void FilterSpotsByCount(std::vector<SpotToSave> &input, int64_t count, bool depr
                                   // first. Where the run has no measurable ice the flag marks ordinary
                                   // reflections that happen to lie in the fixed bands, so ordering on it
                                   // would discard a fifth of the strongest spots for nothing.
-                                  return std::tuple{deprioritise_ice && s.ice_ring, -s.intensity};
+                                  // Intensities are counts, so many are equal: the position decides
+                                  // those, or the seed of the indexer would be the standard library's choice.
+                                  return std::tuple{deprioritise_ice && s.ice_ring, -s.intensity, s.y, s.x};
                               });
     input.resize(output_size);
 }
 
 void FilterSpuriousHighResolutionSpots(std::vector<SpotToSave> &spots, float threshold) {
-    std::ranges::sort(spots, [](SpotToSave &a, SpotToSave &b) {
-        return a.d_A > b.d_A;
+    std::ranges::sort(spots, [](const SpotToSave &a, const SpotToSave &b) {
+        return std::tie(b.d_A, a.y, a.x) < std::tie(a.d_A, b.y, b.x);   // the position orders equal d
     });
 
     // Apply 1/d gap threshold: find first gap in q = 1/d exceeding dist_threshold and ignore spots after it
@@ -313,8 +316,7 @@ std::optional<float> GetResolution(const std::vector<SpotToSave> &spots) {
         return std::nullopt;
 
     // Walk in from the highest-resolution spot until the tail fraction of the weight is behind us.
-    std::ranges::sort(spot_1_over_d2_weight, std::ranges::greater{},
-                      [](const std::pair<float, float> &s) { return s.first; });
+    std::ranges::sort(spot_1_over_d2_weight, std::ranges::greater{});
     float walked = 0.0f;
     float one_over_d2 = spot_1_over_d2_weight.front().first;
     for (const auto &[s, weight]: spot_1_over_d2_weight) {

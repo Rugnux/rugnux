@@ -135,6 +135,24 @@ TEST_CASE("SpotBudgetFromEvidence") {
     CHECK(SpotBudgetFromEvidence(flat_indexed, flat_counted) == 0);
 }
 
+TEST_CASE("FilterSpotsByCount_EqualIntensities", "[SpotUtils][portable]") {
+    // Counts are integers and many spots share one. Which of them are kept, and in which order, must
+    // not depend on the order they came in, or the result follows the standard library's sort.
+    std::vector<SpotToSave> spots(60);
+    for (int i = 0; i < 60; i++)
+        spots[i] = {.x = static_cast<float>(i % 7), .y = static_cast<float>(i), .intensity = static_cast<float>(i % 3)};
+    std::vector<SpotToSave> reversed(spots.rbegin(), spots.rend());
+
+    FilterSpotsByCount(spots, 30, true);
+    FilterSpotsByCount(reversed, 30, true);
+    REQUIRE(spots.size() == 30);
+    REQUIRE(reversed.size() == 30);
+    for (int i = 0; i < 30; i++) {
+        CHECK(spots[i].intensity == reversed[i].intensity);
+        CHECK(spots[i].y == reversed[i].y);
+    }
+}
+
 TEST_CASE("MaxSpotCount_InputFloor") {
     // The setter's floor guards INPUT (CLI, REST): fewer spots than a viable stills fit needs can
     // only produce a random lattice. The measured rotation budget is clamped to it before adoption

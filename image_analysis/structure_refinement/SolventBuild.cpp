@@ -128,7 +128,7 @@ std::vector<Peak> DifferencePeaks(const gemmi::Grid<float> &g, double rms, doubl
                     continue;
                 out.push_back({g.get_position(u, v, w), g.data[idx] / rms});
             }
-    std::sort(out.begin(), out.end(), [](const Peak &a, const Peak &b) { return a.sigma > b.sigma; });
+    std::stable_sort(out.begin(), out.end(), [](const Peak &a, const Peak &b) { return a.sigma > b.sigma; });
     return out;
 }
 

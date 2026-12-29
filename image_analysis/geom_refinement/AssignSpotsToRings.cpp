@@ -165,7 +165,7 @@ std::vector<RingClusters> AnalyzeClusters(const std::vector<float>& r, const std
 
     // sort by observed radius
     if (!ret.empty())
-        std::sort(ret.begin(), ret.end(), [](const RingClusters& a, const RingClusters& b)
+        std::stable_sort(ret.begin(), ret.end(), [](const RingClusters& a, const RingClusters& b)
         { return a.R_obs < b.R_obs; });
     return ret;
 }

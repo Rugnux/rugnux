@@ -844,11 +844,8 @@ void RotationIndexer::ProcessImage(int64_t image, const std::vector<SpotToSave> 
     size_t max_spots_limit = std::min(max_spots_per_image, max_spots - accumulated_spots);
 
     if (v_[image].size() > max_spots_limit) {
-        std::ranges::nth_element(v_[image], v_[image].begin() + max_spots_limit,
-                                 [](const SpotToSave &a, const SpotToSave &b) {
-                                     return a.intensity > b.intensity;
-                                 }
-        );
+        // Stable: many counts are equal, and those spots keep the order FilterSpotsByCount gave them.
+        std::ranges::stable_sort(v_[image], std::ranges::greater{}, &SpotToSave::intensity);
 
         v_[image].resize(max_spots_limit);
     }

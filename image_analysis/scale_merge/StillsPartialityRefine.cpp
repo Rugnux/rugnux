@@ -712,7 +712,7 @@ std::optional<StillsPartialityRefine::RunWidth> StillsPartialityRefine::MeasureR
     constexpr size_t WINDOW_GROUPS = 4;
     if (pts.size() < 100 * N_SHELLS)
         return std::nullopt;
-    std::sort(pts.begin(), pts.end(), [](const Point &a, const Point &b) { return a.x < b.x; });
+    std::stable_sort(pts.begin(), pts.end(), [](const Point &a, const Point &b) { return a.x < b.x; });
 
     Logger logger("StillsPartialityRefine");
     // A group's moment is no better than the summed intensity it is weighted by, so a group is used only
@@ -722,7 +722,7 @@ std::optional<StillsPartialityRefine::RunWidth> StillsPartialityRefine::MeasureR
     // The width of the points [lo, hi) of pts (sorted by d*): the median of the window groups' widths.
     auto shell_width = [&](size_t lo, size_t hi) -> std::optional<double> {
         std::vector<Point> shell(pts.begin() + lo, pts.begin() + hi);
-        std::sort(shell.begin(), shell.end(), [](const Point &a, const Point &b) { return a.window < b.window; });
+        std::stable_sort(shell.begin(), shell.end(), [](const Point &a, const Point &b) { return a.window < b.window; });
         std::vector<double> widths;
         for (size_t g = 0; g < WINDOW_GROUPS; ++g) {
             const size_t glo = g * shell.size() / WINDOW_GROUPS, ghi = (g + 1) * shell.size() / WINDOW_GROUPS;

@@ -394,29 +394,35 @@ std::vector<CrystalLattice> Refine(const std::vector<Coord> &in_spots,
         if (t)
             candidates.push_back(std::move(*t));
 
-    std::sort(candidates.begin(), candidates.end(),
-              [](const RefinedCandidate &a, const RefinedCandidate &b) {
-                  const auto max_spots = std::max(a.indexed_spot_count, b.indexed_spot_count);
-                  const auto min_spots = std::min(a.indexed_spot_count, b.indexed_spot_count);
-                  const bool spot_counts_close = (max_spots > 0)
-                                                 && (static_cast<float>(min_spots) / static_cast<float>(max_spots)
-                                                     >= REFINE_CANDIDATE_SPOT_COUNT_RATIO_THRESHOLD);
+    // "Close" is not transitive - a may be close to b and b to c, but not a to c - so this is no order
+    // std::sort can work with: what it returns is the standard library's choice. Each candidate goes in
+    // front of the first one it beats instead.
+    const auto beats = [](const RefinedCandidate &a, const RefinedCandidate &b) {
+        const auto max_spots = std::max(a.indexed_spot_count, b.indexed_spot_count);
+        const auto min_spots = std::min(a.indexed_spot_count, b.indexed_spot_count);
+        const bool spot_counts_close = (max_spots > 0)
+                                       && (static_cast<float>(min_spots) / static_cast<float>(max_spots)
+                                           >= REFINE_CANDIDATE_SPOT_COUNT_RATIO_THRESHOLD);
 
-                  if (!spot_counts_close)
-                      return a.indexed_spot_count > b.indexed_spot_count;
+        if (!spot_counts_close)
+            return a.indexed_spot_count > b.indexed_spot_count;
 
-                  const float max_volume = std::max(a.volume, b.volume);
-                  const float min_volume = std::max(std::min(a.volume, b.volume), REFINE_MIN_VOLUME_EPSILON);
-                  const bool volume_differs = (max_volume / min_volume) > REFINE_CANDIDATE_VOLUME_RATIO_THRESHOLD;
+        const float max_volume = std::max(a.volume, b.volume);
+        const float min_volume = std::max(std::min(a.volume, b.volume), REFINE_MIN_VOLUME_EPSILON);
+        const bool volume_differs = (max_volume / min_volume) > REFINE_CANDIDATE_VOLUME_RATIO_THRESHOLD;
 
-                  if (volume_differs)
-                      return a.volume < b.volume;
+        if (volume_differs)
+            return a.volume < b.volume;
 
-                  if (a.score != b.score)
-                      return a.score < b.score;
+        if (a.score != b.score)
+            return a.score < b.score;
 
-                  return a.indexed_spot_count > b.indexed_spot_count;
-              });
+        return a.indexed_spot_count > b.indexed_spot_count;
+    };
+    for (auto it = candidates.begin(); it != candidates.end(); ++it) {
+        const auto at = std::find_if(candidates.begin(), it, [&](const RefinedCandidate &c) { return beats(*it, c); });
+        std::rotate(at, it, it + 1);
+    }
 
     std::vector<RefinedCandidate> accepted;
     // Candidates the overlap test drops only for their overlap with a cell they are an integer multiple

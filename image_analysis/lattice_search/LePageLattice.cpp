@@ -416,7 +416,7 @@ std::optional<LePageResult> LePageLattice(const CrystalLattice &L, double max_ob
             if (w[0] == -principal[0] && w[1] == -principal[1] && w[2] == -principal[2])
                 out.push_back(shortest_along(ax.dir));
         }
-        std::sort(out.begin(), out.end(), [&](const Vec3i &a, const Vec3i &b) {
+        std::stable_sort(out.begin(), out.end(), [&](const Vec3i &a, const Vec3i &b) {
             return metric.Dot(a, a) < metric.Dot(b, b);
         });
         return out;
@@ -517,7 +517,7 @@ std::optional<LePageResult> LePageLattice(const CrystalLattice &L, double max_ob
                 u.push_back(shortest_along(ax.dir));
             if (u.size() != 3)
                 return std::nullopt;
-            std::sort(u.begin(), u.end(), [&](const Vec3i &a, const Vec3i &b) {
+            std::stable_sort(u.begin(), u.end(), [&](const Vec3i &a, const Vec3i &b) {
                 return metric.Dot(a, a) < metric.Dot(b, b);
             });
             M = FromRows(u[0], u[1], u[2]);

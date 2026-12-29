@@ -364,7 +364,7 @@ void read_anomalous_map(const gemmi::Grid<float> &grid, double rms, gemmi::Struc
                 }
     if (result.anomalous_scatterers > 0)
         result.anomalous_scatterer_mean_sigma = scatterer_sum / result.anomalous_scatterers;
-    std::sort(sites.begin(), sites.end(), [](const auto &x, const auto &y) { return x.sigma > y.sigma; });
+    std::stable_sort(sites.begin(), sites.end(), [](const auto &x, const auto &y) { return x.sigma > y.sigma; });
 
     // A model and a dataset in opposite hands turn every anomalous peak into a trough, so a map whose
     // deepest hole at an atom is both deep and deeper than its highest peak says the two disagree about
@@ -396,7 +396,7 @@ void read_anomalous_map(const gemmi::Grid<float> &grid, double rms, gemmi::Struc
     criteria.min_score = 0.0;
     criteria.min_peak = ANOMALOUS_PEAK_SIGMA;
     std::vector<gemmi::Blob> peaks = gemmi::find_blobs_by_flood_fill(map, criteria);
-    std::sort(peaks.begin(), peaks.end(), [](const gemmi::Blob &x, const gemmi::Blob &y) {
+    std::stable_sort(peaks.begin(), peaks.end(), [](const gemmi::Blob &x, const gemmi::Blob &y) {
         return x.peak_value > y.peak_value;
     });
     gemmi::Model &model = st.models[0];

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 #include "../../common/Definitions.h"
 #include "../../common/JFJochMath.h"
@@ -25,7 +26,7 @@ bool WilsonLineThrough(const std::vector<MergedReflection> &reflections, double 
     for (const auto &r : reflections)
         if (std::isfinite(r.I) && r.d > 0.0f)
             base.push_back({1.0 / (static_cast<double>(r.d) * r.d), r.I});
-    std::sort(base.begin(), base.end(), [](const Point &p, const Point &q) { return p.s2 < q.s2; });
+    std::sort(base.begin(), base.end(), [](const Point &p, const Point &q) { return std::tie(p.s2, p.I) < std::tie(q.s2, q.I); });
     constexpr int NSHELL = 8;
     std::vector<double> x, y, w;
     for (int i = 0; i < NSHELL; ++i) {

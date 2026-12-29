@@ -206,7 +206,7 @@ CellForms SeparateCellForms(const std::vector<UnitCell> &cells, const UnitCell &
     auto populations = CellPopulations(out.coordinate);
     if (populations.size() < 2)
         return out;
-    std::sort(populations.begin(), populations.end(),
+    std::stable_sort(populations.begin(), populations.end(),
               [](const CellPopulationRange &x, const CellPopulationRange &y) { return x.count > y.count; });
     const auto &major = populations[0], &minor = populations[1];
     const auto in = [](const CellPopulationRange &p, double x) { return x >= p.low && x <= p.high; };

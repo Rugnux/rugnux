@@ -197,7 +197,7 @@ std::optional<UnitCell> CellOnReference(const UnitCell &cell, const UnitCell &re
     if (bases.empty())
         return {};
     // The reference in another setting (index 1) before any axis multiple of it.
-    std::sort(bases.begin(), bases.end(), [](const auto &x, const auto &y) { return Det(x) < Det(y); });
+    std::stable_sort(bases.begin(), bases.end(), [](const auto &x, const auto &y) { return Det(x) < Det(y); });
     return OnBasis(CrystalLattice(cell), bases.front()).GetUnitCell();
 }
 

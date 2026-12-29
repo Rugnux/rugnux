@@ -893,9 +893,9 @@ TranslationalNCSResult AnalyzeTranslationalNCS(const std::vector<MergedReflectio
                 order[i] = std::max({std::abs(merged[i].h), std::abs(merged[i].k), std::abs(merged[i].l)});
                 d[i] = merged[i].d;
             }
-            std::sort(idx.begin(), idx.end(), [&](int a, int b) { return order[a] < order[b]; });
+            std::sort(idx.begin(), idx.end(), [&](int a, int b) { return order[a] != order[b] ? order[a] < order[b] : a < b; });
             std::vector<int> by_d = idx;
-            std::sort(by_d.begin(), by_d.end(), [&](int a, int b) { return d[a] > d[b]; });
+            std::sort(by_d.begin(), by_d.end(), [&](int a, int b) { return d[a] != d[b] ? d[a] > d[b] : a < b; });
             std::vector<double> e2_of(merged.size(), std::numeric_limits<double>::quiet_NaN());
             const size_t n_shells = std::max<size_t>(1, by_d.size() / 500);
             for (size_t s = 0; s < n_shells; ++s) {

@@ -153,6 +153,6 @@ std::vector<DensityBlob> FindDensityBlobs(const gemmi::Grid<float> &difference, 
             d.kind = DensityBlob::Kind::Water;
         out.push_back(d);
     }
-    std::sort(out.begin(), out.end(), [](const DensityBlob &a, const DensityBlob &b) { return a.score > b.score; });
+    std::stable_sort(out.begin(), out.end(), [](const DensityBlob &a, const DensityBlob &b) { return a.score > b.score; });
     return out;
 }

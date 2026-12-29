@@ -253,17 +253,15 @@ PostRefineObservations GatherPostRefineObservations(std::vector<IntegrationOutco
         // end to end. Sorting the whole thing in one pass moved every partial through every level of
         // a comparison sort, on one thread, over tens of millions of reflections.
         //
-        // Not a total order: two partials of one reflection on one image still tie, as they did
-        // before this was bucketed. What makes the result reproducible is the scatter above rather
-        // than the comparator - each bucket is laid out chunk by chunk and a chunk covers the images
-        // in index order, so a bucket reaches std::sort in global per-image order whatever the
-        // thread count. Ties therefore resolve the same way on every run and at every -N; they are
-        // simply not resolved by rank.
+        // Two partials of one reflection on one image are ordered by what was measured, so that the
+        // event sums do not depend on how the standard library leaves equal elements.
         const auto part_less = [](const Partial &a, const Partial &b) {
             if (a.h != b.h) return a.h < b.h;
             if (a.k != b.k) return a.k < b.k;
             if (a.l != b.l) return a.l < b.l;
-            return a.img < b.img;
+            if (a.img != b.img) return a.img < b.img;
+            if (a.I != b.I) return a.I < b.I;
+            return a.sigma < b.sigma;
         };
         out.order.resize(H);
         std::iota(out.order.begin(), out.order.end(), 0);
@@ -385,17 +383,20 @@ PostRefineResult PostRefineRotationGeometry(PostRefineObservations observations,
         // varies ALONG the sweep, so it keeps every event. The cap below ranks by I/sigma, and on the
         // crystals that have a stage fault the strong events sit in the middle of the sweep - the part
         // that still indexes - so a capped set would leave the ends unrepresented in exactly the fit that
-        // has to see them. Both sets come out of the one array by selecting on indices instead: with
-        // the weights in the same places nth_element takes the same decisions it would take on the
-        // events themselves, so the selection is the same one in the same order and the whole list no
-        // longer has to be duplicated to survive it.
+        // has to see them. Both sets come out of the one array by selecting on indices instead, so the whole
+        // list does not have to be duplicated to survive it.
         constexpr size_t MAX_EVENTS = 20000;
         std::vector<int32_t> selected(n_events);
         std::iota(selected.begin(), selected.end(), 0);
         if (selected.size() > MAX_EVENTS) {
             std::nth_element(selected.begin(), selected.begin() + MAX_EVENTS, selected.end(),
-                             [&](int32_t a, int32_t b) { return events[a].weight > events[b].weight; });
+                             [&](int32_t a, int32_t b) {
+                                 return events[a].weight != events[b].weight ? events[a].weight > events[b].weight
+                                                                             : a < b;
+                             });
             selected.resize(MAX_EVENTS);
+            // nth_element leaves the selection in no defined order, and the fit sums in it.
+            std::sort(selected.begin(), selected.end());
         }
 
         // ---- GEOMETRY REFINEMENT: ONE JOINT fit of the crystal (orientation, cell, rotation axis) and
@@ -519,7 +520,7 @@ PostRefineResult PostRefineRotationGeometry(PostRefineObservations observations,
             std::vector<Partial> kept;
             if (n_obs > MAX_OBS) {
                 // By I/sigma, with the ratio worked out once per observation beside it rather than at
-                // every comparison: the same comparisons, so the same selection in the same order.
+                // every comparison.
                 struct Ranked { double i_over_sigma; const Partial *p; };
                 std::vector<Ranked> ranked(n_obs);
                 ParallelChunks(static_cast<int>(n_pts), nthreads, [&](int lo, int hi) {
@@ -529,7 +530,12 @@ PostRefineResult PostRefineRotationGeometry(PostRefineObservations observations,
                             ranked[at++] = {pts[i].I / std::max(1e-9, static_cast<double>(pts[i].sigma)), &pts[i]};
                 });
                 std::nth_element(ranked.begin(), ranked.begin() + MAX_OBS, ranked.end(),
-                                 [](const Ranked &a, const Ranked &b) { return a.i_over_sigma > b.i_over_sigma; });
+                                 [](const Ranked &a, const Ranked &b) {
+                                     return a.i_over_sigma != b.i_over_sigma ? a.i_over_sigma > b.i_over_sigma : a.p < b.p;
+                                 });
+                // Back in the partials' order: nth_element leaves the selection in none, and the fit sums in it.
+                std::sort(ranked.begin(), ranked.begin() + MAX_OBS,
+                          [](const Ranked &a, const Ranked &b) { return a.p < b.p; });
                 kept.resize(MAX_OBS);
                 for (size_t i = 0; i < MAX_OBS; ++i)
                     kept[i] = *ranked[i].p;

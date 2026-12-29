@@ -353,7 +353,7 @@ std::vector<MergedReflection> PooledReference(const std::vector<JointMemberSweep
                                               const std::function<bool(size_t)> &placed) {
     const gemmi::SpaceGroup &sg = RelationGroup(sweeps, relation);
     const HKLKeyGenerator key(/*merge_friedel=*/true, sg);
-    std::unordered_map<uint64_t, std::pair<MergedReflection, int>> pool;
+    std::map<uint64_t, std::pair<MergedReflection, int>> pool;
     for (size_t k = 0; k < sweeps.size(); ++k) {
         if (!placed(k))
             continue;

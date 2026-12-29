@@ -322,7 +322,9 @@ void MeasureSpotFluxCurves(const std::function<const int32_t *(size_t)> &centre_
         auto &cand = candidates[band];
         const size_t take = std::min<size_t>(cand.size(), PER_BAND_PER_IMAGE);
         std::partial_sort(cand.begin(), cand.begin() + take, cand.end(),
-                          [](const Candidate &a, const Candidate &b) { return a.count > b.count; });
+                          [](const Candidate &a, const Candidate &b) {
+                              return a.count != b.count ? a.count > b.count : a.index < b.index;
+                          });
         for (size_t k = 0; k < take; k++) {
             const Coord &c = centre[cand[k].index];
             const int cx = static_cast<int>(std::lround(c.x)), cy = static_cast<int>(std::lround(c.y));
