@@ -1,4 +1,4 @@
-name: Windows, third round
+name: 9ZLO on other systems, fourth round
 'on':
   push: null
 permissions:
@@ -48,9 +48,16 @@ jobs:
         exit /b %rc%
 
         '
+    - name: Write the variants
+      run: "cat > variants.sh <<'E3'\nf=image_analysis/geom_refinement/XtalRefine.cpp\ncp $f original.cpp\ncat > variant.py <<'E2'\nimport re,sys\nt=open('original.cpp').read(); v=sys.argv[1]\nif v=='named':\n    n=[0]\n    def r(m):\n        n[0]+=1\n        return f\"const auto evaluate{n[0]} = [&]({m.group(1)}\\n        }};\\n        summary = SolveLM(x, blocks, p.options, evaluate{n[0]});\"\n    t=re.sub(r\"summary = SolveLM\\(x, blocks, p\\.options, \\[&\\]\\((.*?)\\n        \\}\\);\",r,t,flags=re.S); assert n[0]==3\nif v=='function':\n    t,n=re.subn(r\"summary = SolveLM\\(x, blocks, p\\.options, \\[&\\]\\((.*?)\\n        \\}\\);\",r\"const std::function<bool(const double *, double &, Eigen::VectorXd *, Eigen::MatrixXd *)> evaluate = [&](\\1\\n        };\\n        summary = SolveLM(x, blocks, p.options, evaluate);\",t,flags=re.S); assert n==3\n    t=\"#include <functional>\\n\"+t\nif v=='od': t='#pragma optimize(\"\", off)\\n'+t\nopen('image_analysis/geom_refinement/XtalRefine.cpp','w').write(t)\n\
+        E2\nfound=\nfor v in original od named function; do\n  python variant.py $v\n  if cmake --build build --target image_analysis/geom_refinement/CMakeFiles/JFJochGeomRefinement.dir/XtalRefine.cpp.obj > v_$v.log 2>&1; then r=ok; found=$v; else r=fails; fi\n  echo \"::notice title=variant $v $r::$(grep -aE 'C1001|error|compiler file|INTERNAL' v_$v.log | cut -c1-300 | head -8 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\\r\\n') \"\n  if [[ $r == ok ]]; then break; fi\ndone\n[[ -n $found ]]\nE3\n"
     - name: The file that crashes the compiler, written in several ways
-      run: "f=image_analysis/geom_refinement/XtalRefine.cpp\ncp $f original.cpp\ncat > variant.py <<'E2'\nimport re,sys\nt=open('original.cpp').read(); v=sys.argv[1]\nif v=='named':\n    n=[0]\n    def r(m):\n        n[0]+=1\n        return f\"const auto evaluate{n[0]} = [&]({m.group(1)}\\n        }};\\n        summary = SolveLM(x, blocks, p.options, evaluate{n[0]});\"\n    t=re.sub(r\"summary = SolveLM\\(x, blocks, p\\.options, \\[&\\]\\((.*?)\\n        \\}\\);\",r,t,flags=re.S); assert n[0]==3\nif v=='function':\n    t,n=re.subn(r\"summary = SolveLM\\(x, blocks, p\\.options, \\[&\\]\\((.*?)\\n        \\}\\);\",r\"const std::function<bool(const double *, double &, Eigen::VectorXd *, Eigen::MatrixXd *)> evaluate = [&](\\1\\n        };\\n        summary = SolveLM(x, blocks, p.options, evaluate);\",t,flags=re.S); assert n==3\n    t=\"#include <functional>\\n\"+t\nif v=='od': t='#pragma optimize(\"\", off)\\n'+t\nopen('image_analysis/geom_refinement/XtalRefine.cpp','w').write(t)\nE2\nfound=\n\
-        for v in original od named function; do\n  python variant.py $v\n  if cmake --build build --target image_analysis/geom_refinement/CMakeFiles/JFJochGeomRefinement.dir/XtalRefine.cpp.obj > v_$v.log 2>&1; then r=ok; found=$v; else r=fails; fi\n  echo \"::notice title=variant $v $r::$(grep -aE 'C1001|error|compiler file|INTERNAL' v_$v.log | cut -c1-300 | head -8 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\\r\\n') \"\n  if [[ $r == ok ]]; then break; fi\ndone\n[[ -n $found ]]\n"
+      shell: cmd
+      run: 'call env.cmd
+
+        "C:\Program Files\Git\bin\bash.exe" variants.sh
+
+        '
     - name: Build
       shell: cmd
       run: 'call env.cmd
@@ -166,6 +173,8 @@ jobs:
 
         for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(grep -E ''^## |FAIL|BAD'' "$f" | cut -c1-400 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
 
+        for f in $(find tools/battery/e2e_data/runs -path ''*9zlo_rot/p_report.txt''); do for k in 0 1 2; do echo "::notice title=p_report $k::$(grep -v ''^ *$'' "$f" | tr -d ''\r'' | tail -c +$((k*3600+1)) | head -c 3600 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\n'')"; done; done
+
         '
     - name: Why it failed
       if: failure()
@@ -183,3 +192,129 @@ jobs:
         '
     env:
       PYTHONUTF8: '1'
+  x-macos:
+    name: 9zlo:macos
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@v8
+      with:
+        name: macos
+        path: packages
+        run-id: 52553812536
+        github-token: ${{ github.token }}
+    - name: Unpack
+      run: 'ls -R packages | head -30
+
+        python -m pip install --quiet gemmi numpy h5py
+
+        mkdir program
+
+        for f in $(find packages -name "*rugnux*.tar.gz"); do tar xzf "$f" -C program; done
+
+        find program -name rugnux -type f
+
+        '
+    - name: Images from the cache
+      uses: actions/cache/restore@v6
+      with:
+        path: tools/battery/e2e_data/open/9zlo
+        key: 9zlo-800-all-systems
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Run and check
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$(find "$PWD/program" -name rugnux -type f | head -1)" --extra=--no-gpu
+
+        '
+    - name: Report
+      if: always()
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(grep -E ''^## |FAIL|BAD'' "$f" | cut -c1-400 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
+
+        for f in $(find tools/battery/e2e_data/runs -path ''*9zlo_rot/p_report.txt''); do for k in 0 1 2; do echo "::notice title=p_report $k::$(grep -v ''^ *$'' "$f" | tr -d ''\r'' | tail -c +$((k*3600+1)) | head -c 3600 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\n'')"; done; done
+
+        '
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: 'sleep 1
+
+        enc() { cut -c1-300 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n''; }
+
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+
+        echo "::error title=errors::$(grep -aE ''error|Error|ERROR|FAILED|fatal|not found'' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+
+        df -h . | tail -1
+
+        '
+  x-linux-arm64:
+    name: 9zlo:linux-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@v8
+      with:
+        name: linux-aarch64
+        path: packages
+        run-id: 52553812536
+        github-token: ${{ github.token }}
+    - name: Unpack
+      run: 'ls -R packages | head -30
+
+        python -m pip install --quiet gemmi numpy h5py
+
+        mkdir program
+
+        for f in $(find packages -name "*rugnux*.tar.gz"); do tar xzf "$f" -C program; done
+
+        find program -name rugnux -type f
+
+        '
+    - name: Images from the cache
+      uses: actions/cache/restore@v6
+      with:
+        path: tools/battery/e2e_data/open/9zlo
+        key: 9zlo-800-all-systems
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Run and check
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$(find "$PWD/program" -name rugnux -type f | head -1)" --extra=--no-gpu
+
+        '
+    - name: Report
+      if: always()
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(grep -E ''^## |FAIL|BAD'' "$f" | cut -c1-400 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
+
+        for f in $(find tools/battery/e2e_data/runs -path ''*9zlo_rot/p_report.txt''); do for k in 0 1 2; do echo "::notice title=p_report $k::$(grep -v ''^ *$'' "$f" | tr -d ''\r'' | tail -c +$((k*3600+1)) | head -c 3600 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\n'')"; done; done
+
+        '
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: 'sleep 1
+
+        enc() { cut -c1-300 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n''; }
+
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+
+        echo "::error title=errors::$(grep -aE ''error|Error|ERROR|FAILED|fatal|not found'' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+
+        df -h . | tail -1
+
+        '
