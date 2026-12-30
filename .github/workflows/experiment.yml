@@ -1,0 +1,266 @@
+name: 9ZLO and SACLA on the GPU runners
+'on':
+  push: null
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux:
+    name: gpu:linux
+    runs-on: linux-gpu
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: 1
+    steps:
+    - name: Line ends
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        git config --global core.autocrlf false
+
+        '
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: linux
+        path: packages
+        run-id: '52709737034'
+        github-token: ${{ github.token }}
+    - name: Unpack
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+
+        python -m pip install --quiet gemmi numpy h5py
+
+        mkdir program
+
+        (cd program && cmake -E tar xf ../packages/rugnux-*.tgz || tar xf ../packages/rugnux-*.tgz || python -m zipfile -e ../packages/rugnux-*.tgz .)
+
+        find program -name "rugnux*" -type f
+
+        '
+    - name: Images 9zlo from the cache
+      id: i9zlo
+      timeout-minutes: 8
+      if: '!cancelled()'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: tools/battery/e2e_data/open/9zlo
+        key: 9zlo-full-${{ hashFiles('tools/battery/e2e_data.md5') }}
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Test 9zlo
+      if: '!cancelled() && steps.i9zlo.outcome == ''success'''
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        rugnux=$(find "$PWD/program" -name rugnux -type f -o -name rugnux.exe)
+
+        if [[ $RUNNER_OS == Windows ]]; then rugnux=$(cygpath -w "$rugnux"); fi
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set full --label full
+
+        '
+    - name: Images 9v3d from the cache
+      id: i9v3d
+      timeout-minutes: 8
+      if: '!cancelled()'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: tools/battery/e2e_data/open/9v3d
+        key: 9v3d-sacla-${{ hashFiles('tools/battery/e2e_sacla_data.md5') }}
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Test 9v3d
+      if: '!cancelled() && steps.i9v3d.outcome == ''success'''
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        rugnux=$(find "$PWD/program" -name rugnux -type f -o -name rugnux.exe)
+
+        if [[ $RUNNER_OS == Windows ]]; then rugnux=$(cygpath -w "$rugnux"); fi
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set sacla --label sacla
+
+        '
+    - name: Report
+      if: '!cancelled()'
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
+
+        '
+      timeout-minutes: 1
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: 'sleep 1
+
+        enc() { cut -c1-300 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n''; }
+
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+
+        echo "::error title=errors::$(grep -aE ''error|Error|ERROR|FAILED|fatal|not found'' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+
+        df -h . | tail -1
+
+        '
+  windows:
+    name: gpu:windows
+    runs-on: windows-gpu
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: 1
+    steps:
+    - name: The machine
+      shell: powershell
+      run: '$ErrorActionPreference = ''Continue''
+
+        $env:Path = "C:\Program Files\Git\bin;C:\Program Files\Git\usr\bin;" + $env:Path
+
+        "C:\Program Files\Git\usr\bin", "C:\Program Files\Git\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+        $gpu = (nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>&1 | Out-String).Trim()
+
+        $bash = (where.exe bash 2>&1 | Out-String).Trim() -replace "\s+", " ; "
+
+        $disk = (Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Name) $([int]($_.Free/1GB)) GB free" }) -join ", "
+
+        Write-Output "::notice title=machine::GPU $gpu / cores $env:NUMBER_OF_PROCESSORS / $disk / work $env:GITHUB_WORKSPACE / bash $bash"
+
+        exit 0
+
+        '
+    - name: Driver from the cache
+      timeout-minutes: 3
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: driver
+        key: nvidia-driver-windows-582.16
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Install the driver
+      timeout-minutes: 8
+      shell: powershell
+      run: '$sig = Get-AuthenticodeSignature driver\driver.exe
+
+        if ($sig.Status -ne ''Valid'' -or $sig.SignerCertificate.Subject -notmatch ''NVIDIA'') { Write-Output "::error title=driver::signature $($sig.Status)"; exit 1 }
+
+        $t = Get-Date
+
+        $p = Start-Process -FilePath "$PWD\driver\driver.exe" -ArgumentList ''-s'', ''-noreboot'', ''-noeula'' -PassThru -Wait
+
+        $v = (nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>&1 | Out-String).Trim()
+
+        Write-Output "::notice title=driver installed::exit code $($p.ExitCode), $([int]((Get-Date) - $t).TotalSeconds) s, now $v"
+
+        exit 0
+
+        '
+    - name: Driver new enough for CUDA 13
+      timeout-minutes: 1
+      run: 'd=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | tr -d "\r")
+
+        echo "::notice title=driver::$d on $(uname -s)"
+
+        [ "${d%%.*}" -ge 580 ]
+
+        '
+    - name: Line ends
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        git config --global core.autocrlf false
+
+        '
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: windows
+        path: packages
+        run-id: '52709737034'
+        github-token: ${{ github.token }}
+    - name: Unpack
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+
+        python -m pip install --quiet gemmi numpy h5py
+
+        mkdir program
+
+        (cd program && cmake -E tar xf ../packages/rugnux-*.zip || tar xf ../packages/rugnux-*.zip || python -m zipfile -e ../packages/rugnux-*.zip .)
+
+        find program -name "rugnux*" -type f
+
+        '
+    - name: Images 9zlo from the cache
+      id: i9zlo
+      timeout-minutes: 8
+      if: '!cancelled()'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: tools/battery/e2e_data/open/9zlo
+        key: 9zlo-full-${{ hashFiles('tools/battery/e2e_data.md5') }}
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Test 9zlo
+      if: '!cancelled() && steps.i9zlo.outcome == ''success'''
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        rugnux=$(find "$PWD/program" -name rugnux -type f -o -name rugnux.exe)
+
+        if [[ $RUNNER_OS == Windows ]]; then rugnux=$(cygpath -w "$rugnux"); fi
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set full --label full --right-only
+
+        '
+    - name: Images 9v3d from the cache
+      id: i9v3d
+      timeout-minutes: 8
+      if: '!cancelled()'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: tools/battery/e2e_data/open/9v3d
+        key: 9v3d-sacla-${{ hashFiles('tools/battery/e2e_sacla_data.md5') }}
+        enableCrossOsArchive: true
+        fail-on-cache-miss: true
+    - name: Test 9v3d
+      if: '!cancelled() && steps.i9v3d.outcome == ''success'''
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        rugnux=$(find "$PWD/program" -name rugnux -type f -o -name rugnux.exe)
+
+        if [[ $RUNNER_OS == Windows ]]; then rugnux=$(cygpath -w "$rugnux"); fi
+
+        python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" --set sacla --label sacla --right-only
+
+        '
+    - name: Report
+      if: '!cancelled()'
+      run: 'exec > >(tee -a "$RUNNER_TEMP/step.log") 2>&1
+
+        for f in tools/battery/e2e_data/runs/*/report.md; do cat "$f" >> "$GITHUB_STEP_SUMMARY"; echo "::notice title=report::$(head -c 3000 "$f" | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n'')"; done
+
+        '
+      timeout-minutes: 1
+    - name: Why it failed
+      if: failure()
+      shell: bash
+      run: 'sleep 1
+
+        enc() { cut -c1-300 | sed ''s/%/%25/g; s/$/%0A/'' | tr -d ''\r\n''; }
+
+        echo "::error title=end of the log::$(tail -n 40 "$RUNNER_TEMP/step.log" | enc)"
+
+        echo "::error title=errors::$(grep -aE ''error|Error|ERROR|FAILED|fatal|not found'' "$RUNNER_TEMP/step.log" | tail -n 25 | enc)"
+
+        df -h . | tail -1
+
+        '
