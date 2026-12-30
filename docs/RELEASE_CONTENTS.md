@@ -133,7 +133,8 @@ The toolchain bounds of the released installer are:
 - Ninja as the generator; every third-party library is fetched and built by the configure.
 
 The installer is generated with NSIS and **bundles the Qt runtime** (via `windeployqt`), and CUDA is
-linked statically — so the end user installs neither Qt nor a CUDA toolkit. Its Add/Remove Programs entry is
+linked statically — so the end user installs neither Qt nor a CUDA toolkit. The Visual C++ runtime lies beside the
+programs, in the installer and in the `rugnux` `.zip`. Its Add/Remove Programs entry is
 `Jungfraujoch (CUDA)`. It installs into the same directory as the CPU variant of earlier releases and replaces it.
 
 To build the viewer yourself on Windows, see

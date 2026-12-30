@@ -37,12 +37,19 @@ def create_release(version):
     url = f'{gitea_api_url}/repos/{repo_owner}/{repo_name}/releases'
     commit = os.environ['GITHUB_SHA']
 
+    # A tag that is there already would be taken as it is, whatever target_commitish says
+    response = requests.get(f'{gitea_api_url}/repos/{repo_owner}/{repo_name}/tags/{version}', headers=headers)
+    if response.status_code == 200:
+        if response.json()['commit']['sha'] != commit:
+            print(f"ERROR: Tag {version} is on another commit")
+            sys.exit(1)
+    elif response.status_code != 404:
+        print(f"ERROR: Failed to look up tag {version}. Status code: {response.status_code}")
+        sys.exit(1)
+
     # A second try after a failure further on
     response = requests.get(f'{url}/tags/{version}', headers=headers)
     if response.status_code == 200:
-        if response.json()['target_commitish'] != commit:
-            print(f"ERROR: Release {version} exists already, from another commit")
-            sys.exit(1)
         print(f"Release {version} exists already, from this commit")
         return response.json()
 

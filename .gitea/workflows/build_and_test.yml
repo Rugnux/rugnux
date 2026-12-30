@@ -357,6 +357,7 @@ jobs:
           $names = [System.IO.Compression.ZipFile]::OpenRead($zip[0].FullName).Entries | ForEach-Object { $_.FullName }
           $names
           if (-not ($names -match 'rugnux\.exe$')) { throw 'rugnux.exe missing from the zip' }
+          if (-not ($names -match 'msvcp140\.dll$')) { throw 'the Visual C++ runtime is missing from the zip' }
           if ($names -match 'jfjoch_viewer\.exe$') { throw 'the viewer is in the rugnux zip' }
       - uses: actions/upload-artifact@v3
         with:

@@ -304,6 +304,7 @@ jobs:
           $names = [System.IO.Compression.ZipFile]::OpenRead($zip[0].FullName).Entries | ForEach-Object { $_.FullName }
           $names
           if (-not ($names -match 'rugnux\.exe$')) { throw 'rugnux.exe missing from the zip' }
+          if (-not ($names -match 'msvcp140\.dll$')) { throw 'the Visual C++ runtime is missing from the zip' }
           if ($names -match 'jfjoch_viewer\.exe$') { throw 'the viewer is in the rugnux zip' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -358,6 +359,7 @@ jobs:
           call ci-tools\env.cmd
           cmake --build build --target package || exit /b 1
           dir build\*win-arm64.exe build\*win-arm64.zip
+          cmake -E tar tf build\rugnux-*.zip | findstr /I msvcp140.dll
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-arm64
@@ -749,6 +751,7 @@ jobs:
         shell: powershell
         run: |
           Start-Process (Get-Item packages\jfjoch-viewer-*.exe).FullName -ArgumentList '/S' -Wait
+          Get-Item "$env:ProgramFiles\Jungfraujoch\bin\msvcp140.dll"   # the machine has the runtime too, which hides a missing one
           tests\e2e\viewer\window.ps1 "$env:ProgramFiles\Jungfraujoch\bin\jfjoch_viewer.exe" `
             tools\battery\e2e_data\open\9zlo\ASP0887_09_0114_master.h5 viewer-${{ matrix.artifact }}.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

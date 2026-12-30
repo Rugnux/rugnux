@@ -924,4 +924,13 @@ FOREACH(_component IN LISTS CPACK_COMPONENTS_ALL)
             PATTERN "COLLECT.sh" EXCLUDE)
 ENDFOREACH()
 
+# The Visual C++ runtime beside the Windows programs, which do not start on a machine without it
+IF (MSVC)
+    SET(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)   # only the list, for the components below
+    INCLUDE(InstallRequiredSystemLibraries)
+    FOREACH(_component IN LISTS CPACK_COMPONENTS_ALL)
+        INSTALL(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION bin COMPONENT ${_component})
+    ENDFOREACH()
+ENDIF()
+
 INCLUDE(CPack)

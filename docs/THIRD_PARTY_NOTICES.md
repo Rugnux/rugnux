@@ -123,6 +123,7 @@ Both images also contain the IP cores included with Vivado, under Xilinx's terms
 | [Qt 6](https://www.qt.io/) | `jfjoch_viewer` | LGPL-3.0 | [notice](https://gitea.psi.ch/mx/jungfraujoch/src/branch/main/licenses/Qt6-NOTICE.txt), [LGPL-3.0](https://gitea.psi.ch/mx/jungfraujoch/src/branch/main/licenses/Qt6-LGPL-3.0.txt) |
 | [libxcb, libXau, xcb-util libraries](https://xorg.freedesktop.org/) and [libxkbcommon](https://github.com/xkbcommon/libxkbcommon) | `jfjoch_viewer` on Linux | MIT and X11 | [texts](https://gitea.psi.ch/mx/jungfraujoch/src/branch/main/licenses/X11-client-libraries.txt) |
 | [D-Bus](https://www.freedesktop.org/wiki/Software/dbus/) (libdbus-1) | `jfjoch_viewer` on Linux | AFL-2.1 OR GPL-2.0-or-later | [text](https://gitea.psi.ch/mx/jungfraujoch/src/branch/main/licenses/dbus.txt) |
+| [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) (`msvcp140.dll`, `vcruntime140.dll` and others, unmodified) | Windows packages | Microsoft Visual Studio license terms, "Distributable Code" | [list of the files](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution) |
 | [NVIDIA CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit) (cudart) | CUDA builds | NVIDIA CUDA EULA | [notice](https://gitea.psi.ch/mx/jungfraujoch/src/branch/main/licenses/NVIDIA-CUDA-NOTICE.txt), [EULA](https://gitea.psi.ch/mx/jungfraujoch/src/branch/main/licenses/NVIDIA-CUDA-EULA.txt) |
 
 ## Frontend (npm) dependencies

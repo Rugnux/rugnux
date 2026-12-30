@@ -243,6 +243,9 @@ IF(Qt6_VERSION VERSION_GREATER_EQUAL "6.5")
     IF(APPLE AND JFJOCH_MACOS_SIGNING_IDENTITY)
         SET(_viewer_deploy_tool_options
                 DEPLOY_TOOL_OPTIONS "-sign-for-notarization=${JFJOCH_MACOS_SIGNING_IDENTITY}")
+    ELSEIF(MSVC)
+        # The runtime itself is installed by the top-level CMakeLists.txt; this would add its installer
+        SET(_viewer_deploy_tool_options DEPLOY_TOOL_OPTIONS "--no-compiler-runtime")
     ENDIF()
     qt_generate_deploy_app_script(
             TARGET jfjoch_viewer
