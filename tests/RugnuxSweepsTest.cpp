@@ -50,7 +50,7 @@ struct FakeInputs {
 }  // namespace
 
 TEST_CASE("RugnuxFrameTemplate", "[Rugnux][portable]") {
-    CHECK(RugnuxFrameTemplate("/d/x_1_0001.cbf") == "/d/x_1_####.cbf");
+    CHECK(RugnuxFrameTemplate("/d/x_1_0001.cbf") == (std::filesystem::path("/d") / "x_1_####.cbf").string());
     CHECK(RugnuxFrameTemplate("x_00017.cbf.gz") == "x_#####.cbf.gz");
     CHECK(RugnuxFrameTemplate("formal.001") == "formal.###");
     CHECK(RugnuxFrameTemplate("noframe.cbf").empty());
@@ -100,7 +100,7 @@ TEST_CASE("PlanRugnuxSweeps_frames_by_template", "[Rugnux][portable]") {
         const auto plan = in.Plan({"d/b_0001.cbf", "d/b_0002.cbf", "d/a_0001.cbf"});
         REQUIRE(plan.sweeps.size() == 2);
         CHECK(plan.sweeps[0].input == "d/b_0001.cbf");
-        CHECK(plan.sweeps[0].label == std::filesystem::path("d/b_####.cbf").string());
+        CHECK(plan.sweeps[0].label == (std::filesystem::path("d") / "b_####.cbf").string());
         CHECK(plan.sweeps[1].input == "d/a_0001.cbf");
         CHECK(plan.wavelength_A == Catch::Approx(1.0));
         CHECK(in.sweeps_described == 2);   // the first frame of each sweep, once

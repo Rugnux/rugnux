@@ -3,8 +3,10 @@
 
 """Tests of e2e.py's comparisons, no data and no run needed: `python3 test_e2e.py` (gemmi, numpy, h5py)."""
 import os
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import gemmi
 import numpy as np
@@ -80,6 +82,45 @@ class Parity(unittest.TestCase):
             self.assertEqual((same["reflections_apart"], same["i_over_sigma_apart"], same["cc"]), (0, 0, 1))
             self.assertGreater(e2e.merges_apart(paths[0], paths[1])["i_over_sigma_apart"], 1)
             self.assertEqual(e2e.merges_apart(paths[0], paths[2])["reflections_apart"], 3)
+
+
+class CommandLine(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "the program is a script")
+    def test_the_right_message_and_then_a_hang_fails(self):
+        case = {"name": "no_input", "args": [], "fails": True, "says": "Usage: rugnux", "writes": [], "bare": True}
+        for ending, ok in (("sys.exit(1)", True), ("time.sleep(30)", False)):
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(e2e, "load", return_value=dict(e2e.load(), cli=[case])):
+                program = os.path.join(d, "program")
+                with open(program, "w") as f:
+                    f.write(f"#!{sys.executable}\nimport sys, time\nprint('Usage: rugnux', flush=True)\n{ending}\n")
+                os.chmod(program, 0o700)
+                self.assertEqual(e2e.run_cli(program, d, "none", [], 2)[0]["ok"], ok)
+
+
+class Files(unittest.TestCase):
+    def test_a_shelx_file_with_other_intensities_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_mtz(os.path.join(d, "p.mtz"))
+            mtz = gemmi.read_mtz_file(os.path.join(d, "p.mtz"))
+            f = np.sqrt(mtz.column_with_label("IMEAN").array)
+            data = np.column_stack([mtz.array, f, 0.1 * f])
+            mtz.add_column("F", "F")
+            mtz.add_column("SIGF", "Q")
+            mtz.set_data(data)
+            mtz.write_to_file(os.path.join(d, "p.mtz"))
+            with open(os.path.join(d, "p.cif"), "w") as cif:
+                cif.write(gemmi.MtzToCif().write_cif_to_string(mtz))
+            rep = {"UNIT_CELL_CONSTANTS": "40 50 60 90 90 90", "EXPERIMENT_TYPE": "STILLS",
+                   "SPACE_GROUP_NAME": "P 21 21 21", "UNIQUE_REFLECTIONS": str(mtz.nreflections),
+                   "INCLUDE_RESOLUTION_RANGE": f"40 {mtz.resolution_high()}"}
+            i = mtz.column_with_label("IMEAN").array
+            for values, right in ((i, True), (i[::-1], False), (i * 0, False)):
+                with open(os.path.join(d, "p.hkl"), "w") as hkl:
+                    for h, x in zip(mtz.make_miller_array(), values):
+                        hkl.write("%4d%4d%4d%8.2f%8.2f\n" % (*h, x, 2))
+                    hkl.write("%4d%4d%4d%8.2f%8.2f\n" % (0, 0, 0, 0, 0))
+                with np.errstate(invalid="ignore"):
+                    self.assertEqual(e2e.file_problems(d, rep) == [], right)
 
 
 if __name__ == "__main__":

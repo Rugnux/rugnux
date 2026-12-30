@@ -74,7 +74,12 @@ jobs:
           cd frontend
           npm run check:audit || echo "::warning title=npm audit::a package the frontend ships has a known vulnerability, see the log of this step"
       - name: Build python clients
-        run: bash gen_python_client.sh
+        run: |
+          bash gen_python_client.sh
+          # As a user installs them, with what they depend on: a version on pypi.org cannot be replaced
+          python3 -m venv /tmp/client
+          /tmp/client/bin/pip install -q dist/jfjoch_client-*.whl dist/jfjoch_client_async-*.whl
+          /tmp/client/bin/python -c "import jfjoch_client, jfjoch_client_async; jfjoch_client.DefaultApi(); jfjoch_client_async.DefaultApi"
       # Unpacked into a build directory, it puts docs_html where the install rules look for it
       - name: Collect
         run: |
@@ -142,7 +147,13 @@ jobs:
       - name: Portable tests
         run: |
           cd build/tests
-          ./jfjoch_test "[portable]"
+          ./jfjoch_test "[portable]" -r console -r junit::out=catch2-linux.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-linux
+          path: build/tests/catch2-linux.xml
+          retention-days: 3
       - name: Package
         run: |
           cd build
@@ -191,7 +202,13 @@ jobs:
       - name: Portable tests
         run: |
           cd build/tests
-          ./jfjoch_test "[portable]"
+          ./jfjoch_test "[portable]" -r console -r junit::out=catch2-linux-nocuda.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-linux-nocuda
+          path: build/tests/catch2-linux-nocuda.xml
+          retention-days: 3
 
   linux-aarch64:
     name: build:linux-aarch64:rugnux   # cross-compiled on x86_64
@@ -275,7 +292,13 @@ jobs:
           call ci-tools\env.cmd
           cmake --build build --target jfjoch_portable_test || exit /b 1
           cd build\tests
-          jfjoch_portable_test.exe "[portable]"
+          jfjoch_portable_test.exe "[portable]" -r console -r junit::out=catch2-windows.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-windows
+          path: build/tests/catch2-windows.xml
+          retention-days: 3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: prerequisites
@@ -340,7 +363,13 @@ jobs:
           call ci-tools\env.cmd
           cmake --build build --target all jfjoch_portable_test
       - name: Portable tests
-        run: cd build/tests && ./jfjoch_portable_test.exe "[portable]"
+        run: cd build/tests && ./jfjoch_portable_test.exe "[portable]" -r console -r junit::out=catch2-windows-arm64.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-windows-arm64
+          path: build/tests/catch2-windows-arm64.xml
+          retention-days: 3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: prerequisites
@@ -383,11 +412,17 @@ jobs:
         run: |
           cmake --build build --target jfjoch_portable_test -j "$(sysctl -n hw.ncpu)"
           cd build/tests
-          ./jfjoch_portable_test "[portable]~[Metal]"
+          ./jfjoch_portable_test "[portable]~[Metal]" -r console -r junit::out=catch2-macos.xml
       - name: Metal engines are bit-identical to the CPU engines
         run: |
           cd build/tests
-          ./jfjoch_portable_test "[Metal]"
+          ./jfjoch_portable_test "[Metal]" -r console -r junit::out=catch2-macos-metal.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-macos
+          path: build/tests/catch2-*.xml
+          retention-days: 3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: prerequisites
@@ -462,7 +497,13 @@ jobs:
         run: |
           tar xzf linux-tests.tgz
           cd build/tests
-          ./jfjoch_test "[portable]"
+          ./jfjoch_test "[portable]" -r console -r junit::out=catch2-install-$(. /etc/os-release; echo $ID$VERSION_ID).xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-install-${{ strategy.job-index }}
+          path: build/tests/catch2-*.xml
+          retention-days: 3
       - name: Install the driver and compile it with dkms
         run: tools/ci/check_driver_package.sh "$PWD/driver"
 
@@ -492,7 +533,13 @@ jobs:
         run: |
           tar xzf linux-aarch64-tests.tgz
           cd build-aarch64/tests
-          ./jfjoch_portable_test "[portable]"
+          ./jfjoch_portable_test "[portable]" -r console -r junit::out=catch2-install-aarch64-$(. /etc/os-release; echo $ID$VERSION_ID).xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-install-aarch64-${{ strategy.job-index }}
+          path: build-aarch64/tests/catch2-*.xml
+          retention-days: 3
 
   dials:
     name: test:dials
@@ -843,13 +890,15 @@ jobs:
         run: |
           tar xzf linux-tests.tgz
           cd build/tests
-          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=report.xml | tee test.log
+          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=catch2-unit-tests-${{ matrix.part }}.xml | tee test.log
           # Without the dataset of LFS the cases that need it are skipped, and a skip does not fail
           grep -q "rotation=yes" test.log
-      # The names of the failed cases and the time, on the page of the run
-      - name: Summary
-        if: always()
-        run: python3 tools/ci/junit_summary.py build/tests/report.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: catch2-unit-tests-${{ matrix.part }}
+          path: build/tests/catch2-unit-tests-${{ matrix.part }}.xml
+          retention-days: 3
       - name: HDF5 ENOSPC and writing test
         if: always() && matrix.part == 1
         run: |
@@ -897,6 +946,27 @@ jobs:
           sed -n '/  Result  /,/  Wall time  /p' output.txt > result.txt
           echo "::notice title=${{ matrix.artifact }}::$(sed 's/$/%0A/' result.txt | tr -d '\r\n')"
           grep -E 'Space group +P 4[13] 21 2' result.txt
+
+  # One table for all, on the page of the run. A failed test has already failed its own job
+  test-results:
+    name: Test results
+    needs: [linux, linux-nocuda, windows, windows-arm64, macos, install, install-aarch64, unit-tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: catch2-*
+          path: catch2
+          merge-multiple: true
+      - name: Table
+        run: python3 tools/ci/test_results.py catch2/*.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: catch2/
+          retention-days: 30
 
   # A file that is missing or has another name shows here, not on the day of the release
   release-files:

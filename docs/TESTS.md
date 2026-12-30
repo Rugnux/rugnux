@@ -16,6 +16,9 @@ the compiler or the standard library (bitshuffle/LZ4, HDF5 read-back, CBF parsin
 indexing, gemmi MTZ/CIF). It is built in every configuration, the viewer- and rugnux-only ones included
 (`make jfjoch_portable_test`), and is what the macOS and Windows CI jobs run.
 
+In CI every Catch2 run also leaves a JUnit report. The job "Test results" puts them in one table on the page of the run, with
+the failed checks and the slowest cases, and keeps the reports for 30 days (artifact `test-results`; `catch2` on Gitea).
+
 `jfjoch_gpu_test` holds every case that needs a CUDA card: each GPU engine given the same input as its CPU
 counterpart, and the behaviour of the card's memory and streams. Without a usable card they are skipped. Run
 it in two parts, as the cases tagged `[fills-card]` take all the memory of the card:

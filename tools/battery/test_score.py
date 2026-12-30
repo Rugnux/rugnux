@@ -211,6 +211,17 @@ class Crashes(unittest.TestCase):
         r = score.judge(entry(expect="no_lattice"), {}, "crash: killed by signal 11")
         self.assertEqual(r["verdict"], "crash")
 
+    def test_a_run_that_did_not_end_well_fails_even_a_correct_answer(self):
+        for note, cause in (("timeout", "timeout"), ("exit 1: cannot write p.mtz", "error")):
+            r = score.judge(entry(), report("P 32", 145, TRIGONAL), note)
+            self.assertEqual((r["verdict"], r["cause"]), ("fail", cause))
+            self.assertEqual(score.judge_refine({"REFINE": "PERFORMED"}, note)["verdict"], "fail")
+
+    def test_a_no_crystal_control_passes_only_when_rugnux_says_so(self):
+        for note, verdict in (("exit 1: No crystal lattice found: few spots", "pass"), ("no input", "not_run"),
+                              ("timeout", "fail"), ("exit 1: Error reading input", "fail")):
+            self.assertEqual(score.judge(entry(expect="no_lattice"), {}, note)["verdict"], verdict)
+
     def test_what_is_a_crash(self):
         self.assertIn("unspecified launch failure",
                       self.log("[t] [rugnux] [error] Processing failed: CUDA (GPU) error "

@@ -184,7 +184,7 @@ def file_problems(wd, rep):
         n = np.bincount(np.searchsorted(np.sort(model_check.hkl_key(hkl)), model_check.hkl_key(in_asu)),
                         minlength=len(hkl))
         sorted_i = i[np.argsort(model_check.hkl_key(hkl))]
-        if np.corrcoef(mean[n > 0] / n[n > 0], sorted_i[n > 0])[0, 1] < 0.999:
+        if not np.corrcoef(mean[n > 0] / n[n > 0], sorted_i[n > 0])[0, 1] >= 0.999:     # nan when all are equal
             out.append("p.hkl holds other intensities than p.mtz")
     return out
 
@@ -518,7 +518,7 @@ def run_cli(binary, run_dir, master, extra, timeout):
                     t0 = time.time()
                 rc = proc.wait(timeout=c.get("seconds", timeout))
             except subprocess.TimeoutExpired:
-                rc = "none: it did not end"
+                rc = None
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -528,7 +528,9 @@ def run_cli(binary, run_dir, master, extra, timeout):
         text = " ".join(re.sub(r"\n\d\d:\d\d:\d\d\.\d+ ", " ", text).split())
         files = sorted(f for f in os.listdir(wd) if f.startswith("p") and f != "p_log.txt")
         why = []
-        if (rc != 0) != c["fails"]:
+        if rc is None:
+            why.append("did not end")
+        elif (rc != 0) != c["fails"]:
             why.append(f"exit {rc}")
         if c["says"] not in text:
             why.append(f"does not say '{c['says']}'")
@@ -536,7 +538,7 @@ def run_cli(binary, run_dir, master, extra, timeout):
             why.append("wrote " + (" ".join(files) or "nothing"))
         for name, shape in c.get("datasets", {}).items():
             why += dataset_problems(os.path.join(wd, "p_process.h5"), name, shape)
-        if score.crash_note(rc if isinstance(rc, int) else None, wd):
+        if score.crash_note(rc, wd):
             why.append(score.crash_note(rc, wd))
         out.append({"kind": "right", "check": c["name"], "ok": not why, "got": "; ".join(why) or f"exit {rc}",
                     "want": f"exit {'not 0' if c['fails'] else '0'}, '{c['says']}', "

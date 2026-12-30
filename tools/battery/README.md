@@ -298,7 +298,8 @@ defect, not a property of the data; a planned fallback such as a buffer that did
 `terminate called`, `Segmentation fault`, or a compute-sanitizer `ERROR SUMMARY` that is not zero
 (`score.crash_note`). It is decided before anything else: a crash fails the set whatever its
 report says, a no-crystal control included (their normal `No crystal lattice found`, exit 1, is not
-a crash). A crash counts as a failure in every pass rate, gets its own `CRASHED` section at the top
+a crash). A timeout, and an exit other than 0 except that one of a control, fail the set too, with or without
+a report. A crash counts as a failure in every pass rate, gets its own `CRASHED` section at the top
 of the report, and is read again from the log when an older run is reported or compared, so an old
 run's crash shows as one too.
 
@@ -910,7 +911,7 @@ was run `--unforced`), so its forced XDS-arm rows are left out the same way.
 |---|---|
 | `set`, `arm`, `tags`, `input`, `cmd` | the set's id, arm, population tags, input file, and the exact command that ran |
 | `verdict` | `pass`, `fail`, `crash` (see Crashes above), `unscored` (no reference, or a question the data could not answer) or `not_run` (input missing) |
-| `cause` | why it failed: `crash` (verdict `crash`), `error` (an exit without a lattice that is none of the others), `reader`, `indexing`, `timeout`, `lattice_halved`, `lattice_doubled`, `lattice_other`, `sym_under`, `sym_over`, `sym_screw`, `sym_other`, `false_lattice`; or `no_reference` / `no_input` / `reference_problem` / `screw_undetermined`; or, on a pass, `accepted_alternative` or `indistinguishable_alternative` |
+| `cause` | why it failed: `crash` (verdict `crash`), `error` (an exit other than 0 that is none of the others), `reader`, `indexing`, `timeout`, `lattice_halved`, `lattice_doubled`, `lattice_other`, `sym_under`, `sym_over`, `sym_screw`, `sym_other`, `false_lattice`; or `no_reference` / `no_input` / `reference_problem` / `screw_undetermined`; or, on a pass, `accepted_alternative` or `indistinguishable_alternative` |
 | `accepted_alt`, `accepted_alt_why` | the alternative reference the answer matched and the reason the row accepts it, on a row that passed that way; null otherwise |
 | `reason` | one line for a human |
 | `sgno`, `sg`, `pg` / `sgno_ref`, `sg_ref`, `pg_ref` | space group number and name, and point group: ours (the data's own determination) / the reference's |

@@ -5,7 +5,7 @@
 
 One dataset, one verdict, one cause, decided in this order: did it crash -> did it run -> is the
 lattice right -> is the symmetry right. A crash is its own verdict and fails the set whatever its
-report says, a no-crystal control included. Data quality is not scored: it is reported for a human to judge. The order matters:
+report says, a no-crystal control included; so do a timeout and an exit other than 0. Data quality is not scored: it is reported for a human to judge. The order matters:
 a halved axis also makes the screw along it unobservable, and counting that row twice would hide
 the defect that cost the reflections.
 
@@ -264,10 +264,10 @@ def judge_refine(rep, run_note):
         r.update(verdict="crash", cause="crash", reason=run_note[len("crash: "):])
     elif run_note == "no input":
         r.update(verdict="not_run", cause="no_input", reason="coordinates or structure factors could not be fetched")
-    elif rep.get("REFINE") == "PERFORMED":
+    elif rep.get("REFINE") == "PERFORMED" and not run_note:
         r.update(verdict="pass", cause=None, reason="")
     else:
-        r.update(verdict="fail", cause="refinement", reason=rep.get("REFINE_REASON") or run_note or "no report")
+        r.update(verdict="fail", cause="refinement", reason=run_note or rep.get("REFINE_REASON") or "no report")
     return r
 
 
@@ -384,23 +384,27 @@ def judge(entry, rep, run_note):
 
     if run_note.startswith("crash: "):
         return verdict("crash", "crash", run_note[len("crash: "):])
+    if run_note == "no input":
+        return verdict("not_run", "no_input", "input file not found")
+    if run_note == "timeout":              # also when it wrote its report first
+        return verdict("fail", "timeout", "timed out")
     have_lattice = r["sgno"] is not None and r["cell"] is not None
     if entry.get("expect") == "no_lattice":
         # a no-crystal control: the right answer is to refuse
         if have_lattice:
             return verdict("fail", "false_lattice",
                            f"reported a lattice ({r['sg']}) on a set with no crystal")
+        if run_note and "No crystal lattice found" not in run_note:
+            return verdict("fail", "error", run_note)
         return verdict("pass", None, "no lattice reported, as expected")
     if not have_lattice:
-        if run_note == "no input":
-            return verdict("not_run", "no_input", "input file not found")
-        if run_note == "timeout":
-            return verdict("fail", "timeout", "timed out")
         if re.search(r"Error reading input|Cannot open", run_note):
             return verdict("fail", "reader", run_note)
         if re.search(r"index|lattice", run_note, re.I):
             return verdict("fail", "indexing", run_note)
         return verdict("fail", "error", run_note or "no lattice in the report")
+    if run_note:
+        return verdict("fail", "error", run_note)
     if not ref.get("sgno") or not ref.get("cell"):
         return verdict("unscored", "no_reference", "no reference to score against")
     if entry.get("unscored"):              # a reference known to be wrong: run, but do not score
@@ -524,7 +528,7 @@ def judge_sweeps(entry, rep, log_path, row):
            else ",".join(str(x) for x in expect)}
     if expect == "refused":
         refused = os.path.exists(log_path) and "not processed together" in open(log_path, errors="replace").read()
-        if refused:
+        if refused and row.get("cause") != "timeout":
             return dict(out, verdict="pass", cause="refused_as_expected",
                         reason="the sweeps are refused as one dataset, as expected")
         return dict(out, verdict="fail", cause="sweeps_joined",
