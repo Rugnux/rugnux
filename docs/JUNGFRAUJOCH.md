@@ -1,5 +1,11 @@
 # Jungfraujoch: data acquisition
 
+```{image} jfjoch.png
+:alt: The Jungfraujoch logo
+:width: 150px
+:class: jfj-on-snow
+```
+
 Jungfraujoch is the data-acquisition and real-time analysis system for the PSI **JUNGFRAU** and
 **EIGER** detectors, and, through their detector control unit, for DECTRIS detectors. It takes
 the detector's frames at the full frame rate, builds and analyses the images on the fly, and

@@ -871,10 +871,10 @@ endif()
 # The Sphinx HTML documentation, shipped with rugnux: its usage points at
 # share/doc/jfjoch_rugnux/html/RUGNUX_CLI.html in the release archive. Never part of the default
 # build - `make rugnux_docs` builds it in a venv of its own from docs/requirements.txt (so it needs
-# Python 3.10+ and pip's network, not an installed Sphinx), and the OPTIONAL install rule ships
+# Python 3.12+ and pip's network, not an installed Sphinx), and the OPTIONAL install rule ships
 # whatever it left in the build tree; without it the packages are made as before, with no HTML.
 SET(JFJOCH_DOCS_HTML_DIR ${CMAKE_BINARY_DIR}/docs_html)
-FIND_PACKAGE(Python3 3.10 COMPONENTS Interpreter)
+FIND_PACKAGE(Python3 3.12 COMPONENTS Interpreter)
 IF (Python3_FOUND)
     IF (WIN32)
         SET(_docs_python ${CMAKE_BINARY_DIR}/docs_venv/Scripts/python.exe)
@@ -888,7 +888,7 @@ IF (Python3_FOUND)
                     ${CMAKE_SOURCE_DIR}/docs ${JFJOCH_DOCS_HTML_DIR}
             COMMENT "Building the HTML documentation into ${JFJOCH_DOCS_HTML_DIR}")
 ELSE()
-    MESSAGE(STATUS "No Python 3.10 or newer: no rugnux_docs target, rugnux is packaged without the HTML documentation")
+    MESSAGE(STATUS "No Python 3.12 or newer: no rugnux_docs target, rugnux is packaged without the HTML documentation")
 ENDIF()
 INSTALL(DIRECTORY ${JFJOCH_DOCS_HTML_DIR}/ DESTINATION share/doc/jfjoch_rugnux/html COMPONENT rugnux
         OPTIONAL PATTERN ".buildinfo" EXCLUDE)

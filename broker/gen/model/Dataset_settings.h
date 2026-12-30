@@ -93,7 +93,7 @@ public:
     float getBeamXPxl() const;
     void setBeamXPxl(float const value);
     /// <summary>
-    /// /entry/detector/beam_center_y in NXmx Beam center in X direction [pixels] 
+    /// /entry/detector/beam_center_y in NXmx Beam center in Y direction [pixels] 
     /// </summary>
     float getBeamYPxl() const;
     void setBeamYPxl(float const value);
@@ -199,7 +199,7 @@ public:
     bool imageAppendixIsSet() const;
     void unsetImage_appendix();
     /// <summary>
-    /// Rate at which non-indexed images are accepted to be forwarded to writer.  Value of 1.0 (default) means that all images are written. Values below zero mean that non-indexed images will be accepted with a given probability. 
+    /// Rate at which non-indexed images are accepted to be forwarded to writer.  Value of 1.0 (default) means that all images are written. Values below 1.0 mean that non-indexed images will be accepted with a given probability. 
     /// </summary>
     float getDataReductionFactorSerialmx() const;
     void setDataReductionFactorSerialmx(float const value);

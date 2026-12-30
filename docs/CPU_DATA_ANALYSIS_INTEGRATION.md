@@ -2,12 +2,6 @@
 
 Part of the [CPU/GPU data-analysis reference](CPU_DATA_ANALYSIS.md); the section numbers are continuous across its parts. The programs and papers behind each section's methods are credited in [Acknowledgements](ACKNOWLEDGEMENT.md#crystallographic-methods-adopted-from-other-packages).
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
-
 ## 8. Reflection prediction
 
 Jungfraujoch predicts reflection positions for integration by enumerating Miller indices within a resolution cutoff and accepting those that satisfy a diffraction condition model.

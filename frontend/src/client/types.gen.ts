@@ -183,7 +183,7 @@ export type dataset_settings = {
     beam_x_pxl: number;
     /**
      * /entry/detector/beam_center_y in NXmx
-     * Beam center in X direction [pixels]
+     * Beam center in Y direction [pixels]
      *
      */
     beam_y_pxl: number;
@@ -273,7 +273,7 @@ export type dataset_settings = {
     /**
      * Rate at which non-indexed images are accepted to be forwarded to writer.
      * Value of 1.0 (default) means that all images are written.
-     * Values below zero mean that non-indexed images will be accepted with a given probability.
+     * Values below 1.0 mean that non-indexed images will be accepted with a given probability.
      *
      */
     data_reduction_factor_serialmx?: number;
@@ -2697,7 +2697,7 @@ export type dataset_settingsWritable = {
     beam_x_pxl: number;
     /**
      * /entry/detector/beam_center_y in NXmx
-     * Beam center in X direction [pixels]
+     * Beam center in Y direction [pixels]
      *
      */
     beam_y_pxl: number;
@@ -2787,7 +2787,7 @@ export type dataset_settingsWritable = {
     /**
      * Rate at which non-indexed images are accepted to be forwarded to writer.
      * Value of 1.0 (default) means that all images are written.
-     * Values below zero mean that non-indexed images will be accepted with a given probability.
+     * Values below 1.0 mean that non-indexed images will be accepted with a given probability.
      *
      */
     data_reduction_factor_serialmx?: number;

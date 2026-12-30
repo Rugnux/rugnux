@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The host side of the card - FPGAAcquisitionDevice and its AcquisitionCounters - on the mock of the card: what
-// arrived, where it went, delays, the end of the data collection. The card itself is compared with the mock in
-// MockAcquisitionDeviceTest.cpp.
+// arrived, where it went, delays, the end of the data collection. The card itself is not compared with the mock in
+// this tree.
 
 #include <map>
 #include <catch2/catch_all.hpp>

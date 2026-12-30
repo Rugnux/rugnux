@@ -13,11 +13,6 @@ writer (running, republishing, file finalisation) is described in
 [CBOR messages](CBOR.md); fields below frequently correspond one-to-one to CBOR message fields, and
 that document is a useful companion for their meaning.
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## 1. Motivation: derived metadata and FAIR data
 
 The goal of Jungfraujoch is not only to store high-throughput datasets efficiently, but to keep

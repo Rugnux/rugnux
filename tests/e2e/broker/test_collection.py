@@ -16,6 +16,7 @@ import zmq
 from PIL import Image
 
 import jfjoch_client as jf
+from api_definition import OPERATIONS
 from harness import SMALL_DETECTOR, dataset
 from images import HC, assemble, cbor_array, random_module_images, read_tiff, write_tiff
 
@@ -443,3 +444,10 @@ def test_status_of_a_cleared_buffer(broker):
     broker.collect(file_prefix="run", images_per_trigger=1)
     broker.api.image_buffer_clear_post()
     assert not broker.api.image_buffer_status_get().image_numbers
+
+
+def test_the_example_of_the_api_definition_is_accepted(broker):
+    example = OPERATIONS["POST", "/start"]["requestBody"]["content"]["application/json"]["example"]
+    response = broker.raw("POST", "/start", example | {"images_per_trigger": 2})
+    assert response.status == 200, response.data
+    broker.api.wait_till_done_post(timeout=30)

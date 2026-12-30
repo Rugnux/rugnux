@@ -262,7 +262,7 @@ placement too - read back with `--module-placement` and taken by the broker's `/
 
 #### Module placement file (`<prefix>_module_placement.json`)
 
-```json
+```js
 {
   "module_placement": [
     {"x0": 0, "y0": 1023, "fast_axis": "Xp", "slow_axis": "Yn",

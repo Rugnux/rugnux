@@ -1,10 +1,5 @@
 # The results report
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 `<prefix>_report.txt` records **what the run determined**, next to the reflection files. It is
 written on every `--mode mx` and `--mode scale` run that has an output prefix — there is no option
 to enable or disable it. Two cases follow from that:

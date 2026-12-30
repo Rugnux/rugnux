@@ -3,9 +3,8 @@
 
 #pragma once
 
-// What the FPGA card writes, precalculated on the CPU for the tests on MockAcquisitionDevice. It does not matter how
-// it is calculated here: that the mock gives the host what the card gives is checked against the HLS simulation in
-// MockAcquisitionDeviceTest.cpp.
+// What the FPGA card writes, precalculated on the CPU for the tests on MockAcquisitionDevice. No test in this tree
+// compares it with what a card or the HLS simulation gives.
 
 #include "CheckImageOutput.h"
 #include "../acquisition_device/AcquisitionDeviceGroup.h"

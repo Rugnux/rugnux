@@ -35,11 +35,11 @@ Method | HTTP request | Description
 [**config_rugnux_put**](DefaultApi.md#config_rugnux_put) | **PUT** /config/rugnux | Change rugnux live mode settings
 [**config_select_detector_get**](DefaultApi.md#config_select_detector_get) | **GET** /config/select_detector | List available detectors
 [**config_select_detector_put**](DefaultApi.md#config_select_detector_put) | **PUT** /config/select_detector | Select detector
-[**config_spot_finding_get**](DefaultApi.md#config_spot_finding_get) | **GET** /config/spot_finding | Get data processing configuration
+[**config_spot_finding_get**](DefaultApi.md#config_spot_finding_get) | **GET** /config/spot_finding | Get spot finding configuration
 [**config_spot_finding_put**](DefaultApi.md#config_spot_finding_put) | **PUT** /config/spot_finding | Configure spot finding
-[**config_user_mask_get**](DefaultApi.md#config_user_mask_get) | **GET** /config/user_mask | Detector must be Initialized. Get user mask of the detector (binary) 
+[**config_user_mask_get**](DefaultApi.md#config_user_mask_get) | **GET** /config/user_mask | Get user mask of the detector (binary)
 [**config_user_mask_put**](DefaultApi.md#config_user_mask_put) | **PUT** /config/user_mask | Upload user mask of the detector (binary)
-[**config_user_mask_tiff_get**](DefaultApi.md#config_user_mask_tiff_get) | **GET** /config/user_mask.tiff | Detector must be Initialized. Get user mask of the detector (TIFF) 
+[**config_user_mask_tiff_get**](DefaultApi.md#config_user_mask_tiff_get) | **GET** /config/user_mask.tiff | Get user mask of the detector (TIFF)
 [**config_user_mask_tiff_put**](DefaultApi.md#config_user_mask_tiff_put) | **PUT** /config/user_mask.tiff | Upload user mask of the detector
 [**config_zeromq_metadata_get**](DefaultApi.md#config_zeromq_metadata_get) | **GET** /config/zeromq_metadata | Get ZeroMQ metadata socket settings
 [**config_zeromq_metadata_put**](DefaultApi.md#config_zeromq_metadata_put) | **PUT** /config/zeromq_metadata | Set ZeroMQ metadata settings
@@ -58,7 +58,7 @@ Method | HTTP request | Description
 [**initialize_post**](DefaultApi.md#initialize_post) | **POST** /initialize | Initialize detector and data acquisition
 [**pedestal_post**](DefaultApi.md#pedestal_post) | **POST** /pedestal | Collect dark current for the detector
 [**preview_pedestal_tiff_get**](DefaultApi.md#preview_pedestal_tiff_get) | **GET** /preview/pedestal.tiff | Get pedestal in TIFF format
-[**preview_plot_bin_get**](DefaultApi.md#preview_plot_bin_get) | **GET** /preview/plot.bin | Generate 1D plot from Jungfraujoch and send in raw binary format. Data are provided as (32-bit) float binary array. This format doesn&#39;t transmit information about X-axis, only values, so it is of limited use for azimuthal integration. 
+[**preview_plot_bin_get**](DefaultApi.md#preview_plot_bin_get) | **GET** /preview/plot.bin | Generate 1D plot in raw binary format
 [**preview_plot_get**](DefaultApi.md#preview_plot_get) | **GET** /preview/plot | Generate 1D plot from Jungfraujoch
 [**result_scan_get**](DefaultApi.md#result_scan_get) | **GET** /result/scan | Get full scan result
 [**rugnux_clear_post**](DefaultApi.md#rugnux_clear_post) | **POST** /rugnux/clear | Clear the live rugnux result of the last collection
@@ -418,6 +418,8 @@ No authorization required
 > DarkMaskSettings config_dark_mask_get()
 
 Get settings for dark data collection to calculate mask
+
+Can be done anytime
 
 ### Example
 
@@ -1621,6 +1623,8 @@ No authorization required
 
 Get ROI definitions
 
+Can be done anytime
+
 ### Example
 
 
@@ -1682,6 +1686,10 @@ No authorization required
 > config_roi_put(roi_definitions=roi_definitions)
 
 Upload ROI definitions
+
+Boxes, circles and azimuthal sectors in which the pixels of every image are summed. The list replaces the present
+one; each region needs a name of its own. This can only be done when no data collection is running.
+
 
 ### Example
 
@@ -2017,7 +2025,7 @@ No authorization required
 
 List available detectors
 
-Configured detectors that can be selected by used
+Configured detectors that can be selected by user
 
 ### Example
 
@@ -2150,7 +2158,7 @@ No authorization required
 # **config_spot_finding_get**
 > SpotFindingSettings config_spot_finding_get()
 
-Get data processing configuration
+Get spot finding configuration
 
 Can be done anytime
 
@@ -2176,7 +2184,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     api_instance = jfjoch_client.DefaultApi(api_client)
 
     try:
-        # Get data processing configuration
+        # Get spot finding configuration
         api_response = api_instance.config_spot_finding_get()
         print("The response of DefaultApi->config_spot_finding_get:\n")
         pprint(api_response)
@@ -2281,9 +2289,11 @@ No authorization required
 # **config_user_mask_get**
 > bytes config_user_mask_get()
 
-Detector must be Initialized. Get user mask of the detector (binary) 
+Get user mask of the detector (binary)
 
+Detector must be Initialized.
 Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
+
 
 ### Example
 
@@ -2306,7 +2316,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     api_instance = jfjoch_client.DefaultApi(api_client)
 
     try:
-        # Detector must be Initialized. Get user mask of the detector (binary) 
+        # Get user mask of the detector (binary)
         api_response = api_instance.config_user_mask_get()
         print("The response of DefaultApi->config_user_mask_get:\n")
         pprint(api_response)
@@ -2418,9 +2428,11 @@ No authorization required
 # **config_user_mask_tiff_get**
 > bytes config_user_mask_tiff_get()
 
-Detector must be Initialized. Get user mask of the detector (TIFF) 
+Get user mask of the detector (TIFF)
 
+Detector must be Initialized.
 Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
+
 
 ### Example
 
@@ -2443,7 +2455,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     api_instance = jfjoch_client.DefaultApi(api_client)
 
     try:
-        # Detector must be Initialized. Get user mask of the detector (TIFF) 
+        # Get user mask of the detector (TIFF)
         api_response = api_instance.config_user_mask_tiff_get()
         print("The response of DefaultApi->config_user_mask_tiff_get:\n")
         pprint(api_response)
@@ -2557,6 +2569,8 @@ No authorization required
 > ZeromqMetadataSettings config_zeromq_metadata_get()
 
 Get ZeroMQ metadata socket settings
+
+Can be done anytime
 
 ### Example
 
@@ -2690,6 +2704,8 @@ No authorization required
 > ZeromqPreviewSettings config_zeromq_preview_get()
 
 Get ZeroMQ preview settings
+
+Can be done anytime
 
 ### Example
 
@@ -2956,6 +2972,10 @@ No authorization required
 
 Get status of FPGA devices
 
+One entry for each FPGA card: temperatures, power, network link, packet counters and firmware version.
+Can be done anytime.
+
+
 ### Example
 
 
@@ -3160,6 +3180,10 @@ Name | Type | Description  | Notes
 
 Get preview image in JPEG format using custom settings
 
+An image of the current or the last data collection drawn for the eye, with colour scale, spots, predictions, regions of
+interest and a resolution ring as asked for in the parameters.
+
+
 ### Example
 
 * Bearer Authentication (bearerAuth):
@@ -3258,6 +3282,8 @@ Name | Type | Description  | Notes
 > bytes image_buffer_image_tiff_get(id=id)
 
 Get preview image in TIFF format
+
+The pixel values of an image of the current or the last data collection.
 
 ### Example
 
@@ -3480,6 +3506,10 @@ No authorization required
 
 Get status of image pusher
 
+How the images leave the broker - ZeroMQ, TCP/IP or HDF5 files written directly - how many writers are connected,
+and how many images were written. Can be done anytime.
+
+
 ### Example
 
 
@@ -3683,6 +3713,10 @@ No authorization required
 
 Get pedestal in TIFF format
 
+Pedestal of a gain level and storage cell of a JUNGFRAU detector, all modules one below the other in the geometry of
+the read-out. Must be in `Idle` state.
+
+
 ### Example
 
 
@@ -3750,7 +3784,11 @@ No authorization required
 # **preview_plot_bin_get**
 > bytes preview_plot_bin_get(type, roi=roi)
 
-Generate 1D plot from Jungfraujoch and send in raw binary format. Data are provided as (32-bit) float binary array. This format doesn't transmit information about X-axis, only values, so it is of limited use for azimuthal integration. 
+Generate 1D plot in raw binary format
+
+The same values as `/preview/plot`, as an array of 32-bit floats.
+This format doesn't transmit information about X-axis, only values, so it is of limited use for azimuthal integration.
+
 
 ### Example
 
@@ -3785,7 +3823,7 @@ with jfjoch_client.ApiClient(configuration) as api_client:
     roi = 'roi_example' # str | Name of ROI for which plot is requested (optional)
 
     try:
-        # Generate 1D plot from Jungfraujoch and send in raw binary format. Data are provided as (32-bit) float binary array. This format doesn't transmit information about X-axis, only values, so it is of limited use for azimuthal integration. 
+        # Generate 1D plot in raw binary format
         api_response = api_instance.preview_plot_bin_get(type, roi=roi)
         print("The response of DefaultApi->preview_plot_bin_get:\n")
         pprint(api_response)
@@ -3830,6 +3868,10 @@ Name | Type | Description  | Notes
 > Plots preview_plot_get(type, binning=binning, fill=fill, experimental_coord=experimental_coord, azint_unit=azint_unit)
 
 Generate 1D plot from Jungfraujoch
+
+Values of one quantity along the current or the last data collection, such as spot count, indexing rate or background,
+or the azimuthal integration profile. The plots grow while images arrive.
+
 
 ### Example
 
@@ -3916,6 +3958,10 @@ Name | Type | Description  | Notes
 > ScanResult result_scan_get()
 
 Get full scan result
+
+What was found on each image of the last data collection: spots, indexing, background, unit cell, resolution and more, one
+entry per image, with the position in the grid for a grid scan. Can only be done when no data collection is running.
+
 
 ### Example
 
@@ -4333,7 +4379,7 @@ configuration = jfjoch_client.Configuration(
 with jfjoch_client.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = jfjoch_client.DefaultApi(api_client)
-    dataset_settings = jfjoch_client.DatasetSettings() # DatasetSettings |  (optional)
+    dataset_settings = {"file_prefix":"lysozyme_run1","images_per_trigger":1800,"image_time_us":10000,"beam_x_pxl":1024.5,"beam_y_pxl":1088.2,"detector_distance_mm":120,"incident_energy_keV":12.4,"goniometer":{"name":"omega","start":0,"step":0.1,"vector":[1,0,0]},"unit_cell":{"a":79,"b":79,"c":38,"alpha":90,"beta":90,"gamma":90},"space_group_number":96,"sample_name":"lysozyme"} # DatasetSettings |  (optional)
 
     try:
         # Start detector
@@ -4659,7 +4705,7 @@ No authorization required
 
 Send soft trigger to the detector
 
-Generate soft trigger
+Sends one trigger to the detector by software, in place of a TTL pulse, while a data collection waits for one.
 
 ### Example
 
@@ -4719,6 +4765,8 @@ No authorization required
 > str version_get()
 
 Get Jungfraujoch version of jfjoch_broker
+
+Can be done anytime
 
 ### Example
 

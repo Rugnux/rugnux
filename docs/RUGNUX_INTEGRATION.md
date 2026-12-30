@@ -3,11 +3,6 @@
 What the reflection files promise to a reading program, and the minimum commands that get each
 downstream suite running on Rugnux output.
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## Reflection-file conventions
 
 **mmCIF.** Standard items carry their standard meanings — `_refln.intensity_meas` / `_intensity_sigma`,

@@ -39,10 +39,18 @@ jobs:
         run: |
           apt-get update
           apt-get -y install python3-venv default-jre-headless python3-setuptools python3-wheel xxd
-      - name: Build documentation
+      # The tests of the battery's own scorer and of the limits of the end-to-end test, and its manifests against the
+      # pages that describe their datasets. No data and no rugnux needed
+      - name: Tests of the battery's scorer
         run: |
-          bash make_doc.sh
-          rm -rf public/.doctrees
+          python3 -m venv /tmp/bvenv
+          /tmp/bvenv/bin/pip install -q gemmi numpy h5py
+          cd tools/battery
+          /tmp/bvenv/bin/python test_score.py
+          /tmp/bvenv/bin/python test_e2e.py
+          /tmp/bvenv/bin/python doc_check.py
+      - name: Build documentation
+        run: bash make_doc.sh
       # What `make frontend` does, with the documentation built above
       - name: Build web frontend
         run: |
@@ -147,7 +155,7 @@ jobs:
           tar czf linux-tests.tgz build/tools/jfjoch_hdf5_test \
             build/tests/{jfjoch_test,jfjoch_plugin_test_files,jfjoch_hdf5_enospc_test,enospc_shim.so} build/xds-plugin/libjfjoch_xds_plugin.so* \
             build/detector_control/libjfjoch_sls*.so \
-            tests/test_data/compression_benchmark.h5 tests/crystfel/jf4m.geom
+            tests/test_data/compression_benchmark.h5 tests/crystfel/jf4m.geom tools/ci/check_driver_package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
@@ -175,6 +183,11 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DJFJOCH_VIEWER_BUILD=ON
           ninja -C build
+      # As docs/DEPLOYMENT.md gives it for a machine that only writes files
+      - name: Build the writer alone
+        run: |
+          cmake -G Ninja -S . -B build-writer -DCMAKE_BUILD_TYPE=Release -DJFJOCH_WRITER_ONLY=ON
+          ninja -C build-writer jfjoch_writer
       - name: Portable tests
         run: |
           cd build/tests
@@ -338,7 +351,11 @@ jobs:
           call ci-tools\env.cmd
           cmake --build build --target package || exit /b 1
           dir build\*win-arm64.exe build\*win-arm64.zip
-          cmake -E tar tf build\rugnux-*.zip | findstr /I msvcp140.dll
+      - name: The Visual C++ runtime is in the zip
+        run: |
+          cmake -E tar tf build/rugnux-*.zip > names.txt   # cmd does not expand the *
+          cat names.txt
+          grep -i msvcp140.dll names.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-arm64
@@ -412,7 +429,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['rockylinux/rockylinux:9', 'ubuntu:22.04']
+        image: ['rockylinux/rockylinux:8', 'rockylinux/rockylinux:9', 'ubuntu:22.04']
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -421,10 +438,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: linux-tests
-      # Not the driver, which needs dkms and the headers of a kernel
       - name: Install
         run: |
-          rm packages/jfjoch-driver-dkms*
+          mkdir driver && mv packages/jfjoch-driver-dkms* driver
           if command -v apt-get; then
             apt-get update
             apt-get -y install --no-install-recommends ./packages/*.deb xvfb xauth
@@ -447,6 +463,8 @@ jobs:
           tar xzf linux-tests.tgz
           cd build/tests
           ./jfjoch_test "[portable]"
+      - name: Install the driver and compile it with dkms
+        run: tools/ci/check_driver_package.sh "$PWD/driver"
 
   # What the cross compiler made, on a real ARM64 machine
   install-aarch64:
@@ -513,7 +531,7 @@ jobs:
           # The stand-in for a DECTRIS detector listens on port 80, in a network of its own
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Broker tests
-        run: WORK=$PWD/broker-test tests/e2e/broker/run.sh "$(command -v jfjoch_broker)" "$(command -v jfjoch_writer)"
+        run: WORK=$PWD/broker-test JFJOCH_FRONTEND=/usr/share/jfjoch/frontend tests/e2e/broker/run.sh "$(command -v jfjoch_broker)" "$(command -v jfjoch_writer)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -521,6 +539,7 @@ jobs:
           path: |
             broker-test/junit.xml
             broker-test/tests/**/*.log
+            broker-test/tests/**/page.png
           retention-days: 3
 
   # Durin and our own XDS plugin return what the writer wrote; without XDS
@@ -824,7 +843,9 @@ jobs:
         run: |
           tar xzf linux-tests.tgz
           cd build/tests
-          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=report.xml
+          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=report.xml | tee test.log
+          # Without the dataset of LFS the cases that need it are skipped, and a skip does not fail
+          grep -q "rotation=yes" test.log
       # The names of the failed cases and the time, on the page of the run
       - name: Summary
         if: always()
@@ -877,13 +898,30 @@ jobs:
           echo "::notice title=${{ matrix.artifact }}::$(sed 's/$/%0A/' result.txt | tr -d '\r\n')"
           grep -E 'Space group +P 4[13] 21 2' result.txt
 
+  # A file that is missing or has another name shows here, not on the day of the release
+  release-files:
+    name: check:release-files
+    needs: [linux, linux-aarch64, windows, windows-arm64, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+          pattern: '{linux,linux-aarch64,windows,windows-arm64,macos}'
+      - name: Every file of a release is there
+        run: |
+          tools/ci/release_notes.sh "$(cat VERSION)" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" artifacts > notes.md
+          ls -l artifacts/*
+
   # ---- Release -------------------------------------------------------------------------------------
   # A version 0.0.x is a test of the release itself: delete the release and its tag by hand afterwards
   # Only from main. The environment "release" holds the same limit in the repository settings, where no
   # branch can change it, and asks for the confirmation
   publish:
     name: Publish release
-    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, windows-arm64, macos, install, install-aarch64, dials, broker, durin, rugnux-e2e, rugnux-gpu, viewer, viewer-windows, unit-tests, rugnux]
+    needs: [release-files, prerequisites, linux, linux-nocuda, linux-aarch64, windows, windows-arm64, macos, install, install-aarch64, dials, broker, durin, rugnux-e2e, rugnux-gpu, viewer, viewer-windows, unit-tests, rugnux]
     # rugnux-gpu may be skipped, but nothing may fail
     if: ${{ !failure() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.create_release && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

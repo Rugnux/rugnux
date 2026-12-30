@@ -12,11 +12,6 @@ is then processed as **one run**: one geometry, one mask, one integration and on
 against the merge of all of them. Only the final merge is done per group, and every group is merged with
 the same error model. The groups then differ by their frames only.
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## Running
 
 The description is a JSON file that also names the input files, so it is the whole input:
@@ -269,7 +264,7 @@ difference map - so a re-split gets the groups' models without a re-integration.
 
 The **reference** group (the dark state) is the one the description's top-level `reference` names:
 
-```json
+```js
 {
   "reference": "dark",
   "files": [ ... ]

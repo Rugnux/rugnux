@@ -5,7 +5,9 @@
 # Publishes the version in VERSION from the artifacts of a CI run: the Gitea release, the package repositories, the
 # Python clients and the documentation sites. Run by the "publish" job, which holds the tokens.
 #
-#   tools/ci/publish.sh <directory with the artifacts>
+#   tools/ci/publish.sh <directory with the artifacts> [--check]
+#
+# --check only looks whether every file is there, which CI does in every run.
 #
 # A version 0.0.x is a test of the release itself: it goes to Gitea only, and leaves pypi.org and the documentation
 # sites alone. Delete the release, its tag and the packages in Gitea by hand afterwards.
@@ -27,6 +29,8 @@ release=(
 )
 ls -l "${release[@]}" "$artifacts"/linux/*.rpm "$artifacts"/linux/*.deb "$artifacts"/prerequisites/python-clients/jfjoch_client-* \
     "$artifacts"/prerequisites/docs_html/index.html
+
+if [[ ${2:-} == --check ]]; then exit 0; fi
 
 python3 gitea_create_release.py
 for file in "${release[@]}"; do python3 gitea_upload_file.py "$file"; done

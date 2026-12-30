@@ -16,7 +16,7 @@ the end-to-end test (with `gemmi`, `numpy` and `h5py`). `doc_check.py` checks th
 against the pages that document their datasets - `open.json` and `multisweep.json` against
 [External test data](../../docs/EXTERNAL_TEST_DATA.md), `still_manifest.json` against its stills
 page, `inhouse.json` against the Arms table below - and exits non-zero on a mismatch (stdlib, no
-data): `cd tools/battery && python3 doc_check.py`.
+data): `cd tools/battery && python3 doc_check.py`. CI runs the three on every push.
 
 ## Arms
 
@@ -659,11 +659,11 @@ After a device fault, `journalctl -k | grep Xid` says which engine of the card f
 engine `CE`, or the graphics/compute engine for a kernel) and at what address - evidence the
 rugnux log, which names only the first thread to notice, does not have.
 
-**CI.** The `battery` job of `.gitea/workflows/build_and_test.yml` builds rugnux with the CI flags
-and runs the ci tier on every push, after that run's unit tests (they share the GPU), on the machine
+**CI.** The `battery` job of `.gitea/workflows/build_and_test.yml` takes the rugnux that the run built
+and runs the ci tier on every push, after that run's GPU tests (they share the GPU), on the machine
 that holds the data; by hand (Run workflow, `battery_subset`; empty: the full open + inhouse battery)
-any subset. A release run skips it. The job keeps report.md and the log as its artifact; its site
-config names no private arm.
+any subset. A release waits for it. The job keeps report.md, results.json, manifest.json and the log as its
+artifact; its site config names no private arm.
 
 **Full runs.** A run without `--only` or `--tier` takes the site lock (`flock`, non-blocking), so
 two full runs cannot overlap. Do not start one without the owner's go-ahead: it takes hours, and

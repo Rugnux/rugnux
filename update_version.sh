@@ -50,7 +50,7 @@ rm -rf python-client
 
 # The --git-* properties only end up as the source URL in the generated README/pyproject; they must
 # name the current repository (gitea.psi.ch/mx/jungfraujoch), not the retired git.psi.ch instance.
-java -jar openapi-generator-cli.jar generate -i broker/jfjoch_api.yaml -o python-client/ -g python --git-host=gitea.psi.ch --git-repo-id jungfraujoch --git-user-id mx --additional-properties=packageName=jfjoch_client,packageVersion=$VERSION
+java -jar openapi-generator-cli.jar generate -i broker/jfjoch_api.yaml -o python-client/ -g python --openapi-normalizer SET_TAGS_FOR_ALL_OPERATIONS=default --git-host=gitea.psi.ch --git-repo-id jungfraujoch --git-user-id mx --additional-properties=packageName=jfjoch_client,packageVersion=$VERSION
 # Only the models are used (the REST server is hand-written, broker/JFJochBrokerHttp.cpp), so only they are generated
 java -jar openapi-generator-cli.jar generate -i broker/jfjoch_api.yaml -o broker/gen -g cpp-pistache-server --global-property models,supportingFiles=Helpers.h:Helpers.cpp
 

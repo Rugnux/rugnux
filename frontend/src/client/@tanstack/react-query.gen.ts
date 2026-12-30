@@ -135,7 +135,7 @@ export const postWaitTillDoneMutation = (options?: Partial<Options<postWaitTillD
 /**
  * Send soft trigger to the detector
  *
- * Generate soft trigger
+ * Sends one trigger to the detector by software, in place of a TTL pulse, while a data collection waits for one.
  */
 export const postTriggerMutation = (options?: Partial<Options<postTriggerData>>): UseMutationOptions<unknown, DefaultError, Options<postTriggerData>> => {
     const mutationOptions: UseMutationOptions<unknown, DefaultError, Options<postTriggerData>> = {
@@ -521,7 +521,7 @@ export const postConfigImageFormatConversionMutation = (options?: Partial<Option
 export const getConfigSpotFindingQueryKey = (options?: Options<getConfigSpotFindingData>) => createQueryKey('getConfigSpotFinding', options);
 
 /**
- * Get data processing configuration
+ * Get spot finding configuration
  *
  * Can be done anytime
  */
@@ -645,7 +645,7 @@ export const getConfigSelectDetectorQueryKey = (options?: Options<getConfigSelec
 /**
  * List available detectors
  *
- * Configured detectors that can be selected by used
+ * Configured detectors that can be selected by user
  */
 export const getConfigSelectDetectorOptions = (options?: Options<getConfigSelectDetectorData>) => queryOptions<getConfigSelectDetectorResponse, DefaultError, getConfigSelectDetectorResponse, ReturnType<typeof getConfigSelectDetectorQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -861,6 +861,8 @@ export const getConfigZeromqPreviewQueryKey = (options?: Options<getConfigZeromq
 
 /**
  * Get ZeroMQ preview settings
+ *
+ * Can be done anytime
  */
 export const getConfigZeromqPreviewOptions = (options?: Options<getConfigZeromqPreviewData>) => queryOptions<getConfigZeromqPreviewResponse, DefaultError, getConfigZeromqPreviewResponse, ReturnType<typeof getConfigZeromqPreviewQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -902,6 +904,8 @@ export const getConfigZeromqMetadataQueryKey = (options?: Options<getConfigZerom
 
 /**
  * Get ZeroMQ metadata socket settings
+ *
+ * Can be done anytime
  */
 export const getConfigZeromqMetadataOptions = (options?: Options<getConfigZeromqMetadataData>) => queryOptions<getConfigZeromqMetadataResponse, DefaultError, getConfigZeromqMetadataResponse, ReturnType<typeof getConfigZeromqMetadataQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -942,6 +946,8 @@ export const getConfigDarkMaskQueryKey = (options?: Options<getConfigDarkMaskDat
 
 /**
  * Get settings for dark data collection to calculate mask
+ *
+ * Can be done anytime
  */
 export const getConfigDarkMaskOptions = (options?: Options<getConfigDarkMaskData>) => queryOptions<getConfigDarkMaskResponse, DefaultError, getConfigDarkMaskResponse, ReturnType<typeof getConfigDarkMaskQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1001,6 +1007,10 @@ export const getFpgaStatusQueryKey = (options?: Options<getFpgaStatusData>) => c
 
 /**
  * Get status of FPGA devices
+ *
+ * One entry for each FPGA card: temperatures, power, network link, packet counters and firmware version.
+ * Can be done anytime.
+ *
  */
 export const getFpgaStatusOptions = (options?: Options<getFpgaStatusData>) => queryOptions<getFpgaStatusResponse, DefaultError, getFpgaStatusResponse, ReturnType<typeof getFpgaStatusQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1059,6 +1069,10 @@ export const getImagePusherStatusQueryKey = (options?: Options<getImagePusherSta
 
 /**
  * Get status of image pusher
+ *
+ * How the images leave the broker - ZeroMQ, TCP/IP or HDF5 files written directly - how many writers are connected,
+ * and how many images were written. Can be done anytime.
+ *
  */
 export const getImagePusherStatusOptions = (options?: Options<getImagePusherStatusData>) => queryOptions<getImagePusherStatusResponse, getImagePusherStatusError, getImagePusherStatusResponse, ReturnType<typeof getImagePusherStatusQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1097,6 +1111,8 @@ export const getConfigRoiQueryKey = (options?: Options<getConfigRoiData>) => cre
 
 /**
  * Get ROI definitions
+ *
+ * Can be done anytime
  */
 export const getConfigRoiOptions = (options?: Options<getConfigRoiData>) => queryOptions<getConfigRoiResponse, DefaultError, getConfigRoiResponse, ReturnType<typeof getConfigRoiQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1113,6 +1129,10 @@ export const getConfigRoiOptions = (options?: Options<getConfigRoiData>) => quer
 
 /**
  * Upload ROI definitions
+ *
+ * Boxes, circles and azimuthal sectors in which the pixels of every image are summed. The list replaces the present
+ * one; each region needs a name of its own. This can only be done when no data collection is running.
+ *
  */
 export const putConfigRoiMutation = (options?: Partial<Options<putConfigRoiData>>): UseMutationOptions<unknown, putConfigRoiError, Options<putConfigRoiData>> => {
     const mutationOptions: UseMutationOptions<unknown, putConfigRoiError, Options<putConfigRoiData>> = {
@@ -1216,11 +1236,11 @@ export const getConfigMaskOptions = (options?: Options<getConfigMaskData>) => qu
 export const getConfigUserMaskQueryKey = (options?: Options<getConfigUserMaskData>) => createQueryKey('getConfigUserMask', options);
 
 /**
- * Detector must be Initialized.
  * Get user mask of the detector (binary)
  *
- *
+ * Detector must be Initialized.
  * Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
+ *
  */
 export const getConfigUserMaskOptions = (options?: Options<getConfigUserMaskData>) => queryOptions<getConfigUserMaskResponse, DefaultError, getConfigUserMaskResponse, ReturnType<typeof getConfigUserMaskQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1287,11 +1307,11 @@ export const getConfigMaskTiffOptions = (options?: Options<getConfigMaskTiffData
 export const getConfigUserMaskTiffQueryKey = (options?: Options<getConfigUserMaskTiffData>) => createQueryKey('getConfigUserMaskTiff', options);
 
 /**
- * Detector must be Initialized.
  * Get user mask of the detector (TIFF)
  *
- *
+ * Detector must be Initialized.
  * Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
+ *
  */
 export const getConfigUserMaskTiffOptions = (options?: Options<getConfigUserMaskTiffData>) => queryOptions<getConfigUserMaskTiffResponse, DefaultError, getConfigUserMaskTiffResponse, ReturnType<typeof getConfigUserMaskTiffQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1337,6 +1357,10 @@ export const getPreviewPedestalTiffQueryKey = (options: Options<getPreviewPedest
 
 /**
  * Get pedestal in TIFF format
+ *
+ * Pedestal of a gain level and storage cell of a JUNGFRAU detector, all modules one below the other in the geometry of
+ * the read-out. Must be in `Idle` state.
+ *
  */
 export const getPreviewPedestalTiffOptions = (options: Options<getPreviewPedestalTiffData>) => queryOptions<getPreviewPedestalTiffResponse, DefaultError, getPreviewPedestalTiffResponse, ReturnType<typeof getPreviewPedestalTiffQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1355,6 +1379,10 @@ export const getPreviewPlotQueryKey = (options: Options<getPreviewPlotData>) => 
 
 /**
  * Generate 1D plot from Jungfraujoch
+ *
+ * Values of one quantity along the current or the last data collection, such as spot count, indexing rate or background,
+ * or the azimuthal integration profile. The plots grow while images arrive.
+ *
  */
 export const getPreviewPlotOptions = (options: Options<getPreviewPlotData>) => queryOptions<getPreviewPlotResponse, getPreviewPlotError, getPreviewPlotResponse, ReturnType<typeof getPreviewPlotQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1372,8 +1400,9 @@ export const getPreviewPlotOptions = (options: Options<getPreviewPlotData>) => q
 export const getPreviewPlotBinQueryKey = (options: Options<getPreviewPlotBinData>) => createQueryKey('getPreviewPlotBin', options);
 
 /**
- * Generate 1D plot from Jungfraujoch and send in raw binary format.
- * Data are provided as (32-bit) float binary array.
+ * Generate 1D plot in raw binary format
+ *
+ * The same values as `/preview/plot`, as an array of 32-bit floats.
  * This format doesn't transmit information about X-axis, only values, so it is of limited use for azimuthal integration.
  *
  */
@@ -1394,6 +1423,10 @@ export const getResultScanQueryKey = (options?: Options<getResultScanData>) => c
 
 /**
  * Get full scan result
+ *
+ * What was found on each image of the last data collection: spots, indexing, background, unit cell, resolution and more, one
+ * entry per image, with the position in the grid for a grid scan. Can only be done when no data collection is running.
+ *
  */
 export const getResultScanOptions = (options?: Options<getResultScanData>) => queryOptions<getResultScanResponse, getResultScanError, getResultScanResponse, ReturnType<typeof getResultScanQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1452,6 +1485,10 @@ export const getImageBufferImageJpegQueryKey = (options?: Options<getImageBuffer
 
 /**
  * Get preview image in JPEG format using custom settings
+ *
+ * An image of the current or the last data collection drawn for the eye, with colour scale, spots, predictions, regions of
+ * interest and a resolution ring as asked for in the parameters.
+ *
  */
 export const getImageBufferImageJpegOptions = (options?: Options<getImageBufferImageJpegData>) => queryOptions<getImageBufferImageJpegResponse, getImageBufferImageJpegError, getImageBufferImageJpegResponse, ReturnType<typeof getImageBufferImageJpegQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1470,6 +1507,8 @@ export const getImageBufferImageTiffQueryKey = (options?: Options<getImageBuffer
 
 /**
  * Get preview image in TIFF format
+ *
+ * The pixel values of an image of the current or the last data collection.
  */
 export const getImageBufferImageTiffOptions = (options?: Options<getImageBufferImageTiffData>) => queryOptions<getImageBufferImageTiffResponse, getImageBufferImageTiffError, getImageBufferImageTiffResponse, ReturnType<typeof getImageBufferImageTiffQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1530,6 +1569,8 @@ export const getVersionQueryKey = (options?: Options<getVersionData>) => createQ
 
 /**
  * Get Jungfraujoch version of jfjoch_broker
+ *
+ * Can be done anytime
  */
 export const getVersionOptions = (options?: Options<getVersionData>) => queryOptions<getVersionResponse, DefaultError, getVersionResponse, ReturnType<typeof getVersionQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

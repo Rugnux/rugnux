@@ -1,3 +1,8 @@
+..
+   No "on this page" column: this page is the map itself.
+
+:hide-toc:
+
 Documentation
 =============
 
@@ -30,9 +35,9 @@ Documentation
    <a href="RUGNUX_TUTORIAL.html">Manual</a></p>
    </div>
 
-   <div class="jfj-card">
+   <div class="jfj-card jfj-card--jungfraujoch">
    <p class="jfj-card__kicker">Desktop application</p>
-   <img class="jfj-card__mark" src="_static/jfjoch.png" alt="">
+   <img class="jfj-card__mark jfj-on-snow" src="_static/jfjoch.png" alt="">
    <h2 class="jfj-card__title">Jungfraujoch Viewer</h2>
    <p class="jfj-card__text">Shows what is in a diffraction dataset: every image with its spots,
    predictions and resolution rings, per-image statistics over the sweep, grid-scan maps, and
@@ -44,9 +49,9 @@ Documentation
    <a href="JFJOCH_VIEWER.html#a-guided-tour">Guided tour</a></p>
    </div>
 
-   <div class="jfj-card">
+   <div class="jfj-card jfj-card--jungfraujoch">
    <p class="jfj-card__kicker">Data acquisition</p>
-   <img class="jfj-card__mark" src="_static/jfjoch.png" alt="">
+   <img class="jfj-card__mark jfj-on-snow" src="_static/jfjoch.png" alt="">
    <h2 class="jfj-card__title">Jungfraujoch</h2>
    <p class="jfj-card__text">The data-acquisition and real-time analysis system for the PSI
    JUNGFRAU and EIGER detectors, and for DECTRIS detectors through their control unit: an FPGA
@@ -139,6 +144,7 @@ cite the software in :doc:`Publications <PUBLICATIONS>`.
    THIRD_PARTY_NOTICES
    NAMING
    CHANGELOG
+   Source code <https://gitea.psi.ch/mx/jungfraujoch>
 
 .. raw:: html
 

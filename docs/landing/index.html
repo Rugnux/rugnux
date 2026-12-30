@@ -10,17 +10,18 @@
 <title>Jungfraujoch and Rugnux: X-ray diffraction data, from the detector to merged data and structures</title>
 <meta name="description" content="Open-source software from the Paul Scherrer Institute: Rugnux processes macromolecular diffraction data with one command, to merged data and, with a model, a structure, the Jungfraujoch Viewer shows it, and Jungfraujoch acquires it from JUNGFRAU and EIGER detectors at full speed.">
 <link rel="canonical" href="https://rugnux.github.io/">
-<link rel="icon" href="_static/jfjoch.png">
+<link rel="icon" href="_static/rugnux-icon.svg">
 <link rel="stylesheet" href="landing.css">
 <script>
 // Apply the saved theme before the first paint, so a dark page does not flash light.
-try { var t = localStorage.getItem("jfj-theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+// The key and its values are the documentation pages' own (Furo), so the choice holds across the site.
+try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
 </script>
 </head>
 <body>
 
 <header class="top">
-  <a class="brand" href="index.html"><img src="_static/jfjoch.png" alt="" width="36" height="33"><span>Jungfraujoch</span></a>
+  <a class="brand" href="index.html"><img src="_static/rugnux-icon.svg" alt="" width="36" height="36"><span>Jungfraujoch and Rugnux</span></a>
   <nav class="top__nav" aria-label="Sections">
     <a href="#programs">Programs</a>
     <a href="#download">Download</a>
@@ -80,9 +81,9 @@ try { var t = localStorage.getItem("jfj-theme"); if (t) document.documentElement
       <p class="program__links"><a href="RUGNUX.html">Get started</a><a href="RUGNUX_OVERVIEW.html">What it does</a><a href="RUGNUX_TUTORIAL.html">Manual</a><a href="#dl-rugnux">Download</a></p>
     </article>
 
-    <article class="program">
+    <article class="program program--jungfraujoch">
       <p class="program__kicker">Desktop application</p>
-      <img class="program__mark" src="_static/jfjoch.png" alt="">
+      <img class="program__mark on-snow" src="_static/jfjoch.png" alt="">
       <h2>Jungfraujoch Viewer</h2>
       <p>Shows what is in a dataset: every image with its spots, predictions and resolution rings,
       per-image statistics over the sweep, grid-scan maps, and the same processing pipeline as
@@ -92,9 +93,9 @@ try { var t = localStorage.getItem("jfj-theme"); if (t) document.documentElement
       <p class="program__links"><a href="JFJOCH_VIEWER.html">Get started</a><a href="JFJOCH_VIEWER.html#a-guided-tour">Guided tour</a><a href="#dl-viewer">Download</a></p>
     </article>
 
-    <article class="program">
+    <article class="program program--jungfraujoch">
       <p class="program__kicker">Data acquisition</p>
-      <img class="program__mark" src="_static/jfjoch.png" alt="">
+      <img class="program__mark on-snow" src="_static/jfjoch.png" alt="">
       <h2>Jungfraujoch</h2>
       <p>The acquisition and real-time analysis system for the PSI JUNGFRAU and EIGER detectors,
       and for DECTRIS detectors through their control unit: an FPGA and GPU pipeline that takes
@@ -219,8 +220,34 @@ try { var t = localStorage.getItem("jfj-theme"); if (t) document.documentElement
 
 </main>
 
+<svg class="night" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="night-lattice" width="156" height="62" patternUnits="userSpaceOnUse" patternTransform="rotate(-8)">
+      <circle cx="14" cy="12" r="2.4"/><circle cx="92" cy="12" r="1.2"/>
+      <circle cx="53" cy="43" r="1.4"/><circle cx="131" cy="43" r="1.9"/>
+    </pattern>
+    <pattern id="night-arches" width="62" height="64" patternUnits="userSpaceOnUse">
+      <path d="M11 64V31a20 20 0 0 1 40 0V64Z"/>
+    </pattern>
+  </defs>
+  <rect class="night__stars" width="100%" height="84" fill="url(#night-lattice)"/>
+  <path class="night__gap" d="M0 28H4000M260 0V84M780 0V84M1300 0V84M1820 0V84M2340 0V84"/>
+  <svg x="76%" y="42" overflow="visible">
+    <circle class="night__sky" r="46"/><circle class="night__halo" r="27"/><circle class="night__moon" r="11"/>
+  </svg>
+  <svg x="22%" y="68" overflow="visible">
+    <rect class="night__train" width="30" height="13" rx="3.5"/><rect class="night__train" x="33" width="30" height="13" rx="3.5"/><rect class="night__train" x="66" width="30" height="13" rx="3.5"/>
+    <path class="night__window" d="M4 4h22v4H4zM37 4h22v4H37zM70 4h22v4H70z"/>
+  </svg>
+  <g transform="translate(0 84)">
+    <rect class="night__stone" width="100%" height="64"/>
+    <rect width="100%" height="64" fill="url(#night-arches)"/>
+    <rect class="night__deck" y="-3" width="100%" height="4"/>
+  </g>
+</svg>
+
 <footer class="foot">
-  <p>Documentation for Jungfraujoch {{release}} &middot; <a href="CHANGELOG.html">changelog</a> &middot;
+  <p>Jungfraujoch and Rugnux {{release}} &middot; <a href="CHANGELOG.html">changelog</a> &middot;
   <a href="documentation.html">documentation</a> &middot; <a href="PUBLICATIONS.html">publications</a> &middot;
   <a href="NAMING.html">why the names</a> &middot;
   <a href="ACKNOWLEDGEMENT.html">acknowledgements</a> &middot; <a href="https://gitea.psi.ch/mx/jungfraujoch">source</a></p>

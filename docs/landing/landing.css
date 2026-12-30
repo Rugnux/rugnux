@@ -1,60 +1,80 @@
 /* The front page (docs/landing/index.html). Self-contained: system fonts, no framework, one
-   palette per theme. The download blocks use the same jfj-dl markup as the Sphinx download pages
-   (docs/_ext/jfjoch_downloads.py) and are styled here for this page. */
+   palette per theme. The colours are those of the Rugnux logo (docs/images/logo/README.md) and
+   the same values as the documentation pages use (html_theme_options in docs/conf.py): change
+   them in both places. The download blocks use the same jfj-dl markup as the Sphinx download
+   pages (docs/_ext/jfjoch_downloads.py) and are styled here for this page. */
 
 :root {
-    --bg: #fbfbfd;
+    --bg: #fcfbfe;
     --bg-raised: #ffffff;
-    --bg-tint: #eef0fa;
-    --fg: #1b1d2a;
-    --fg-muted: #5b6072;
-    --line: rgba(27, 29, 42, 0.12);
-    --primary: #3949ab;
-    --primary-strong: #2c3a8f;
-    --primary-soft: rgba(57, 73, 171, 0.1);
+    --fg: #181b33;
+    --fg-muted: #50557a;
+    --heading: #0c1445;              /* night */
+    --line: rgba(12, 20, 69, 0.13);
+    --primary: #6343ff;              /* halo */
+    --primary-strong: #0c1445;
+    --primary-soft: rgba(99, 67, 255, 0.09);
     --on-primary: #ffffff;
-    --accent: #e9a23b;
-    --accent-soft: rgba(233, 162, 59, 0.16);
-    --shadow: 0 1px 2px rgba(27, 29, 42, 0.06), 0 8px 24px rgba(27, 29, 42, 0.06);
+    --code: #f7f3e8;                 /* code stands on the viaducts' stone */
+    --plate: transparent;            /* under the black-on-transparent Jungfraujoch logo */
+    --art-ground: #fcfbfe;           /* the ground the hero picture is drawn on, per theme */
+    --shadow: 0 1px 2px rgba(12, 20, 69, 0.06), 0 8px 24px rgba(12, 20, 69, 0.06);
+    /* the same in both themes */
+    --night: #0c1445;
+    --gap: #1a2470;
+    --halo: #6343ff;
+    --moon: #cdd3e3;
+    --snow: #f4f2ff;
+    --deep: #141158;                 /* the forest seen through the arches */
+    --stone: #efe3c8;
+    --red: #e0242f;                  /* the train, and the Jungfraujoch logo */
+    --gold: #ffd866;                 /* the train's windows */
 }
 
-@media (prefers-color-scheme: dark) {
+/* The dark palette is for screens; on paper the page is always the light one. */
+@media screen and (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-        --bg: #11131c;
-        --bg-raised: #181b27;
-        --bg-tint: #1d2130;
-        --fg: #e8e9f1;
-        --fg-muted: #9ea3b8;
-        --line: rgba(232, 233, 241, 0.12);
-        --primary: #8e9dff;
-        --primary-strong: #aab5ff;
-        --primary-soft: rgba(142, 157, 255, 0.14);
-        --on-primary: #0d1030;
-        --accent: #f0b65b;
-        --accent-soft: rgba(240, 182, 91, 0.16);
+        --bg: #0f1324;
+        --bg-raised: #0c1445;
+        --fg: #e9e7f7;
+        --fg-muted: #b4b3d0;
+        --heading: #f4f2ff;
+        --line: rgba(244, 242, 255, 0.14);
+        --primary: #aca0ff;
+        --primary-strong: #d8d1ff;
+        --primary-soft: rgba(172, 160, 255, 0.14);
+        --on-primary: #0c1445;
+        --code: #141a3a;
+        --plate: #f4f2ff;
+        --art-ground: #11131c;
         --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
     }
 }
 
-:root[data-theme="dark"] {
-    --bg: #11131c;
-    --bg-raised: #181b27;
-    --bg-tint: #1d2130;
-    --fg: #e8e9f1;
-    --fg-muted: #9ea3b8;
-    --line: rgba(232, 233, 241, 0.12);
-    --primary: #8e9dff;
-    --primary-strong: #aab5ff;
-    --primary-soft: rgba(142, 157, 255, 0.14);
-    --on-primary: #0d1030;
-    --accent: #f0b65b;
-    --accent-soft: rgba(240, 182, 91, 0.16);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+@media screen {
+    :root[data-theme="dark"] {
+        --bg: #0f1324;
+        --bg-raised: #0c1445;
+        --fg: #e9e7f7;
+        --fg-muted: #b4b3d0;
+        --heading: #f4f2ff;
+        --line: rgba(244, 242, 255, 0.14);
+        --primary: #aca0ff;
+        --primary-strong: #d8d1ff;
+        --primary-soft: rgba(172, 160, 255, 0.14);
+        --on-primary: #0c1445;
+        --code: #141a3a;
+        --plate: #f4f2ff;
+        --art-ground: #11131c;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
 }
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+}
 
 body {
     margin: 0;
@@ -70,12 +90,15 @@ a:hover { color: var(--primary-strong); text-decoration: underline; }
 code {
     font-family: "SFMono-Regular", Menlo, Consolas, "Roboto Mono", monospace;
     font-size: 0.92em;
-    background: var(--primary-soft);
+    background: var(--code);
     padding: 0.1em 0.35em;
     border-radius: 4px;
 }
 
-h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; margin: 0; color: var(--heading); }
+
+/* Keyboard focus is always shown. */
+a:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 
 main > section, .top, .foot {
     max-width: 1120px;
@@ -97,11 +120,12 @@ main > section, .top, .foot {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    color: var(--fg);
+    color: var(--heading);
     font-weight: 600;
     font-size: 1.05em;
+    line-height: 1.2;
 }
-.brand:hover { text-decoration: none; }
+.brand:hover { text-decoration: none; color: var(--heading); }
 .brand img { display: block; }
 
 .top__nav { display: flex; gap: 22px; margin-left: auto; font-weight: 500; }
@@ -162,6 +186,9 @@ main > section, .top, .foot {
     display: block;
     width: 100%;
     height: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--art-ground);
 }
 .hero__art .hero__art-dark { display: none; }
 :root[data-theme="dark"] .hero__art .hero__art-light { display: none; }
@@ -209,9 +236,12 @@ main > section, .top, .foot {
     border: 1px solid transparent;
     transition: transform 0.12s, box-shadow 0.12s, background 0.12s;
 }
-.btn:hover { text-decoration: none; transform: translateY(-1px); }
+.btn:hover { text-decoration: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .btn:hover { transform: translateY(-1px); }
+}
 .btn--primary { background: var(--primary); color: var(--on-primary); box-shadow: var(--shadow); }
-.btn--primary:hover { background: var(--primary-strong); color: var(--on-primary); }
+.btn--primary:hover { color: var(--on-primary); box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow); }
 .btn--ghost { border-color: var(--line); color: var(--fg); background: var(--bg-raised); }
 .btn--ghost:hover { border-color: var(--primary); color: var(--primary); }
 
@@ -245,14 +275,19 @@ main > section, .top, .foot {
     background: var(--bg-raised);
     box-shadow: var(--shadow);
 }
+/* Rugnux carries the violet of its halo; Jungfraujoch and its viewer the red of their logo, which
+   is also the red of the train in the Rugnux emblem. */
+.program { border-top: 3px solid var(--primary); }
+.program--jungfraujoch { border-top-color: var(--red); }
 .program__mark { position: absolute; top: 20px; right: 22px; height: 52px; }
+.on-snow { background: var(--plate); border-radius: 8px; padding: 3px; }
 .program__kicker {
     margin: 0 0 8px;
     font-size: 0.74em;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--primary);
+    color: var(--fg-muted);
 }
 .program h2 { font-size: 1.45em; font-weight: 650; margin-bottom: 12px; }
 .program > p:not([class]) { margin: 0 0 14px; color: var(--fg); flex: 1 1 auto; }
@@ -302,8 +337,8 @@ main > section, .top, .foot {
     background: var(--bg-raised);
 }
 .jfj-dl__card.is-yours {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(255, 216, 102, 0.3), var(--shadow);
 }
 .jfj-dl__card.is-yours::after {
     content: "Your system";
@@ -311,8 +346,8 @@ main > section, .top, .foot {
     top: -11px; right: 14px;
     padding: 2px 10px;
     border-radius: 999px;
-    background: var(--accent);
-    color: #1b1d2a;
+    background: var(--gold);
+    color: var(--night);
     font-size: 0.72em;
     font-weight: 700;
     letter-spacing: 0.04em;
@@ -332,9 +367,9 @@ a.jfj-dl__btn {
     line-height: 1.3;
     transition: background 0.12s, box-shadow 0.12s;
 }
-a.jfj-dl__btn:hover { text-decoration: none; background: var(--primary-strong); box-shadow: var(--shadow); color: var(--on-primary); }
+a.jfj-dl__btn:hover { text-decoration: none; box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow); color: var(--on-primary); }
 a.jfj-dl__btn--secondary { background: transparent; color: var(--primary); }
-a.jfj-dl__btn--secondary:hover { background: var(--primary-soft); color: var(--primary-strong); }
+a.jfj-dl__btn--secondary:hover { background: var(--primary-soft); color: var(--primary); }
 a.jfj-dl__btn--missing, a.jfj-dl__btn--missing:hover {
     background: transparent;
     border-style: dashed;
@@ -349,8 +384,7 @@ a.jfj-dl__btn--missing, a.jfj-dl__btn--missing:hover {
     font-family: "SFMono-Regular", Menlo, Consolas, "Roboto Mono", monospace;
     font-size: 0.74em;
     font-weight: 400;
-    opacity: 0.85;
-    word-break: break-all;
+    overflow-wrap: anywhere;
 }
 .jfj-dl__req { margin: 6px 0 8px; font-size: 0.82em; line-height: 1.45; color: var(--fg-muted); }
 .jfj-dl__note { margin: 10px 0 0; font-size: 0.82em; color: var(--fg-muted); }
@@ -388,8 +422,11 @@ a.jfj-dl__btn--missing, a.jfj-dl__btn--missing:hover {
 
 /* The paper's first page, or a figure of it, as published (CC BY 4.0), credited under it. */
 .paper__page { margin: 0; width: 200px; }
-.paper__page > a { display: block; transition: transform 0.12s; }
-.paper__page > a:hover { transform: translateY(-2px); }
+.paper__page > a { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+    .paper__page > a { transition: transform 0.12s; }
+    .paper__page > a:hover { transform: translateY(-2px); }
+}
 .paper__page img {
     display: block;
     width: 100%;
@@ -441,23 +478,61 @@ a.jfj-dl__btn--missing, a.jfj-dl__btn--missing:hover {
 .foot {
     padding-top: 24px;
     padding-bottom: 40px;
-    border-top: 1px solid var(--line);
     font-size: 0.88em;
     color: var(--fg-muted);
 }
 .foot p { margin: 0 0 6px; }
 
+/* ---- the night strip ----------------------------------------------------------------------- */
+
+/* The sky of the Rugnux emblem as the last thing on the page: stars on a reciprocal lattice, the
+   detector's module gaps, the moon as the direct beam with its halo, and the viaduct. One inline
+   SVG, drawn in the logo's own colours in both themes; decoration only (aria-hidden). */
+.night {
+    display: block;
+    width: 100%;
+    height: 148px;
+    margin-top: 16px;
+    background: var(--night);
+}
+#night-lattice circle { fill: #fff; }
+#night-arches path { fill: var(--deep); }
+.night__gap { stroke: var(--gap); stroke-width: 2; fill: none; }
+.night__sky { fill: var(--night); }
+.night__halo { fill: none; stroke: var(--halo); stroke-opacity: 0.6; stroke-width: 9; }
+.night__moon { fill: var(--moon); }
+.night__train { fill: var(--red); }
+.night__window { fill: var(--gold); }
+.night__stone { fill: var(--stone); }
+.night__deck { fill: var(--snow); }
+
+/* ---- paper --------------------------------------------------------------------------------- */
+
+@media print {
+    .top__nav, .theme-toggle, .night { display: none; }
+    .psi-logo img { filter: none !important; }
+    .hero__art .hero__art-light { display: block !important; }
+    .hero__art .hero__art-dark { display: none !important; }
+    .program, .paper, .jfj-dl__card { box-shadow: none; break-inside: avoid; }
+}
+
 /* ---- small screens --------------------------------------------------------------------------- */
+
+/* Below this width (and on A4 paper) the picture of the hero goes above its text. */
+@media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; padding-top: 28px; padding-bottom: 40px; }
+    .hero__art { grid-column: 1; grid-row: 1; max-width: 480px; justify-self: center; }
+    .hero__art figcaption { text-align: center; }
+    .hero__text { grid-row: 2; max-width: none; }
+}
 
 @media (max-width: 760px) {
     body { font-size: 15px; }
     .top { gap: 14px; flex-wrap: wrap; }
+    .brand { flex: 1 1 0; min-width: 0; }
     .top__nav { gap: 8px 14px; flex-wrap: wrap; margin-left: 0; order: 3; width: 100%; font-size: 0.95em; }
     .theme-toggle { margin-left: auto; }
-    .hero { grid-template-columns: 1fr; padding-top: 28px; padding-bottom: 40px; }
-    .hero__art { grid-column: 1; grid-row: 1; max-width: 360px; justify-self: center; }
-    .hero__art figcaption { text-align: center; }
-    .hero__text { grid-row: 2; }
+    .hero__art { max-width: 360px; }
     .programs__grid { grid-template-columns: 1fr; }
 }
 

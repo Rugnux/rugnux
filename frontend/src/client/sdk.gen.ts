@@ -94,7 +94,7 @@ export const postWaitTillDone = <ThrowOnError extends boolean = false>(options?:
 /**
  * Send soft trigger to the detector
  *
- * Generate soft trigger
+ * Sends one trigger to the detector by software, in place of a TTL pulse, while a data collection waits for one.
  */
 export const postTrigger = <ThrowOnError extends boolean = false>(options?: Options<postTriggerData, ThrowOnError>): RequestResult<postTriggerResponses, unknown, ThrowOnError> => (options?.client ?? client).post<postTriggerResponses, unknown, ThrowOnError>({ url: '/trigger', ...options });
 
@@ -277,7 +277,7 @@ export const postConfigImageFormatRaw = <ThrowOnError extends boolean = false>(o
 export const postConfigImageFormatConversion = <ThrowOnError extends boolean = false>(options?: Options<postConfigImageFormatConversionData, ThrowOnError>): RequestResult<postConfigImageFormatConversionResponses, postConfigImageFormatConversionErrors, ThrowOnError> => (options?.client ?? client).post<postConfigImageFormatConversionResponses, postConfigImageFormatConversionErrors, ThrowOnError>({ url: '/config/image_format/conversion', ...options });
 
 /**
- * Get data processing configuration
+ * Get spot finding configuration
  *
  * Can be done anytime
  */
@@ -357,7 +357,7 @@ export const putConfigInternalGeneratorImageTiff = <ThrowOnError extends boolean
 /**
  * List available detectors
  *
- * Configured detectors that can be selected by used
+ * Configured detectors that can be selected by user
  */
 export const getConfigSelectDetector = <ThrowOnError extends boolean = false>(options?: Options<getConfigSelectDetectorData, ThrowOnError>): RequestResult<getConfigSelectDetectorResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigSelectDetectorResponses, unknown, ThrowOnError>({ url: '/config/select_detector', ...options });
 
@@ -482,6 +482,8 @@ export const getRugnuxMapCcp4 = <ThrowOnError extends boolean = false>(options?:
 
 /**
  * Get ZeroMQ preview settings
+ *
+ * Can be done anytime
  */
 export const getConfigZeromqPreview = <ThrowOnError extends boolean = false>(options?: Options<getConfigZeromqPreviewData, ThrowOnError>): RequestResult<getConfigZeromqPreviewResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigZeromqPreviewResponses, unknown, ThrowOnError>({ url: '/config/zeromq_preview', ...options });
 
@@ -505,6 +507,8 @@ export const putConfigZeromqPreview = <ThrowOnError extends boolean = false>(opt
 
 /**
  * Get ZeroMQ metadata socket settings
+ *
+ * Can be done anytime
  */
 export const getConfigZeromqMetadata = <ThrowOnError extends boolean = false>(options?: Options<getConfigZeromqMetadataData, ThrowOnError>): RequestResult<getConfigZeromqMetadataResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigZeromqMetadataResponses, unknown, ThrowOnError>({ url: '/config/zeromq_metadata', ...options });
 
@@ -527,6 +531,8 @@ export const putConfigZeromqMetadata = <ThrowOnError extends boolean = false>(op
 
 /**
  * Get settings for dark data collection to calculate mask
+ *
+ * Can be done anytime
  */
 export const getConfigDarkMask = <ThrowOnError extends boolean = false>(options?: Options<getConfigDarkMaskData, ThrowOnError>): RequestResult<getConfigDarkMaskResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigDarkMaskResponses, unknown, ThrowOnError>({ url: '/config/dark_mask', ...options });
 
@@ -555,6 +561,10 @@ export const getStatus = <ThrowOnError extends boolean = false>(options?: Option
 
 /**
  * Get status of FPGA devices
+ *
+ * One entry for each FPGA card: temperatures, power, network link, packet counters and firmware version.
+ * Can be done anytime.
+ *
  */
 export const getFpgaStatus = <ThrowOnError extends boolean = false>(options?: Options<getFpgaStatusData, ThrowOnError>): RequestResult<getFpgaStatusResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getFpgaStatusResponses, unknown, ThrowOnError>({ url: '/fpga_status', ...options });
 
@@ -574,6 +584,10 @@ export const getXfelEventCode = <ThrowOnError extends boolean = false>(options?:
 
 /**
  * Get status of image pusher
+ *
+ * How the images leave the broker - ZeroMQ, TCP/IP or HDF5 files written directly - how many writers are connected,
+ * and how many images were written. Can be done anytime.
+ *
  */
 export const getImagePusherStatus = <ThrowOnError extends boolean = false>(options?: Options<getImagePusherStatusData, ThrowOnError>): RequestResult<getImagePusherStatusResponses, getImagePusherStatusErrors, ThrowOnError> => (options?.client ?? client).get<getImagePusherStatusResponses, getImagePusherStatusErrors, ThrowOnError>({ url: '/image_pusher/status', ...options });
 
@@ -586,11 +600,17 @@ export const getDetectorStatus = <ThrowOnError extends boolean = false>(options?
 
 /**
  * Get ROI definitions
+ *
+ * Can be done anytime
  */
 export const getConfigRoi = <ThrowOnError extends boolean = false>(options?: Options<getConfigRoiData, ThrowOnError>): RequestResult<getConfigRoiResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigRoiResponses, unknown, ThrowOnError>({ url: '/config/roi', ...options });
 
 /**
  * Upload ROI definitions
+ *
+ * Boxes, circles and azimuthal sectors in which the pixels of every image are summed. The list replaces the present
+ * one; each region needs a name of its own. This can only be done when no data collection is running.
+ *
  */
 export const putConfigRoi = <ThrowOnError extends boolean = false>(options?: Options<putConfigRoiData, ThrowOnError>): RequestResult<putConfigRoiResponses, putConfigRoiErrors, ThrowOnError> => (options?.client ?? client).put<putConfigRoiResponses, putConfigRoiErrors, ThrowOnError>({
     url: '/config/roi',
@@ -643,11 +663,11 @@ export const getStatisticsCalibration = <ThrowOnError extends boolean = false>(o
 export const getConfigMask = <ThrowOnError extends boolean = false>(options?: Options<getConfigMaskData, ThrowOnError>): RequestResult<getConfigMaskResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigMaskResponses, unknown, ThrowOnError>({ url: '/config/mask', ...options });
 
 /**
- * Detector must be Initialized.
  * Get user mask of the detector (binary)
  *
- *
+ * Detector must be Initialized.
  * Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
+ *
  */
 export const getConfigUserMask = <ThrowOnError extends boolean = false>(options?: Options<getConfigUserMaskData, ThrowOnError>): RequestResult<getConfigUserMaskResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigUserMaskResponses, unknown, ThrowOnError>({ url: '/config/user_mask', ...options });
 
@@ -684,11 +704,11 @@ export const putConfigUserMask = <ThrowOnError extends boolean = false>(options?
 export const getConfigMaskTiff = <ThrowOnError extends boolean = false>(options?: Options<getConfigMaskTiffData, ThrowOnError>): RequestResult<getConfigMaskTiffResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigMaskTiffResponses, unknown, ThrowOnError>({ url: '/config/mask.tiff', ...options });
 
 /**
- * Detector must be Initialized.
  * Get user mask of the detector (TIFF)
  *
- *
+ * Detector must be Initialized.
  * Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
+ *
  */
 export const getConfigUserMaskTiff = <ThrowOnError extends boolean = false>(options?: Options<getConfigUserMaskTiffData, ThrowOnError>): RequestResult<getConfigUserMaskTiffResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getConfigUserMaskTiffResponses, unknown, ThrowOnError>({ url: '/config/user_mask.tiff', ...options });
 
@@ -717,11 +737,19 @@ export const putConfigUserMaskTiff = <ThrowOnError extends boolean = false>(opti
 
 /**
  * Get pedestal in TIFF format
+ *
+ * Pedestal of a gain level and storage cell of a JUNGFRAU detector, all modules one below the other in the geometry of
+ * the read-out. Must be in `Idle` state.
+ *
  */
 export const getPreviewPedestalTiff = <ThrowOnError extends boolean = false>(options: Options<getPreviewPedestalTiffData, ThrowOnError>): RequestResult<getPreviewPedestalTiffResponses, getPreviewPedestalTiffErrors, ThrowOnError> => (options.client ?? client).get<getPreviewPedestalTiffResponses, getPreviewPedestalTiffErrors, ThrowOnError>({ url: '/preview/pedestal.tiff', ...options });
 
 /**
  * Generate 1D plot from Jungfraujoch
+ *
+ * Values of one quantity along the current or the last data collection, such as spot count, indexing rate or background,
+ * or the azimuthal integration profile. The plots grow while images arrive.
+ *
  */
 export const getPreviewPlot = <ThrowOnError extends boolean = false>(options: Options<getPreviewPlotData, ThrowOnError>): RequestResult<getPreviewPlotResponses, getPreviewPlotErrors, ThrowOnError> => (options.client ?? client).get<getPreviewPlotResponses, getPreviewPlotErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -730,8 +758,9 @@ export const getPreviewPlot = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
- * Generate 1D plot from Jungfraujoch and send in raw binary format.
- * Data are provided as (32-bit) float binary array.
+ * Generate 1D plot in raw binary format
+ *
+ * The same values as `/preview/plot`, as an array of 32-bit floats.
  * This format doesn't transmit information about X-axis, only values, so it is of limited use for azimuthal integration.
  *
  */
@@ -743,6 +772,10 @@ export const getPreviewPlotBin = <ThrowOnError extends boolean = false>(options:
 
 /**
  * Get full scan result
+ *
+ * What was found on each image of the last data collection: spots, indexing, background, unit cell, resolution and more, one
+ * entry per image, with the position in the grid for a grid scan. Can only be done when no data collection is running.
+ *
  */
 export const getResultScan = <ThrowOnError extends boolean = false>(options?: Options<getResultScanData, ThrowOnError>): RequestResult<getResultScanResponses, getResultScanErrors, ThrowOnError> => (options?.client ?? client).get<getResultScanResponses, getResultScanErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -774,6 +807,10 @@ export const getImageBufferImageCbor = <ThrowOnError extends boolean = false>(op
 
 /**
  * Get preview image in JPEG format using custom settings
+ *
+ * An image of the current or the last data collection drawn for the eye, with colour scale, spots, predictions, regions of
+ * interest and a resolution ring as asked for in the parameters.
+ *
  */
 export const getImageBufferImageJpeg = <ThrowOnError extends boolean = false>(options?: Options<getImageBufferImageJpegData, ThrowOnError>): RequestResult<getImageBufferImageJpegResponses, getImageBufferImageJpegErrors, ThrowOnError> => (options?.client ?? client).get<getImageBufferImageJpegResponses, getImageBufferImageJpegErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -783,6 +820,8 @@ export const getImageBufferImageJpeg = <ThrowOnError extends boolean = false>(op
 
 /**
  * Get preview image in TIFF format
+ *
+ * The pixel values of an image of the current or the last data collection.
  */
 export const getImageBufferImageTiff = <ThrowOnError extends boolean = false>(options?: Options<getImageBufferImageTiffData, ThrowOnError>): RequestResult<getImageBufferImageTiffResponses, getImageBufferImageTiffErrors, ThrowOnError> => (options?.client ?? client).get<getImageBufferImageTiffResponses, getImageBufferImageTiffErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -809,5 +848,7 @@ export const getImageBufferStatus = <ThrowOnError extends boolean = false>(optio
 
 /**
  * Get Jungfraujoch version of jfjoch_broker
+ *
+ * Can be done anytime
  */
 export const getVersion = <ThrowOnError extends boolean = false>(options?: Options<getVersionData, ThrowOnError>): RequestResult<getVersionResponses, unknown, ThrowOnError> => (options?.client ?? client).get<getVersionResponses, unknown, ThrowOnError>({ url: '/version', ...options });

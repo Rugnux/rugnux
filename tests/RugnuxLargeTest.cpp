@@ -3,7 +3,7 @@
 
 // End-to-end Rugnux runs over real JUNGFRAU datasets that are kept in git-LFS under
 // tests/data. They are tagged [large] and SKIP() when the data is not present (e.g. LFS not
-// pulled), so the default test run stays fast and CI without the data still passes.
+// pulled), so a checkout without the data still passes. CI has the data and checks that these tests saw it.
 
 #include <catch2/catch_all.hpp>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>

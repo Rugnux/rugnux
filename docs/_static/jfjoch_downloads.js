@@ -9,12 +9,17 @@
 // button from its asset list: the matching asset's URL and size, or "not part of this release"
 // where the platform has none. Without network access, or if the API answers anything but 200
 // (the release is not published yet), the built-in links stand.
+//
+// The look-up is for the public site only. A page opened from a file (the documentation in an
+// unpacked archive) or inside a frame (the broker's web interface at a beamline) asks nothing from
+// outside and shows the built-in links.
 (function main() {
     // Sphinx puts html_js_files into <head>, before the page's body exists.
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", main);
         return;
     }
+    if (location.protocol === "file:" || window.top !== window) return;
     var blocks = document.querySelectorAll(".jfj-dl");
     var versionElement = blocks.length ? blocks[0].querySelector("[data-jfj=version]") : null;
     if (!versionElement || !window.fetch) return;

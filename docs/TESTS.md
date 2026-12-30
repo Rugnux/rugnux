@@ -37,8 +37,7 @@ There are also benchmark and hardware routines, each printing its own usage:
   generator of the HDF5 files used by the external-software tests below.
 * `jfjoch_lite_perf_test` to measure the CPU/GPU ("lite") analysis path - spot finding, indexing and
   optional file writing.
-* `jfjoch_fpga_test` to test quality/performance of FPGA card(s) and software routines. With `-H` it
-  runs the high-level-synthesis C model on the CPU, so no FPGA device is needed.
+* `jfjoch_fpga_test` to test quality/performance of FPGA card(s) and software routines.
 
 Out-of-space handling is covered separately by `jfjoch_hdf5_enospc_test`, run under the `enospc_shim`
 `LD_PRELOAD` module that makes writes fail with `ENOSPC`.
@@ -46,7 +45,8 @@ Out-of-space handling is covered separately by `jfjoch_hdf5_enospc_test`, run un
 In addition, tests are executed to verify that datasets written by Jungfraujoch are readable by
 other MX software (see [Integration with MX data processing software](SOFTWARE_INTEGRATION.md)):
 DIALS `xia2.ssx`, for each of the NXmx layouts: `tests/e2e/dials/run.sh <jfjoch_hdf5_test>`, in the image
-`dials/dials`. The CrystFEL fixtures in `tests/crystfel` are run by hand rather than in the pipeline.
+`dials/dials`. The XDS read plugins, Durin and our own, are held to what the writer wrote, pixel by pixel and
+without XDS: `tests/e2e/durin/run.sh <build dir>`. The CrystFEL fixtures in `tests/crystfel` are run by hand rather than in the pipeline.
 
 ## The broker as a client sees it
 
@@ -76,6 +76,11 @@ def test_distance_is_in_the_file(broker):
 `images.py` works out in numpy what an image must be. `test_refusals.py` takes the limits of every setting
 from the YAML file. `test_zz_operations.py` fails if an operation of the YAML file is not used by any test.
 
+`test_frontend.py` opens the web page of the broker in Chromium, without a screen: every page of the menu opens
+without an error, a collection shows with its plot and preview image, and a setting changed on the page reaches the
+broker. It runs with `JFJOCH_FRONTEND=<directory of the built frontend>` (`frontend/dist` after `make frontend`, or
+`/usr/share/jfjoch/frontend` of the package); a failed test leaves `page.png`, what the page looked like.
+
 ## The viewer on a screen
 
 `tests/e2e/viewer` runs `jfjoch_viewer` on a virtual screen (Xvfb): it opens a dataset, goes to another image and
@@ -91,8 +96,9 @@ On Windows `tests/e2e/viewer/window.ps1` opens the dataset, checks that the wind
 
 ## Judging a change to the analysis itself
 
-The harnesses below run `rugnux` over stored datasets and score the result. None is part of CI -
-run them when a change plausibly moves merged results, not as a reflex. The public datasets the
+The harnesses below run `rugnux` over stored datasets and score the result. Of the battery, CI runs on every
+push the end-to-end test (`battery.py e2e`) and, on Gitea, the `ci` tier and the wrong-model null; the workflows
+say which sets run where. Run the rest when a change plausibly moves merged results, not as a reflex. The public datasets the
 pipeline is exercised on, and the DOI to cite for each, are listed in
 [External test data](EXTERNAL_TEST_DATA.md).
 

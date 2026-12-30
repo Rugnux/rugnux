@@ -12,11 +12,6 @@ they can be read without a network; this one is `share/doc/jfjoch_rugnux/html/RU
 rugnux [options] <input> [<input> ...]
 ```
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## Running each mode
 
 What a run does is chosen with `--mode` (default `mx`). Within `mx`, rotation and stills are not
@@ -51,7 +46,7 @@ rugnux -o tr -C 79,79,38,90,90,90 -S P43212 experiment.json  # time points / dar
 Chosen when there is no goniometer axis or it does not turn; `--force-still` processes rotation
 sweeps as stills, several of them as one run. Giving the known cell (`-C`) and space group (`-S`) is recommended for stills. Several inputs are one dataset, read in the order given. Without `-C` the stills
 are indexed de novo; a model is given as for rotation data
-([Still / serial data](RUGNUX_TUTORIAL.md#still-serial-data)).
+([Still / serial data](RUGNUX_TUTORIAL.md#still--serial-data)).
 
 A split description (a `.json` file, [Split runs](RUGNUX_SPLIT.md)) names the input files and puts their
 images into groups - dark and light, the time points of a pump-probe series. The run is processed and scaled

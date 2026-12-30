@@ -6,9 +6,10 @@
 ``.. jfjoch-downloads:: rugnux`` (or ``viewer``) renders one card per platform with a button per
 archive. Every link is built from the version Sphinx was configured with (``release`` in
 docs/conf.py, which update_version.sh rewrites from VERSION), so no version string on the page is
-maintained by hand. The page's script (_static/jfjoch_downloads.js) then asks the Gitea API for the
-release tagged with that same version and checks the buttons against its assets (URL, size, and
-which platforms it lacks); later releases never move the links.
+maintained by hand. On the public site the page's script (_static/jfjoch_downloads.js) then asks
+the Gitea API for the release tagged with that same version and checks the buttons against its
+assets (URL, size, and which platforms it lacks); later releases never move the links. Read from a
+file or inside a frame, the page keeps the built-in links and asks nothing.
 
 The asset names follow CPack's naming in CMakeLists.txt; the regular expressions are what the
 script matches against the release's asset list. Releases up to 1.0.2 carry the CUDA version in the

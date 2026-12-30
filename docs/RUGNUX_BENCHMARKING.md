@@ -7,11 +7,6 @@ print, and how to take timings that can be compared with someone else's. `tools/
 in the source tree is the detailed guide to the runner itself: every option, the manifests, the
 scoring rules and the `results.json` schema. This page summarises it and does not replace it.
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## Two measurements, one runner
 
 Everything goes through one script, `tools/battery/battery.py`. Do not write your own loop over

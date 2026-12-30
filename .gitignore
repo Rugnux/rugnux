@@ -5,10 +5,8 @@ python-client/
 python-client-async/
 openapi-generator-cli.jar
 
-# make_doc.sh: rendered HTML (default output dir) and the throw-away venv it builds in. The venv is
-# normally deleted at the end, but stays behind when the build fails.
+# make_doc.sh: rendered HTML (default output dir).
 public/
-tmp_venv/
 
 # gen_python_client.sh: the built sdist/wheel.
 /dist/

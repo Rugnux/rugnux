@@ -3,11 +3,6 @@
 The machinery behind a run that needs more than the defaults: external reference data, model
 validation and re-merging without re-integration; the option tables are on [Command-line options](RUGNUX_CLI.md).
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## Reference data and the indexing ambiguity
 
 ### Reference data (`-z`)

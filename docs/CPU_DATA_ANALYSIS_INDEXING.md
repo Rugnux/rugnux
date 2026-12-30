@@ -2,12 +2,6 @@
 
 Part of the [CPU/GPU data-analysis reference](CPU_DATA_ANALYSIS.md); the section numbers are continuous across its parts. The programs and papers behind each section's methods are credited in [Acknowledgements](ACKNOWLEDGEMENT.md#crystallographic-methods-adopted-from-other-packages).
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
-
 ## 4. Indexing overview
 
 Indexing maps observed reciprocal-space vectors $\mathbf{s}_i$ to a lattice such that:

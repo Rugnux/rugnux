@@ -5,11 +5,6 @@ cell or a space group you already know — and, decision by decision, what that 
 allowed to change. The first section is the short version; the tables after it are the precise one;
 the rest walks through a run step by step.
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## In short
 
 - **Rugnux needs nothing but the images.** Indexing, the cell, the space group, the resolution cut,

@@ -16,7 +16,7 @@
     if (toggle) toggle.addEventListener("click", function () {
         var next = isDark() ? "light" : "dark";
         root.setAttribute("data-theme", next);
-        try { localStorage.setItem("jfj-theme", next); } catch (e) {}
+        try { localStorage.setItem("theme", next); } catch (e) {}   // the documentation pages' key
     });
 
     // ---- "your system": highlight the platform the browser runs on ----------------------------

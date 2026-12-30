@@ -2,11 +2,6 @@
 
 Part of the [CPU/GPU data-analysis reference](CPU_DATA_ANALYSIS.md); the section numbers are continuous across its parts. The programs and papers behind each section's methods are credited in [Acknowledgements](ACKNOWLEDGEMENT.md#crystallographic-methods-adopted-from-other-packages).
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## 15. Restrained refinement of a placed model
 
 Wherever a model is placed - it fits where it is (§14.8), or molecular replacement placed it (§14.10) -

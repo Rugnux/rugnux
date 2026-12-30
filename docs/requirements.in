@@ -1,0 +1,16 @@
+# What the HTML documentation is built with. requirements.txt is the full set resolved from these
+# three lines, every package pinned with its hashes; make_doc.sh, the rugnux_docs target, Read the
+# Docs and the rugnux.github.io workflow all install that file. To update it:
+#
+#   cd docs && uv pip compile requirements.in --upgrade --universal --python-version 3.12 \
+#       --fork-strategy fewest --generate-hashes -o requirements.txt
+#
+# --upgrade takes the newest versions (without it uv keeps the pins the file already has);
+# --python-version 3.12 is the oldest Python the set must install on; it is one set for 3.12 and
+# everything newer (Sphinx 9.2 and docutils 0.23 need Python 3.13, so they wait until 3.12 is
+# dropped). Then build with make_doc.sh and look at the pages, and bring the "HTML documentation"
+# table of THIRD_PARTY_NOTICES.md and its licence texts up to the new versions (licenses/COLLECT.sh
+# says where they come from).
+sphinx
+myst-parser[linkify]
+furo

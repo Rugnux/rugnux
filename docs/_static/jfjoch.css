@@ -1,18 +1,66 @@
-/* Jungfraujoch documentation: the home page's program cards and the download pages' buttons.
-   Colours follow the theme's indigo primary; sphinx_material has no dark mode, so there is one
-   palette. */
+/* Jungfraujoch and Rugnux documentation: what the pages add to the Furo theme. A few rules for
+   the frame of every page, the program cards of the start page, the download buttons.
+   All colours are Furo's CSS variables, which docs/conf.py (html_theme_options) sets from the
+   palette of the Rugnux logo for the light and the dark mode; no colour is written here. */
 
-:root {
-    --jfj-primary: #3f51b5;
-    --jfj-primary-dark: #303f9f;
-    --jfj-line: rgba(0, 0, 0, 0.12);
-    --jfj-muted: rgba(0, 0, 0, 0.58);
-    --jfj-surface: #fafafa;
+/* ---- the frame of every page ---------------------------------------------------------------- */
+
+/* The sidebar's mark and the site's name under it. */
+.sidebar-logo {
+    max-width: 5.5em;
+}
+
+.sidebar-brand-text {
+    font-size: 1.05rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+    color: var(--jfj-heading);
+}
+
+/* Headings in the night blue of the logo (snow on dark). */
+article h1,
+article h2,
+article h3,
+article h4 {
+    color: var(--jfj-heading);
+    letter-spacing: -0.01em;
+}
+
+/* Code blocks on the same ground as inline code. Pygments' stylesheet sets its own grey with
+   selectors per mode, hence the !important. */
+.highlight {
+    background: var(--color-code-background) !important;
+}
+
+/* Keyboard focus is always shown, in the brand colour. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+label:focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+}
+
+/* Tables start at the left edge of the text, as the paragraphs around them do. */
+article table.align-default {
+    margin-left: 0;
+}
+
+/* An option stands beside the first line of its description, however long that is. */
+article table.docutils td {
+    vertical-align: top;
 }
 
 /* ---- home page ------------------------------------------------------------------------------ */
 
-.md-typeset .jfj-lead {
+/* The home page has no "on this page" column (:hide-toc:); its text column takes that room, so
+   the three program cards stand side by side. */
+.content:has(.jfj-cards) {
+    width: 61em;
+}
+
+.jfj-lead {
     font-size: 1.1em;
     line-height: 1.55;
     max-width: 40em;
@@ -25,18 +73,24 @@
     margin: 1.4em 0 1.6em;
 }
 
-.md-typeset .jfj-card {
+.jfj-card {
     position: relative;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--jfj-line);
-    border-top: 3px solid var(--jfj-primary);
+    border: 1px solid var(--color-background-border);
+    border-top: 3px solid var(--color-brand-primary);
     border-radius: 6px;
     padding: 0.9em 1.1em 1em;
-    background: var(--jfj-surface);
+    background: var(--color-background-secondary);
 }
 
-.md-typeset .jfj-card__mark {
+/* Rugnux carries the violet of its halo; Jungfraujoch and its viewer the red of their logo, which
+   is also the red of the train in the Rugnux emblem. */
+.jfj-card--jungfraujoch {
+    border-top-color: var(--jfj-jungfraujoch);
+}
+
+.jfj-card__mark {
     position: absolute;
     top: 0.7em;
     right: 0.9em;
@@ -44,38 +98,66 @@
     margin: 0;
 }
 
-.md-typeset .jfj-card__kicker {
+/* The Jungfraujoch logo is black on transparent: on dark it stands on a snow plate. */
+.jfj-on-snow {
+    background: var(--jfj-plate);
+    border-radius: 6px;
+    padding: 3px;
+}
+
+.jfj-card__kicker {
     font-size: 0.68em;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--jfj-primary);
+    color: var(--color-foreground-secondary);
     margin: 0 0 0.3em;
 }
 
-.md-typeset .jfj-card__title {
+article h2.jfj-card__title {
     font-size: 1.25em;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1.25;
     margin: 0 0 0.5em;
-    color: inherit;
+    padding: 0;
 }
 
-.md-typeset .jfj-card__text {
+.jfj-card__text {
     margin: 0 0 0.7em;
     line-height: 1.5;
     flex: 1 1 auto;
 }
 
-.md-typeset .jfj-card__run {
+article pre.jfj-card__run {
     margin: 0 0 0.7em;
     padding: 0.45em 0.7em;
     border-radius: 4px;
-    background: rgba(63, 81, 181, 0.08);
-    font-family: "Roboto Mono", "SFMono-Regular", Consolas, monospace;
-    font-size: 0.85em;
+    background: var(--color-code-background);
+    font-size: 0.8em;
     white-space: pre-wrap;
     word-break: break-word;
+}
+
+.jfj-card__links {
+    margin: 0;
+    padding: 0.6em 0 0;
+    border-top: 1px solid var(--color-background-border);
+    font-size: 0.92em;
+}
+
+.jfj-card__links a {
+    margin-right: 1em;
+    white-space: nowrap;
+}
+
+.jfj-card__links a:first-child {
+    font-weight: 700;
+}
+
+.jfj-platforms {
+    font-size: 0.78em;
+    color: var(--color-foreground-secondary);
+    margin: 0 0 0.6em;
 }
 
 /* the sitemap under the cards: the index toctrees, as compact columns */
@@ -85,138 +167,127 @@
     gap: 0 1.5em;
 }
 
-.md-typeset .jfj-sitemap .toctree-wrapper > p.caption {
+.jfj-sitemap .toctree-wrapper > p.caption {
     font-size: 0.85em;
     font-weight: 700;
     margin: 0.9em 0 0.2em;
 }
 
-.md-typeset .jfj-sitemap .toctree-wrapper ul {
+.jfj-sitemap .toctree-wrapper ul {
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: 0.82em;
+    font-size: 0.85em;
     line-height: 1.55;
 }
 
-.md-typeset .jfj-sitemap .toctree-wrapper ul ul {
+.jfj-sitemap .toctree-wrapper li {
+    margin: 0.25em 0;
+}
+
+.jfj-sitemap .toctree-wrapper ul ul {
     padding-left: 1em;
     font-size: 1em;
 }
 
-.md-typeset .jfj-card__links {
-    margin: 0;
-    padding: 0.6em 0 0;
-    border-top: 1px solid var(--jfj-line);
-    font-size: 0.92em;
-}
-
-.md-typeset .jfj-card__links a {
-    margin-right: 1em;
-    white-space: nowrap;
-}
-
-.md-typeset .jfj-card__links a:first-child {
-    font-weight: 700;
-}
-
-.md-typeset .jfj-platforms {
-    font-size: 0.78em;
-    color: var(--jfj-muted);
-    margin: 0 0 0.6em;
-}
-
 /* ---- download pages -------------------------------------------------------------------------- */
 
-.md-typeset .jfj-dl__release {
+.jfj-dl__release {
     margin: 0 0 0.8em;
 }
 
 .jfj-dl__grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15em, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(13em, 1fr));
     gap: 1em;
     margin: 0 0 0.8em;
 }
 
-.md-typeset .jfj-dl__card {
-    border: 1px solid var(--jfj-line);
+.jfj-dl__card {
+    border: 1px solid var(--color-background-border);
     border-radius: 6px;
     padding: 0.9em 1.1em 0.5em;
-    background: var(--jfj-surface);
+    background: var(--color-background-secondary);
 }
 
-.md-typeset .jfj-dl__platform {
+article h3.jfj-dl__platform {
     font-size: 1.1em;
-    font-weight: 500;
+    font-weight: 600;
     margin: 0 0 0.6em;
+    padding: 0;
 }
 
-.md-typeset a.jfj-dl__btn {
+/* The filled button: the brand colour with the page's background colour as its text, which holds
+   the contrast in both modes (white on indigo, near-black on light indigo). */
+a.jfj-dl__btn {
     display: block;
     margin: 0 0 0.5em;
     padding: 0.5em 0.8em;
-    border: 1px solid var(--jfj-primary);
+    border: 1px solid var(--color-brand-primary);
     border-radius: 4px;
-    background: var(--jfj-primary);
-    color: #fff;
-    font-weight: 500;
+    background: var(--color-brand-primary);
+    color: var(--color-background-primary);
+    font-weight: 600;
     line-height: 1.3;
     text-decoration: none;
-    transition: background 0.15s, box-shadow 0.15s;
 }
 
-.md-typeset a.jfj-dl__btn:hover,
-.md-typeset a.jfj-dl__btn:focus {
-    background: var(--jfj-primary-dark);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-    color: #fff;
+a.jfj-dl__btn:hover {
+    color: var(--color-background-primary);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
-.md-typeset a.jfj-dl__btn--secondary {
+a.jfj-dl__btn--secondary {
     background: transparent;
-    color: var(--jfj-primary);
+    color: var(--color-brand-content);
 }
 
-.md-typeset a.jfj-dl__btn--secondary:hover,
-.md-typeset a.jfj-dl__btn--secondary:focus {
-    background: rgba(63, 81, 181, 0.08);
-    color: var(--jfj-primary-dark);
+a.jfj-dl__btn--secondary:hover {
+    background: var(--color-background-hover);
+    color: var(--color-brand-content);
 }
 
-.md-typeset a.jfj-dl__btn--missing,
-.md-typeset a.jfj-dl__btn--missing:hover {
+a.jfj-dl__btn--missing,
+a.jfj-dl__btn--missing:hover {
     background: transparent;
     border-style: dashed;
-    border-color: var(--jfj-line);
-    color: var(--jfj-muted);
+    border-color: var(--color-background-border);
+    color: var(--color-foreground-secondary);
     box-shadow: none;
     cursor: default;
 }
 
-.md-typeset .jfj-dl__file {
+.jfj-dl__file {
     display: block;
-    font-family: "Roboto Mono", "SFMono-Regular", Consolas, monospace;
+    font-family: var(--font-stack--monospace);
     font-size: 0.72em;
     font-weight: 400;
-    opacity: 0.85;
     margin-top: 0.15em;
-    word-break: break-all;
+    overflow-wrap: anywhere;
 }
 
-.md-typeset .jfj-dl__req {
+.jfj-dl__req {
     font-size: 0.8em;
     line-height: 1.45;
-    color: var(--jfj-muted);
+    color: var(--color-foreground-secondary);
     margin: 0.4em 0 0.4em;
 }
 
-.md-typeset .jfj-dl__note {
+.jfj-dl__note {
     font-size: 0.8em;
-    color: var(--jfj-muted);
+    color: var(--color-foreground-secondary);
     margin: 0 0 1em;
 }
 
-.md-typeset .jfj-dl__note:empty {
+.jfj-dl__note:empty {
     display: none;
+}
+
+/* ---- formulas ------------------------------------------------------------------------------- */
+
+/* A display formula wider than the text column scrolls in its own box, so the page keeps the
+   width of the screen. */
+div.math {
+    overflow-x: auto;
+    overflow-y: hidden;
 }

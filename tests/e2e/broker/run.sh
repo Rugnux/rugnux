@@ -6,6 +6,9 @@
 #
 #   tests/e2e/broker/run.sh <jfjoch_broker> [<jfjoch_writer>] [pytest options]
 #
+# JFJOCH_FRONTEND=<directory of the built frontend> tests the web page too, in a Chromium that is downloaded for it
+# (its libraries, about 20 packages, have to be on the system: playwright install-deps chromium).
+#
 # Needs Python 3.12, java, wget and the network (the client is generated from broker/jfjoch_api.yaml of this checkout).
 # WORK=<directory> keeps the client, the logs and the files written; without it they go to a temporary directory
 # that is removed after a good run. The JUnit report is $WORK/junit.xml, or $JUNIT if set.
@@ -45,6 +48,12 @@ if [ "$(cat "$WORK/stamp" 2>/dev/null)" != "$STAMP" ]; then
     fi
     "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check --no-deps "$WORK"/client/dist/*.whl
     echo "$STAMP" > "$WORK/stamp"
+fi
+
+if [ -n "$JFJOCH_FRONTEND" ]; then
+    export JFJOCH_FRONTEND=$(realpath "$JFJOCH_FRONTEND")
+    export PLAYWRIGHT_BROWSERS_PATH="$WORK/browsers"
+    "$WORK/venv/bin/playwright" install --only-shell chromium > "$WORK/browser.log" 2>&1 || { cat "$WORK/browser.log"; exit 1; }
 fi
 
 # The stand-in for a DECTRIS detector needs port 80: in a network of our own where the system allows one.

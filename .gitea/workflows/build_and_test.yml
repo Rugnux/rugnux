@@ -48,10 +48,18 @@ jobs:
         run: |
           apt-get update
           apt-get -y install python3-venv default-jre-headless python3-setuptools python3-wheel xxd
-      - name: Build documentation
+      # The tests of the battery's own scorer and of the limits of the end-to-end test, and its manifests against the
+      # pages that describe their datasets. No data and no rugnux needed
+      - name: Tests of the battery's scorer
         run: |
-          bash make_doc.sh
-          rm -rf public/.doctrees
+          python3 -m venv /tmp/bvenv
+          /tmp/bvenv/bin/pip install -q gemmi numpy h5py
+          cd tools/battery
+          /tmp/bvenv/bin/python test_score.py
+          /tmp/bvenv/bin/python test_e2e.py
+          /tmp/bvenv/bin/python doc_check.py
+      - name: Build documentation
+        run: bash make_doc.sh
       # What `make frontend` does, with the documentation built above
       - name: Build web frontend
         run: |
@@ -161,7 +169,7 @@ jobs:
           tar czf linux-tests.tgz build/CMakeCache.txt build/rugnux/rugnux build/tools/jfjoch_hdf5_test \
             build/tests/{jfjoch_test,jfjoch_gpu_test,jfjoch_plugin_test_files,jfjoch_hdf5_enospc_test,enospc_shim.so} build/xds-plugin/libjfjoch_xds_plugin.so* \
             build/detector_control/libjfjoch_sls*.so \
-            tests/test_data/compression_benchmark.h5 tests/crystfel/jf4m.geom
+            tests/test_data/compression_benchmark.h5 tests/crystfel/jf4m.geom tools/ci/check_driver_package.sh
       - uses: actions/upload-artifact@v3
         with:
           name: linux
@@ -190,9 +198,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build everything
         run: |
-          rm -rf build
+          rm -rf build build-writer
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DJFJOCH_VIEWER_BUILD=ON
           ninja -C build
+      # As docs/DEPLOYMENT.md gives it for a machine that only writes files
+      - name: Build the writer alone
+        run: |
+          cmake -G Ninja -S . -B build-writer -DCMAKE_BUILD_TYPE=Release -DJFJOCH_WRITER_ONLY=ON
+          ninja -C build-writer jfjoch_writer
       - name: Portable tests
         run: |
           cd build/tests
@@ -450,7 +463,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['rockylinux/rockylinux:9', 'ubuntu:22.04']
+        image: ['rockylinux/rockylinux:8', 'rockylinux/rockylinux:9', 'ubuntu:22.04']
     steps:
       # For download-artifact; the single program needs nothing but glibc
       - name: Node.js
@@ -466,10 +479,9 @@ jobs:
       - uses: https://gitea.psi.ch/mx/download-artifact@v3
         with:
           name: linux-tests
-      # Not the driver, which needs dkms and the headers of a kernel
       - name: Install
         run: |
-          rm packages/jfjoch-driver-dkms*
+          rm -rf driver && mkdir driver && mv packages/jfjoch-driver-dkms* driver
           if command -v apt-get; then
             apt-get update
             apt-get -y install --no-install-recommends ./packages/*.deb xvfb xauth
@@ -492,6 +504,8 @@ jobs:
           rm -rf build && tar xzf linux-tests.tgz
           cd build/tests
           ./jfjoch_test "[portable]"
+      - name: Install the driver and compile it with dkms
+        run: tools/ci/check_driver_package.sh "$PWD/driver"
 
   dials:
     name: test:dials
@@ -529,6 +543,10 @@ jobs:
         run: |
           apt-get update
           apt-get -y install --no-install-recommends nodejs git ca-certificates python3-venv default-jre-headless wget iproute2
+          # For the Chromium that tests the web page (the list of "playwright install-deps chromium"), and for Playwright
+          apt-get -y install --no-install-recommends libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 \
+            libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 \
+            libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 libatomic1
       - uses: actions/checkout@v4
       - uses: https://gitea.psi.ch/mx/download-artifact@v3
         with:
@@ -539,7 +557,7 @@ jobs:
           rm packages/*driver* packages/*viewer*
           apt-get -y install --no-install-recommends ./packages/*.deb
       - name: Broker tests
-        run: WORK=$PWD/broker-test tests/e2e/broker/run.sh "$(command -v jfjoch_broker)" "$(command -v jfjoch_writer)"
+        run: WORK=$PWD/broker-test JFJOCH_FRONTEND=/usr/share/jfjoch/frontend tests/e2e/broker/run.sh "$(command -v jfjoch_broker)" "$(command -v jfjoch_writer)"
       - uses: actions/upload-artifact@v3
         if: failure()
         with:
@@ -547,6 +565,7 @@ jobs:
           path: |
             broker-test/junit.xml
             broker-test/tests/**/*.log
+            broker-test/tests/**/page.png
           retention-days: 3
 
   # Durin and our own XDS plugin return what the writer wrote; without XDS
@@ -640,7 +659,9 @@ jobs:
         run: |
           tar xzf linux-tests.tgz
           cd build/tests
-          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=report.xml
+          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=report.xml | tee test.log
+          # Without the dataset of LFS the cases that need it are skipped, and a skip does not fail
+          grep -q "rotation=yes" test.log
       # The names of the failed cases and the time, in a step of their own
       - name: Summary
         if: always()
@@ -692,7 +713,7 @@ jobs:
         if: always()
         run: |
           cd build/tests
-          ./jfjoch_test "JFJochIntegrationTest_GPUStills_*"
+          ./jfjoch_test "*GPUStills*"
 
   # ---- Validation battery ------------------------------------------------------------------------
   # Every push runs the ci tier of tools/battery (29 sets, about 11 minutes of rugnux on an RTX 5080);
@@ -850,10 +871,41 @@ jobs:
           chown -R "$(stat -c %u:%g /data/battery)" /data/battery/ci_reports /data/battery/pdb_cache /data/battery/cod_cache 2>/dev/null || true
 
   # ---- Release -------------------------------------------------------------------------------------
+  # A file that is missing or has another name shows here, not on the day of the release
+  release-files:
+    name: check:release-files
+    needs: [prerequisites, linux, linux-aarch64, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: https://gitea.psi.ch/mx/download-artifact@v3
+        with:
+          name: prerequisites
+          path: artifacts/prerequisites
+      - uses: https://gitea.psi.ch/mx/download-artifact@v3
+        with:
+          name: linux
+          path: artifacts/linux
+      - uses: https://gitea.psi.ch/mx/download-artifact@v3
+        with:
+          name: linux-aarch64
+          path: artifacts/linux-aarch64
+      - uses: https://gitea.psi.ch/mx/download-artifact@v3
+        with:
+          name: windows
+          path: artifacts/windows
+      - uses: https://gitea.psi.ch/mx/download-artifact@v3
+        with:
+          name: macos
+          path: artifacts/macos
+      - name: Every file of a release is there
+        run: tools/ci/publish.sh artifacts --check
+
   # The only job that publishes anything, and only when every other job has succeeded
   publish:
     name: Publish release
-    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, dials, broker, durin, viewer, unit-tests, gpu-tests, battery]
+    needs: [release-files, prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, dials, broker, durin, viewer, unit-tests, gpu-tests, battery]
     if: github.event_name == 'workflow_dispatch' && (github.event.inputs.create_release == 'true' || github.event.inputs.create_release == true)
     permissions:
       contents: write

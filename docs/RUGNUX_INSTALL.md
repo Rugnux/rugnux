@@ -1,11 +1,5 @@
 # Installing Rugnux
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
-
 `rugnux` is a **single self-contained executable**. It needs no CUDA toolkit, no Qt, and no
 Jungfraujoch service running anywhere; on a machine with an NVIDIA GPU it needs the NVIDIA
 **driver**, and without one it still runs on the CPU.

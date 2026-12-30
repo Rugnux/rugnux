@@ -368,8 +368,8 @@ noted.
 
 ## Multi-sweep battery rows
 
-The opt-in `multisweep` arm of the battery (`tools/battery/multisweep.json`, see the
-[battery README](../tools/battery/README.md#multi-sweep-rows-the-multisweep-arm-opt-in)) gives
+The opt-in `multisweep` arm of the battery (`tools/battery/multisweep.json`, see
+`tools/battery/README.md`) gives
 rugnux several sweeps of the archives above at once and scores the one merge against the base
 row's reference (7QT9, 5ZLE, 5Y78, 4XJI, 5D5F, 6FMS and 5D5A, which have no single-sweep row, carry their own), plus which sweeps joined.
 It uses only sweeps that are kept on disk: 6UKF, 7DKP,

@@ -427,7 +427,7 @@ components:
           format: float
           description: |
             /entry/detector/beam_center_y in NXmx
-            Beam center in X direction [pixels]
+            Beam center in Y direction [pixels]
         detector_distance_mm:
           type: number
           format: float
@@ -538,7 +538,7 @@ components:
           description: |
             Rate at which non-indexed images are accepted to be forwarded to writer. 
             Value of 1.0 (default) means that all images are written.
-            Values below zero mean that non-indexed images will be accepted with a given probability.
+            Values below 1.0 mean that non-indexed images will be accepted with a given probability.
         pixel_value_low_threshold:
           type: integer
           format: int64
@@ -3579,9 +3579,23 @@ components:
             Images are serialized using CBOR.
             Address follows ZeroMQ convention for sockets - in practice ipc://<socket file> and tcp://<IP address>:<port> sockets are OK.
             0.0.0.0 instead of IP address is accepted and means listening on all network interfaces.
+tags:
+  - name: Data collection
+    description: "The course of a measurement: initialize, take the pedestal, start, wait, cancel."
+  - name: Configuration
+    description: "Settings that stay until they are changed."
+  - name: Masks and calibration
+    description: "Pixel masks, dark data and the pedestal of the detector."
+  - name: Status
+    description: "What the broker, the detector, the FPGA cards and the image pusher are doing."
+  - name: Results and images
+    description: "Values per image, plots and images of the current or the last data collection."
+  - name: Rugnux live
+    description: "Processing of the data by rugnux while they are collected: settings, model, progress, map."
 paths:
   /initialize:
     post:
+      tags: [ Data collection ]
       summary: Initialize detector and data acquisition
       description: |
         Should be used in two cases:
@@ -3607,6 +3621,7 @@ paths:
 
   /pedestal:
     post:
+      tags: [ Data collection ]
       summary: Collect dark current for the detector
       description: |
         Updates calibration of the JUNGFRAU detector. Must be in `Idle` state.
@@ -3625,6 +3640,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /start:
     post:
+      tags: [ Data collection ]
       summary: Start detector
       description: |
         Start data acquisition.
@@ -3639,6 +3655,23 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/dataset_settings'
+            # A rotation sweep of a lysozyme crystal: 180 degrees in 1800 images of 10 ms
+            example:
+              file_prefix: lysozyme_run1
+              images_per_trigger: 1800
+              image_time_us: 10000
+              beam_x_pxl: 1024.5
+              beam_y_pxl: 1088.2
+              detector_distance_mm: 120
+              incident_energy_keV: 12.4
+              goniometer:
+                name: omega
+                start: 0
+                step: 0.1
+                vector: [ 1, 0, 0 ]
+              unit_cell: { a: 79, b: 79, c: 38, alpha: 90, beta: 90, gamma: 90 }
+              space_group_number: 96
+              sample_name: lysozyme
       responses:
         "200":
           description: Everything OK
@@ -3657,6 +3690,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /wait_until_running:
     post:
+      tags: [ Data collection ]
       summary: Wait for acquisition running
       parameters:
         - in: query
@@ -3689,6 +3723,7 @@ paths:
           description: Timeout reached, need to restart operation
   /wait_till_done:
     post:
+      tags: [ Data collection ]
       summary: Wait for acquisition done
       parameters:
         - in: query
@@ -3729,14 +3764,16 @@ paths:
 
   /trigger:
     post:
+      tags: [ Data collection ]
       summary: Send soft trigger to the detector
-      description: Generate soft trigger
+      description: Sends one trigger to the detector by software, in place of a TTL pulse, while a data collection waits for one.
       responses:
         "200":
           description: Trigger sent
 
   /cancel:
     post:
+      tags: [ Data collection ]
       summary: Cancel running data collection
       description: |
         Command will inform FPGA network card to stop pedestal or data collection at the current stage.
@@ -3755,6 +3792,7 @@ paths:
 
   /deactivate:
     post:
+      tags: [ Data collection ]
       summary: Prepare detector to turn off
       description: |
         Should be in `Idle` or `Error` state.
@@ -3772,6 +3810,7 @@ paths:
 
   /config/detector:
     put:
+      tags: [ Configuration ]
       summary: Change detector configuration
       description: |
         Detector settings are ones that have effect on calibration, i.e., pedestal has to be collected again after changing these settings.
@@ -3800,6 +3839,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get detector configuration
       description: Can be done anytime
       responses:
@@ -3811,6 +3851,7 @@ paths:
                 $ref: '#/components/schemas/detector_settings'
   /config/indexing:
     put:
+      tags: [ Configuration ]
       summary: Change indexing algorithm settings
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -3836,6 +3877,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get indexing configuration
       description: Can be done anytime
       responses:
@@ -3847,6 +3889,7 @@ paths:
                 $ref: '#/components/schemas/indexing_settings'
   /config/bragg_integration:
     put:
+      tags: [ Configuration ]
       summary: Change Bragg integration settings
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -3872,6 +3915,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get Bragg integration configuration
       description: Can be done anytime
       responses:
@@ -3883,6 +3927,7 @@ paths:
                 $ref: '#/components/schemas/bragg_integration_settings'
   /config/file_writer:
     put:
+      tags: [ Configuration ]
       summary: Change file writer settings
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -3908,6 +3953,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get file writer settings
       description: Can be done anytime
       responses:
@@ -3919,6 +3965,7 @@ paths:
                 $ref: '#/components/schemas/file_writer_settings'
   /config/instrument:
     put:
+      tags: [ Configuration ]
       summary: Change instrument metadata
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -3944,6 +3991,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get instrument metadata
       description: Can be done anytime
       responses:
@@ -3955,6 +4003,7 @@ paths:
                 $ref: '#/components/schemas/instrument_metadata'
   /config/image_format:
     put:
+      tags: [ Configuration ]
       summary: Change image output format
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -3980,6 +4029,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get image output format
       description: Can be done anytime
       responses:
@@ -3991,6 +4041,7 @@ paths:
                 $ref: '#/components/schemas/image_format_settings'
   /config/image_format/raw:
     post:
+      tags: [ Configuration ]
       summary: Configure format for raw data collection
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -4005,6 +4056,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /config/image_format/conversion:
     post:
+      tags: [ Configuration ]
       summary: Configure format for data collection with full conversion
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -4019,6 +4071,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /config/spot_finding:
     put:
+      tags: [ Configuration ]
       summary: Configure spot finding
       description: Can be done anytime, also while data collection is running
       requestBody:
@@ -4037,7 +4090,8 @@ paths:
                 type: string
                 description: Exception error
     get:
-      summary: Get data processing configuration
+      tags: [ Configuration ]
+      summary: Get spot finding configuration
       description: Can be done anytime
       responses:
         "200":
@@ -4048,6 +4102,7 @@ paths:
                 $ref: '#/components/schemas/spot_finding_settings'
   /config/azim_int:
     put:
+      tags: [ Configuration ]
       summary: Configure azimuthal integration
       description: Can be done when detector is Inactive or Idle
       requestBody:
@@ -4072,6 +4127,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get azimuthal integration configuration
       description: Can be done anytime
       responses:
@@ -4083,6 +4139,7 @@ paths:
                 $ref: '#/components/schemas/azim_int_settings'
   /config/internal_generator_image:
     put:
+      tags: [ Configuration ]
       summary: Load binary image for internal FPGA generator
       description: |
         Load image for internal FPGA generator. This can only happen in Idle state of the detector.
@@ -4122,6 +4179,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /config/internal_generator_image.tiff:
     put:
+      tags: [ Configuration ]
       summary: Load TIFF image for internal FPGA generator
       description: |
         Load image for internal FPGA generator. This can only happen in Idle state of the detector.
@@ -4160,6 +4218,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /config/select_detector:
     put:
+      tags: [ Configuration ]
       summary: Select detector
       description: |
         Jungfraujoch allows to control multiple detectors and/or region-of-interests.
@@ -4187,8 +4246,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: List available detectors
-      description: Configured detectors that can be selected by used
+      description: Configured detectors that can be selected by user
       responses:
         "200":
           description: Everything OK
@@ -4198,6 +4258,7 @@ paths:
                 $ref: '#/components/schemas/detector_list'
   /config/rugnux:
     put:
+      tags: [ Rugnux live ]
       summary: Change rugnux live mode settings
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -4223,6 +4284,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Rugnux live ]
       summary: Get rugnux live mode settings and model status
       description: Can be done anytime
       responses:
@@ -4234,6 +4296,7 @@ paths:
                 $ref: '#/components/schemas/rugnux_status'
   /config/rugnux/model:
     put:
+      tags: [ Rugnux live ]
       summary: Upload the model used by rugnux live mode
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -4260,6 +4323,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     delete:
+      tags: [ Rugnux live ]
       summary: Remove the model used by rugnux live mode
       description: |
         This can only be done when detector is `Idle`, `Error` or `Inactive` states.
@@ -4274,6 +4338,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /rugnux/status:
     get:
+      tags: [ Rugnux live ]
       summary: Get live rugnux processing status of the last collection
       description: Can be done anytime
       security:
@@ -4293,6 +4358,7 @@ paths:
                 $ref: '#/components/schemas/rugnux_live_status'
   /rugnux/clear:
     post:
+      tags: [ Rugnux live ]
       summary: Clear the live rugnux result of the last collection
       description: |
         Puts `/rugnux/status` back to `Idle` with nothing of the last run - its merge, model, maps, steps and notes -
@@ -4309,6 +4375,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /rugnux/model.cif:
     get:
+      tags: [ Rugnux live ]
       summary: Get the model as placed by the last rugnux live run
       description: |
         The model placed against the data by molecular replacement or validation, as mmCIF - the same text as the
@@ -4351,6 +4418,7 @@ paths:
           description: The last rugnux live run placed no model, or (`stage=refined`) refined none
   /rugnux/map.ccp4:
     get:
+      tags: [ Rugnux live ]
       summary: Get an electron-density map of the last rugnux live run
       description: |
         The map of the placed model (`/rugnux/model.cif`) in CCP4 format (mode 2, float), made from the map
@@ -4406,6 +4474,7 @@ paths:
           description: The last rugnux live run placed no model or made no maps, or (`anom`) has no Bijvoet pairs, or (`stage=refined`) refined none
   /config/zeromq_preview:
     put:
+      tags: [ Configuration ]
       summary: Set ZeroMQ preview settings
       description: |
         Jungfraujoch can generate preview message stream on ZeroMQ SUB socket.
@@ -4434,7 +4503,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get ZeroMQ preview settings
+      description: Can be done anytime
       responses:
         "200":
           description: Everything OK
@@ -4444,6 +4515,7 @@ paths:
                 $ref: '#/components/schemas/zeromq_preview_settings'
   /config/zeromq_metadata:
     put:
+      tags: [ Configuration ]
       summary: Set ZeroMQ metadata settings
       description: |
         Jungfraujoch can generate metadata message stream on ZeroMQ PUB socket. This stream covers all images.
@@ -4471,7 +4543,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Configuration ]
       summary: Get ZeroMQ metadata socket settings
+      description: Can be done anytime
       responses:
         "200":
           description: Everything OK
@@ -4481,6 +4555,7 @@ paths:
                 $ref: '#/components/schemas/zeromq_metadata_settings'
   /config/dark_mask:
     put:
+      tags: [ Masks and calibration ]
       summary: Set configuration for dark data collection to calculate mask
       description: |
         This is only possible when operating DECTRIS detectors at the moment; it will be also available for PSI EIGER at some point.
@@ -4507,7 +4582,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/error_message'
     get:
+      tags: [ Masks and calibration ]
       summary: Get settings for dark data collection to calculate mask
+      description: Can be done anytime
       responses:
         "200":
           description: Everything OK
@@ -4517,6 +4594,7 @@ paths:
                 $ref: '#/components/schemas/dark_mask_settings'
   /status:
     get:
+      tags: [ Status ]
       summary: Get Jungfraujoch status
       description: Status of the data acquisition
       responses:
@@ -4528,7 +4606,11 @@ paths:
                 $ref: '#/components/schemas/broker_status'
   /fpga_status:
     get:
+      tags: [ Status ]
       summary: Get status of FPGA devices
+      description: |
+        One entry for each FPGA card: temperatures, power, network link, packet counters and firmware version.
+        Can be done anytime.
       responses:
         "200":
           description: Everything OK
@@ -4538,6 +4620,7 @@ paths:
                 $ref: '#/components/schemas/fpga_status'
   /xfel/pulse_id:
     get:
+      tags: [ Results and images ]
       summary: Return XFEL pulse IDs for the current data acquisition
       description: Return array of XFEL pulse IDs - (-1) if image not recorded
       responses:
@@ -4554,6 +4637,7 @@ paths:
           description: "Not in XFEL mode or no acquisition recorded"
   /xfel/event_code:
     get:
+      tags: [ Results and images ]
       summary: Return XFEL event codes for the current data acquisition
       description: Return array of XFEL event codes
       responses:
@@ -4570,7 +4654,11 @@ paths:
           description: "Not in XFEL mode or no acquisition recorded"
   /image_pusher/status:
     get:
+      tags: [ Status ]
       summary: Get status of image pusher
+      description: |
+        How the images leave the broker - ZeroMQ, TCP/IP or HDF5 files written directly - how many writers are connected,
+        and how many images were written. Can be done anytime.
       responses:
         "200":
           description: Everything OK
@@ -4587,6 +4675,7 @@ paths:
                 description: Exception error
   /detector/status:
     get:
+      tags: [ Status ]
       summary: Get detector status
       description: Status of the JUNGFRAU detector
       responses:
@@ -4607,7 +4696,9 @@ paths:
                 description: Exception error
   /config/roi:
     get:
+      tags: [ Configuration ]
       summary: Get ROI definitions
+      description: Can be done anytime
       responses:
         "200":
           description: "OK"
@@ -4616,7 +4707,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/roi_definitions'
     put:
+      tags: [ Configuration ]
       summary: Upload ROI definitions
+      description: |
+        Boxes, circles and azimuthal sectors in which the pixels of every image are summed. The list replaces the present
+        one; each region needs a name of its own. This can only be done when no data collection is running.
       requestBody:
         content:
           application/json:
@@ -4640,6 +4735,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /statistics:
     get:
+      tags: [ Status ]
       summary: Get general statistics
       description: |
         `measurement` is omitted unless the request carries a valid bearer token for a protected
@@ -4656,6 +4752,7 @@ paths:
                 $ref: '#/components/schemas/jfjoch_statistics'
   /statistics/data_collection:
     get:
+      tags: [ Results and images ]
       summary: Get data collection statistics
       description: Results of the last data collection (dataset name, unit cell, ...)
       security:
@@ -4677,6 +4774,7 @@ paths:
           description: No data collection performed so far
   /statistics/calibration:
     get:
+      tags: [ Masks and calibration ]
       summary: Get calibration statistics
       description: Statistics are provided for each module/storage cell separately
       responses:
@@ -4688,6 +4786,7 @@ paths:
                 $ref: '#/components/schemas/calibration_statistics'
   /config/mask:
     get:
+      tags: [ Masks and calibration ]
       summary: Get mask of the detector (binary)
       description: |
         Detector must be Initialized.
@@ -4703,10 +4802,11 @@ paths:
                 format: binary
   /config/user_mask:
     get:
-      summary: |
+      tags: [ Masks and calibration ]
+      summary: Get user mask of the detector (binary)
+      description: |
         Detector must be Initialized.
-        Get user mask of the detector (binary)
-      description: "Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked"
+        Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
       responses:
         "200":
           description: User mask in binary format (4 byte; unsigned)
@@ -4716,6 +4816,7 @@ paths:
                 type: string
                 format: binary
     put:
+      tags: [ Masks and calibration ]
       summary: Upload user mask of the detector (binary)
       description: |
         Should be in `Idle` state.
@@ -4744,6 +4845,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /config/mask.tiff:
     get:
+      tags: [ Masks and calibration ]
       summary: Get mask of the detector (TIFF)
       description: |
         Should be in `Idle` state.
@@ -4759,10 +4861,11 @@ paths:
                 format: binary
   /config/user_mask.tiff:
     get:
-      summary: |
+      tags: [ Masks and calibration ]
+      summary: Get user mask of the detector (TIFF)
+      description: |
         Detector must be Initialized.
-        Get user mask of the detector (TIFF)
-      description: "Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked"
+        Get user pixel mask of the detector in the actual detector coordinates: 0 - good pixel, 1 - masked
       responses:
         "200":
           description: User mask in TIFF format (4 byte; unsigned)
@@ -4772,6 +4875,7 @@ paths:
                 type: string
                 format: binary
     put:
+      tags: [ Masks and calibration ]
       summary: Upload user mask of the detector
       description: |
         Should be in `Idle` state.
@@ -4801,6 +4905,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /preview/pedestal.tiff:
     get:
+      tags: [ Masks and calibration ]
       parameters:
         - in: query
           name: gain_level
@@ -4814,6 +4919,9 @@ paths:
             type: integer
           description: Storage cell number
       summary: Get pedestal in TIFF format
+      description: |
+        Pedestal of a gain level and storage cell of a JUNGFRAU detector, all modules one below the other in the geometry of
+        the read-out. Must be in `Idle` state.
       responses:
         "200":
           description: Calibration image
@@ -4828,7 +4936,11 @@ paths:
           description: No calibration recorded so far
   /preview/plot:
     get:
+      tags: [ Results and images ]
       summary: Generate 1D plot from Jungfraujoch
+      description: |
+        Values of one quantity along the current or the last data collection, such as spot count, indexing rate or background,
+        or the azimuthal integration profile. The plots grow while images arrive.
       parameters:
         - $ref: "#/components/parameters/binning"
         - $ref: "#/components/parameters/plot_type"
@@ -4859,9 +4971,10 @@ paths:
                 description: Exception error
   /preview/plot.bin:
     get:
-      summary: |
-        Generate 1D plot from Jungfraujoch and send in raw binary format.
-        Data are provided as (32-bit) float binary array.
+      tags: [ Results and images ]
+      summary: Generate 1D plot in raw binary format
+      description: |
+        The same values as `/preview/plot`, as an array of 32-bit floats.
         This format doesn't transmit information about X-axis, only values, so it is of limited use for azimuthal integration.
       parameters:
         - $ref: "#/components/parameters/plot_type"
@@ -4891,7 +5004,11 @@ paths:
                 description: Exception error
   /result/scan:
     get:
+      tags: [ Results and images ]
       summary: Get full scan result
+      description: |
+        What was found on each image of the last data collection: spots, indexing, background, unit cell, resolution and more, one
+        entry per image, with the position in the grid for a grid scan. Can only be done when no data collection is running.
       security:
         - bearerAuth: []
       responses:
@@ -4917,6 +5034,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /image_buffer/start.cbor:
     get:
+      tags: [ Results and images ]
       summary: Get Start message in CBOR format
       description: Contains metadata for a dataset (e.g., experimental geometry)
       security:
@@ -4945,6 +5063,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /image_buffer/image.cbor:
     get:
+      tags: [ Results and images ]
       summary: Get image message in CBOR format
       description: Contains full image data and metadata. The image must come from the latest data collection.
       parameters:
@@ -4975,7 +5094,11 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /image_buffer/image.jpeg:
     get:
+      tags: [ Results and images ]
       summary: Get preview image in JPEG format using custom settings
+      description: |
+        An image of the current or the last data collection drawn for the eye, with colour scale, spots, predictions, regions of
+        interest and a resolution ring as asked for in the parameters.
       parameters:
         - $ref: '#/components/parameters/image_id'
         - $ref: '#/components/parameters/show_user_mask'
@@ -5021,7 +5144,9 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /image_buffer/image.tiff:
     get:
+      tags: [ Results and images ]
       summary: Get preview image in TIFF format
+      description: The pixel values of an image of the current or the last data collection.
       parameters:
         - $ref: '#/components/parameters/image_id'
       security:
@@ -5044,6 +5169,7 @@ paths:
           description: No preview image recorded so far
   /image_buffer/clear:
     post:
+      tags: [ Results and images ]
       summary: Clear image buffer
       description: Turns off image buffer for the last data collection. Can be only run when Jungfraujoch is not collecting data.
       responses:
@@ -5057,6 +5183,7 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /image_buffer/status:
     get:
+      tags: [ Results and images ]
       summary: Get status of the image buffers
       description: |
         Can be run at any stage of Jungfraujoch operation, including during data collection.
@@ -5077,7 +5204,9 @@ paths:
                 $ref: '#/components/schemas/error_message'
   /version:
     get:
+      tags: [ Status ]
       summary: Get Jungfraujoch version of jfjoch_broker
+      description: Can be done anytime
       responses:
         "200":
           description: Release number of Jungfraujoch

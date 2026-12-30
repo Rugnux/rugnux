@@ -1,10 +1,5 @@
 # Running Rugnux
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
 ## A first run in detail
 
 The [Quick start](RUGNUX.md#quick-start) command on the 9ZLO dataset, with the released `rugnux`

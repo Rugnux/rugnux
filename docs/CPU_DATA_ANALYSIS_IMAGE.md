@@ -2,12 +2,6 @@
 
 Part of the [CPU/GPU data-analysis reference](CPU_DATA_ANALYSIS.md); the section numbers are continuous across its parts. The programs and papers behind each section's methods are credited in [Acknowledgements](ACKNOWLEDGEMENT.md#crystallographic-methods-adopted-from-other-packages).
 
-```{contents} On this page
-:local:
-:depth: 2
-```
-
-
 ## 0. Getting the image onto the GPU: device-side decoding
 
 HDF5 images mostly arrive bitshuffle+LZ4 compressed (HDF5 filter 32008), and everything from §1 onwards runs on

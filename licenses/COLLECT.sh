@@ -89,6 +89,15 @@ copy_license pegtl.txt               gemmi_gph/gemmi/third_party/tao/LICENSE
 copy_license xbflash-qspi.txt        tools/xbflash.qspi/LICENSE
 copy_license wingetopt.txt           tools/wingetopt/LICENSE
 copy_license durin.txt               xds-plugin/LICENSE-durin.txt
+# MathJax (docs/_static/mathjax/) is part of the HTML documentation: the script is Apache-2.0, its
+# fonts are under the SIL Open Font License; LICENSE-fonts.txt is their notice, kept by hand.
+copy_license mathjax.txt             docs/_static/mathjax/LICENSE
+copy_license mathjax-fonts.txt       docs/_static/mathjax/LICENSE-fonts.txt
+
+# Redoc, with what is built into it, is in broker/redoc-static.html; it comes in the Redocly CLI (frontend/, npm ci)
+if [[ -d frontend/node_modules/@redocly/cli ]]; then
+    cat frontend/node_modules/@redocly/cli/{LICENSE,THIRD_PARTY_NOTICES} > $OUT/redoc.txt
+fi
 
 # --- Data files in the repository --------------------------------------------------------------
 copy_license alphafold-db.txt        tools/battery/models/LICENSE.txt
@@ -106,9 +115,15 @@ copy_license Qt6-LGPL-3.0.txt /usr/share/common-licenses/LGPL-3
 copy_license NVIDIA-CUDA-EULA.txt \
     /usr/local/cuda/EULA.txt /usr/local/cuda-12.8/EULA.txt
 
+# The licences of what the HTML documentation contains (THIRD_PARTY_NOTICES.md, "HTML documentation")
+# are kept by hand: furo.txt, sphinx-basic-ng.txt, sphinx.txt, pygments.txt, accessible-pygments.txt and
+# snowball.txt (snowballstemmer's COPYING) are the licence files in the *.dist-info directories of a
+# venv made from docs/requirements.txt; furo-bundled.txt is the LICENSE of Gumshoe, Feather and Tabler
+# Icons from their repositories. Re-copy them, and update the versions in the table, when
+# docs/requirements.txt changes.
 # dxtbx.txt (followed by reader/SMV.cpp; dxtbx's LICENSE.txt, BSD-3-Clause) is kept by hand.
 # hpcn-uam.txt (fpga/hls/icmp.cpp, ip_header_checksum.h), stb_sprintf.txt (gemmi_gph/stb/stb_sprintf.h),
 # simd-math-prims.txt (the LICENSE of github.com/jhjourdan/SIMD-math-prims, whose expapprox() GEMMI adapts) and
 # sgi-trackball.txt (the SGI notice of Coot's src/graphics-info-trackball.cc, for frontend/.../cootTrackball.ts)
 # are the licence comments of those files, kept by hand - re-extract them if the files change.
-echo "Done. base64-macaron.txt, dxtbx.txt, traccc.txt, rapidjson.txt, hpcn-uam.txt, stb_sprintf.txt, simd-math-prims.txt, sgi-trackball.txt, Qt6-NOTICE.txt and NVIDIA-CUDA-NOTICE.txt are maintained by hand."
+echo "Done. base64-macaron.txt, dxtbx.txt, traccc.txt, rapidjson.txt, hpcn-uam.txt, stb_sprintf.txt, simd-math-prims.txt, sgi-trackball.txt, the documentation tools' texts (furo*.txt, sphinx*.txt, snowball.txt, pygments.txt, accessible-pygments.txt), Qt6-NOTICE.txt and NVIDIA-CUDA-NOTICE.txt are maintained by hand."

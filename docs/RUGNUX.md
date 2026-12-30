@@ -3,6 +3,13 @@
 ```{image} images/logo/rugnux-lockup.svg
 :alt: The Rugnux logo
 :width: 360px
+:class: only-light
+```
+
+```{image} images/logo/rugnux-lockup-dark.svg
+:alt: The Rugnux logo
+:width: 360px
+:class: only-dark
 ```
 
 `rugnux` is the crystallographic processing program of Jungfraujoch, the data-processing half of
@@ -61,11 +68,6 @@ files and merges groups of its images - dark and light, time points - on their o
 > **Note.** `rugnux` is under very active development. This page describes the tool and
 > its options at a high level. Run `rugnux` with no arguments for its usage - how to run each mode
 > and the basic options; every option is on [Command-line options](RUGNUX_CLI.md).
-
-```{contents} On this page
-:local:
-:depth: 2
-```
 
 ## Quick start
 

@@ -48,8 +48,10 @@ ADD_EXECUTABLE(jfjoch_portable_test EXCLUDE_FROM_ALL
         FFBIDXIndexerCPUTest.cpp
         DifferenceMapTest.cpp
         CorrectionSurfaceExactTest.cpp
+        RugnuxSweepsTest.cpp
+        StillsWedgesTest.cpp
 )
-target_link_libraries(jfjoch_portable_test Catch2WithMain JFJochRugnux JFJochReader JFJochImageAnalysis
+target_link_libraries(jfjoch_portable_test Catch2WithMain JFJochRugnuxOutput JFJochRugnux JFJochReader JFJochImageAnalysis
                       JFJochWriter JFJochAPIConvert JFJochCommon)
 target_include_directories(jfjoch_portable_test PRIVATE .)
 
