@@ -209,8 +209,8 @@ As with the rest of Jungfraujoch, **serious performance requires an NVIDIA GPU**
 Windows programs use one for the embedded indexing and integration, and run the same pipeline on the CPU, at
 much lower throughput, on a machine without - see [Release contents ▸ CUDA](RELEASE_CONTENTS.md#cuda).
 
-For the GPU they need an NVIDIA **driver** on the host and nothing of CUDA installed — 525.60.13 or newer on
-Linux, R580 or newer on Windows. See
+The CUDA build needs an NVIDIA **driver** on the host but no CUDA toolkit — 525.60.13 or newer on
+Linux (CUDA 12), an R580 driver on Windows (CUDA 13). See
 [Release contents ▸ GPU generations and the NVIDIA driver](RELEASE_CONTENTS.md#gpu-generations-and-the-nvidia-driver).
 
 On a Mac there is no CUDA: the viewer runs the same pipeline on the CPU, with the FFTW indexer, like
@@ -350,8 +350,6 @@ can drive it. D-Bus is **Linux only**: the Windows and macOS builds have no D-Bu
   does: a module geometry file among them, in any order, is recognised by its contents and stays in
   use; a geometry file alone goes onto the file that is open.
 - `LoadImage(image_number, summation=1)` — navigate to an image in the already-open dataset.
-- `AnalyzeImage(on=true)` — switch **Analyze image** of the Processing panel on or off: the image on
-  screen, and each one shown after it, is analysed with the settings in the panel.
 - `SetHttpToken(token)` — set the dataset token without reloading; the next request carries it.
 
 `summation` sums that many consecutive images before display. A repeated `LoadFile` call naming the
@@ -372,7 +370,7 @@ Verified toolchain — the same one the released installer is built with:
 
 - Windows 11
 - Visual Studio 2026 with the C++ (MSVC) toolset — required; CUDA on Windows builds through MSVC
-- CUDA Toolkit 13.4 (12.8 or newer is required) — for the GPU indexing/integration path
+- CUDA Toolkit 13.3 (12.8 or newer is required) — for the GPU indexing/integration path
 - Qt 6.11 for MSVC (`msvc2022_64`), including the **Qt Charts** module — e.g. `C:\Qt\6.11.1\msvc2022_64`
 - CMake plus Ninja. The CMake that ships with Visual Studio is the simplest choice and works out of
   the box — it comes with the C++ workload, so there is nothing extra to install. Any recent

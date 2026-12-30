@@ -31,19 +31,19 @@ release page:
 
 | Archive | For |
 | --- | --- |
-| `rugnux-<version>-linux-x86_64.tgz` | 64-bit Intel/AMD Linux. Built on RHEL 8, so it runs on any newer Linux |
-| `rugnux-<version>-linux-aarch64.tgz` | 64-bit Arm Linux — NVIDIA GH200 and DGX Spark. Built for RHEL 8 (glibc 2.28), so it runs on any newer Linux. Tested on a DGX Spark (GB10) |
-| `rugnux-<version>-win64.zip` | 64-bit Windows |
-| `rugnux-<version>-macos-arm64.tgz` | macOS 13 (Ventura) or newer on Apple Silicon (M1 and newer). No CUDA on macOS: CPU, with Bragg integration, the molecular-replacement rotation function and parts of model validation and refinement (model density, atom gradient, solvent mask shrink, side-chain field) on the Apple GPU (Metal). Tested on an Apple M-series Mac mini. Intel Macs are not supported |
+| `rugnux-<version>-linux-x86_64-cuda12.tgz` | 64-bit Intel/AMD Linux. Built on RHEL 8, so it runs on any newer Linux |
+| `rugnux-<version>-linux-aarch64-cuda12.tgz` | 64-bit Arm Linux — NVIDIA GH200 and DGX Spark. Built for RHEL 8 (glibc 2.28), so it runs on any newer Linux. Tested on a DGX Spark (GB10) |
+| `rugnux-<version>-win64-cuda13.zip` | 64-bit Windows |
+| `rugnux-<version>-macos-arm64-cpu.tgz` | macOS 13 (Ventura) or newer on Apple Silicon (M1 and newer). No CUDA on macOS: CPU, with Bragg integration, the molecular-replacement rotation function and parts of model validation and refinement (model density, atom gradient, solvent mask shrink, side-chain field) on the Apple GPU (Metal). Tested on an Apple M-series Mac mini. Intel Macs are not supported |
 
 **The archive has no top-level directory** — it unpacks straight into `bin/` and `share/`. Always
 give `tar` a destination of its own, or it will scatter those into whatever directory you are in:
 
 ```
 VERSION=1.0.2
-curl -L -O https://gitea.psi.ch/mx/jungfraujoch/releases/download/$VERSION/rugnux-$VERSION-linux-x86_64.tgz
+curl -L -O https://gitea.psi.ch/mx/jungfraujoch/releases/download/$VERSION/rugnux-$VERSION-linux-x86_64-cuda12.tgz
 mkdir -p /opt/rugnux-$VERSION
-tar xzf rugnux-$VERSION-linux-x86_64.tgz -C /opt/rugnux-$VERSION
+tar xzf rugnux-$VERSION-linux-x86_64-cuda12.tgz -C /opt/rugnux-$VERSION
 /opt/rugnux-$VERSION/bin/rugnux            # prints the usage
 ```
 
@@ -80,13 +80,13 @@ given there and in [A first run in detail](RUGNUX_TUTORIAL.md#a-first-run-in-det
 
 ## GPU support
 
-The released Linux and Windows archives use an NVIDIA GPU (the macOS one is CPU-only). They need only
+The released Linux and Windows archives are CUDA builds (the macOS one is CPU-only). They need only
 an NVIDIA **driver** on the host — 525.60.13
-or newer on Linux, 580.65.06 or newer on Windows — and nothing of CUDA installed,
+or newer for the CUDA 12 archive, 580.65.06 or newer for the CUDA 13 ones — and no CUDA toolkit,
 because everything CUDA is linked statically. With no GPU or no driver, `rugnux` reports zero CUDA
 devices and falls back to the CPU path, which works but is far slower: the FFT search runs on the CPU FFT
 (pocketfft) and `ffbidx` on its CPU implementation, and the refinement of a placed model takes minutes rather than
-seconds. A **V100 is supported by the Linux x86-64 archive only**; which generations each build covers is in
+seconds. A **V100 needs the CUDA 12 archive**; which generations each build covers is in
 [Release contents ▸ GPU generations and the NVIDIA driver](RELEASE_CONTENTS.md#gpu-generations-and-the-nvidia-driver).
 
 ## Building from source
@@ -132,10 +132,10 @@ on the card), so a GPU and a CPU run can differ in the last digits of the merged
 a CUDA build runs on the CPU when told to (`rugnux --no-gpu ...`).
 The thread count (`-N`) governs the CPU side of all of it.
 
-The released programs need only an NVIDIA **driver** on the host, nothing of CUDA installed: 525.60.13 or
-newer on Linux (the packages and the `rugnux` archives) and 580.65.06 or
-newer on Windows. Which GPU
-generations each artefact supports — a V100 in particular works only with the x86_64 Linux ones — is in
+The released CUDA builds need only an NVIDIA **driver** on the host, no CUDA toolkit: 525.60.13 or
+newer for the CUDA 12 artefacts (RHEL 8 packages, the x86_64 `rugnux` archive) and 580.65.06 or
+newer for the CUDA 13 one (the Windows `rugnux` archive). Which GPU
+generations each artefact supports — a V100 in particular works only with the CUDA 12 build — is in
 [Release contents ▸ GPU generations and the NVIDIA driver](RELEASE_CONTENTS.md#gpu-generations-and-the-nvidia-driver).
 
 ### Memory

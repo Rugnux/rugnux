@@ -38,7 +38,7 @@ beamline and is covered by its own pages.
 
 Rugnux runs on Linux x86-64 and ARM (aarch64), Windows 11 and macOS 13 or newer on Apple Silicon. An
 NVIDIA GPU is optional and recommended: the demo below takes seconds on a GPU and minutes without
-one. The GPU needs only the NVIDIA driver: there is nothing of CUDA to install. The demo needs about 10 GB of
+one. The CUDA archive needs only the NVIDIA driver, no CUDA toolkit. The demo needs about 10 GB of
 host memory and 9 GB of GPU memory. Details in [Installing Rugnux](docs/RUGNUX_INSTALL.md).
 
 The acquisition system needs a server with AMD Alveo U55C FPGA cards for JUNGFRAU and the PSI
@@ -58,8 +58,8 @@ it into a directory of its own. On Linux x86-64, with or without an NVIDIA GPU:
 
 ```
 VERSION=1.0.2
-curl -L -O https://gitea.psi.ch/mx/jungfraujoch/releases/download/$VERSION/rugnux-$VERSION-linux-x86_64.tgz
-mkdir -p rugnux-$VERSION && tar xzf rugnux-$VERSION-linux-x86_64.tgz -C rugnux-$VERSION
+curl -L -O https://gitea.psi.ch/mx/jungfraujoch/releases/download/$VERSION/rugnux-$VERSION-linux-x86_64-cuda12.tgz
+mkdir -p rugnux-$VERSION && tar xzf rugnux-$VERSION-linux-x86_64-cuda12.tgz -C rugnux-$VERSION
 export PATH=$PWD/rugnux-$VERSION/bin:$PATH
 rugnux            # prints the version and the usage
 ```

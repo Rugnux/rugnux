@@ -9,7 +9,7 @@ but likely possible by providing some packages from external repositories.
 
 Two programs additionally run on **Windows 11**: the desktop viewer `jfjoch_viewer`, shipped as a
 pre-built installer, and [`rugnux`](RUGNUX.md), the processing program, shipped as a `.zip`. Both
-can be built from source with Visual Studio 2026 (MSVC) and CUDA 13.4 — the viewer additionally
+can be built from source with Visual Studio 2026 (MSVC) and CUDA 13.3 — the viewer additionally
 needs Qt 6.11; see
 [jfjoch_viewer ▸ Building from source on Windows](JFJOCH_VIEWER.md#building-from-source-on-windows).
 The Windows artefacts bundle the Qt runtime (viewer only) and link CUDA statically, so

@@ -24,10 +24,6 @@ void JFJochViewerAdaptor::LoadImage(int image_number, int summation) {
                               Q_ARG(qint64, static_cast<qint64>(summation)));
 }
 
-void JFJochViewerAdaptor::AnalyzeImage(bool on) {
-    QMetaObject::invokeMethod(parent(), "AnalyzeImage", Q_ARG(bool, on));
-}
-
 void JFJochViewerAdaptor::SetHttpToken(const QString &token) {
     QMetaObject::invokeMethod(parent(), "SetHttpToken", Q_ARG(QString, token));
 }

@@ -11,10 +11,8 @@ release tagged with that same version and checks the buttons against its assets 
 which platforms it lacks); later releases never move the links.
 
 The asset names follow CPack's naming in CMakeLists.txt; the regular expressions are what the
-script matches against the release's asset list. Releases up to 1.0.2 carry the CUDA version in the
-names (-cuda12, -cuda13; the macOS archive -cpu) and have CPU-only builds (-cpu) beside them, so
-each expression takes the name with or without the old tag, and never a -cpu build for Linux or
-Windows.
+script matches against the release's asset list, written loosely enough to survive a CUDA major
+bump.
 """
 
 import pathlib
@@ -36,35 +34,36 @@ PROGRAMS = {
     "rugnux": [
         ("Linux",
          "x86-64 with AVX2 (Intel Haswell / AMD Zen or newer), any distribution from RHEL 8 on. "
-         "With an NVIDIA GPU: only its driver is needed (525.60 or newer), nothing of CUDA to install. "
-         "Without one it runs on the CPU. Arm 64: NVIDIA GH200 and DGX Spark.",
-         [("x86-64", "rugnux-{v}-linux-x86_64.tgz", r"^rugnux-.*-linux-x86_64(-cuda\d+)?\.tgz$"),
-          ("Arm 64", "rugnux-{v}-linux-aarch64.tgz", r"^rugnux-.*-linux-aarch64(-cuda\d+)?\.tgz$")]),
+         "For the GPU: an NVIDIA driver, 525.60 or newer; no CUDA toolkit. "
+         "Without an NVIDIA GPU it runs on the CPU. Arm 64: NVIDIA GH200 and DGX Spark.",
+         [("x86-64, CUDA 12", "rugnux-{v}-linux-x86_64-cuda12.tgz", r"^rugnux-.*-linux-x86_64-cuda\d+\.tgz$"),
+          ("Arm 64, CUDA 12", "rugnux-{v}-linux-aarch64-cuda12.tgz", r"^rugnux-.*-linux-aarch64-cuda\d+\.tgz$")]),
         ("macOS",
-         "Apple Silicon (M1 or newer), macOS 13 Ventura or newer. Runs on the CPU, with Bragg "
-         "integration and molecular replacement on the Apple GPU. Intel Macs are not supported.",
-         [("Apple Silicon", "rugnux-{v}-macos-arm64.tgz", r"^rugnux-.*-macos-arm64(-cpu)?\.tgz$")]),
+         "Apple Silicon (M1 or newer), macOS 13 Ventura or newer. CPU, with Bragg integration and "
+         "molecular replacement on the Apple GPU; there is no CUDA on macOS. Intel Macs are not "
+         "supported.",
+         [("Apple Silicon", "rugnux-{v}-macos-arm64-cpu.tgz", r"^rugnux-.*-macos-arm64-.*\.tgz$")]),
         ("Windows",
-         "64-bit Windows with AVX (built and verified on Windows 11). With an NVIDIA GPU: only its "
-         "driver is needed (R580 or newer), nothing of CUDA to install. Without one it runs on the CPU. "
-         "Unpack the archive and run bin\\rugnux.exe.",
-         [("x86-64", "rugnux-{v}-win64.zip", r"^rugnux-.*-win64(-cuda\d+)?\.zip$")]),
+         "64-bit Windows with AVX (built and verified on Windows 11). For the GPU: an NVIDIA R580 "
+         "driver or newer; no CUDA toolkit. Without one it runs on the CPU. Unpack the archive and run "
+         "bin\\rugnux.exe.",
+         [("CUDA 13", "rugnux-{v}-win64-cuda13.zip", r"^rugnux-.*-win64-cuda\d+\.zip$")]),
     ],
     "viewer": [
         ("Linux",
          "x86-64 with AVX2, any distribution from RHEL 8 on; a portable archive with the program, "
-         "its desktop entry and icon. With an NVIDIA GPU: only its driver is needed (525.60 or "
-         "newer), nothing of CUDA to install. Without one it runs on the CPU.",
-         [("x86-64", "jfjoch_viewer-{v}-linux.tgz", r"^jfjoch_viewer-.*-linux(-cuda\d+)?\.tgz$")]),
+         "its desktop entry and icon. For the GPU: an NVIDIA driver, 525.60 or newer. "
+         "Without an NVIDIA GPU it runs on the CPU.",
+         [("CUDA 12", "jfjoch_viewer-{v}-linux-cuda12.tgz", r"^jfjoch_viewer-.*-linux-cuda\d+\.tgz$")]),
         ("macOS",
          "Apple Silicon (M1 or newer), macOS 13 Ventura or newer. Signed and notarized disk image; "
          "drag the app to Applications. Intel Macs are not supported.",
          [("Apple Silicon", "jfjoch-viewer-{v}-macos-arm64.dmg", r"^jfjoch-viewer-.*-macos-arm64\.dmg$")]),
         ("Windows",
          "64-bit Windows with AVX (built and verified on Windows 11). An installer with the Qt "
-         "runtime included. With an NVIDIA GPU: only its driver is needed (R580 or newer), nothing "
-         "of CUDA to install. Without one it runs on the CPU.",
-         [("x86-64", "jfjoch-viewer-{v}-win64.exe", r"^jfjoch-viewer-.*-win64(-cuda\d+)?\.exe$")]),
+         "runtime included. For the GPU: an NVIDIA R580 driver or newer; no CUDA toolkit. Without one it "
+         "runs on the CPU.",
+         [("CUDA 13", "jfjoch-viewer-{v}-win64-cuda13.exe", r"^jfjoch-viewer-.*-win64-cuda\d+\.exe$")]),
     ],
 }
 

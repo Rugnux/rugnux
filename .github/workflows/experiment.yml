@@ -1,0 +1,101 @@
+name: Viewer window on Windows ARM64
+on:
+  push:
+    branches: [ test-trial ]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    name: window:${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: arm64-native, runner: windows-11-arm, artifact: windows-arm64, run: '52733438144' }
+          - { name: x64-on-arm64, runner: windows-11-arm, artifact: windows, run: '52709737034' }
+          - { name: x64, runner: windows-latest, artifact: windows, run: '52709737034' }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: packages
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/battery/e2e_data/open/9zlo
+          key: 9zlo-full-${{ hashFiles('tools/battery/e2e_data.md5') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Install, open 9ZLO, take a picture of the window
+        shell: powershell
+        run: |
+          $setup = (Get-ChildItem packages\jfjoch-viewer-*.exe)[0].FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem 'C:\Program Files', 'C:\Program Files (x86)' -Recurse -Filter jfjoch_viewer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Output '::error title=window::not installed'; exit 1 }
+          $f = [IO.File]::ReadAllBytes($exe.FullName)
+          $machine = '{0:x4}' -f [BitConverter]::ToUInt16($f, [BitConverter]::ToInt32($f, 0x3c) + 4)
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @'
+          using System; using System.Runtime.InteropServices;
+          public static class Win {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out RECT r);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr dc, uint flags);
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+          }
+          '@
+          [void][Win]::SetProcessDPIAware()
+          $data = (Resolve-Path tools\battery\e2e_data\open\9zlo\ASP0887_09_0114_master.h5).Path
+          $p = Start-Process $exe.FullName -ArgumentList "`"$data`"" -PassThru
+          Start-Sleep 45
+          $p.Refresh()
+          if ($p.HasExited) { Write-Output "::error title=window::ended by itself, exit code $($p.ExitCode)"; exit 1 }
+          $r = New-Object Win+RECT
+          [void][Win]::GetWindowRect($p.MainWindowHandle, [ref]$r)
+          $m = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+          $g = [System.Drawing.Graphics]::FromImage($m)
+          $dc = $g.GetHdc()
+          $ok = [Win]::PrintWindow($p.MainWindowHandle, $dc, 2)      # 2: also when something covers it
+          $g.ReleaseHdc($dc)
+          $m.Save("$PWD\window-${{ matrix.name }}.png")
+          Write-Output "::notice title=running::exe machine $machine on $env:PROCESSOR_ARCHITECTURE, window '$($p.MainWindowTitle)' $($m.Width)x$($m.Height), PrintWindow $ok, $([math]::Round($p.TotalProcessorTime.TotalSeconds,1)) s CPU"
+          $s = New-Object System.Drawing.Bitmap $m, 800, ([int](800 * $m.Height / $m.Width))
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $par = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $par.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 40L
+          $s.Save("$PWD\s.jpg", $codec, $par)
+          [void]$p.CloseMainWindow()
+          if ($p.WaitForExit(20000)) { Write-Output "::notice title=closed::exit code $($p.ExitCode)" } else { Write-Output '::warning title=closed::still there after 20 s'; $p.Kill() }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: window-${{ matrix.name }}.png
+          archive: false
+          retention-days: 14
+      # A message holds 4096 characters, a step ten messages of a kind
+      -
+        name: The picture as text
+        shell: bash
+        run: |
+          [ -f s.txt ] || base64 -w0 s.jpg > s.txt
+          n=$(stat -c %s s.txt); k=$(cat k 2>/dev/null || echo 0); echo "$n from $k"
+          for kind in notice warning; do for _ in 1 2 3 4 5 6 7 8 9 10; do
+            [ $((k*4000)) -lt "$n" ] && echo "::$kind title=jpg$k of $n::$(tail -c +$((k*4000+1)) s.txt | head -c 4000)"
+            k=$((k+1))
+          done; done; echo $k > k
+      -
+        name: The picture as text
+        shell: bash
+        run: |
+          [ -f s.txt ] || base64 -w0 s.jpg > s.txt
+          n=$(stat -c %s s.txt); k=$(cat k 2>/dev/null || echo 0); echo "$n from $k"
+          for kind in notice warning; do for _ in 1 2 3 4 5 6 7 8 9 10; do
+            [ $((k*4000)) -lt "$n" ] && echo "::$kind title=jpg$k of $n::$(tail -c +$((k*4000+1)) s.txt | head -c 4000)"
+            k=$((k+1))
+          done; done; echo $k > k

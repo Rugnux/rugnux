@@ -74,8 +74,8 @@ On Linux x86-64 (the other platforms are on [Download](RUGNUX_DOWNLOAD.md)):
 
 ```
 VERSION=1.0.2
-curl -L -O https://gitea.psi.ch/mx/jungfraujoch/releases/download/$VERSION/rugnux-$VERSION-linux-x86_64.tgz
-mkdir -p rugnux-$VERSION && tar xzf rugnux-$VERSION-linux-x86_64.tgz -C rugnux-$VERSION
+curl -L -O https://gitea.psi.ch/mx/jungfraujoch/releases/download/$VERSION/rugnux-$VERSION-linux-x86_64-cuda12.tgz
+mkdir -p rugnux-$VERSION && tar xzf rugnux-$VERSION-linux-x86_64-cuda12.tgz -C rugnux-$VERSION
 export PATH=$PWD/rugnux-$VERSION/bin:$PATH
 ```
 

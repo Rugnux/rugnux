@@ -82,20 +82,20 @@ JFJochViewerSettingsDock::JFJochViewerSettingsDock(const SpotFindingSettings &sp
     // The two analysis actions sit on top of the panel. "Analyze image" is a toggle (re-analyse the
     // current frame now and on every change while armed); "Analyze dataset" launches a processing job
     // whose kind (MX vs azimuthal) is decided by the MX/AzInt toggle below — no separate switch.
-    analyzeImageBtn_ = new QPushButton(FramesIcon(1), " Analyze image", this);
-    analyzeImageBtn_->setCheckable(true);
-    SetThemedStyleSheet(analyzeImageBtn_, HeroButtonStyle);
-    analyzeImageBtn_->setToolTip("Re-analyse the current image now, and keep re-analysing on every"
+    auto *analyzeImageBtn = new QPushButton(FramesIcon(1), " Analyze image", this);
+    analyzeImageBtn->setCheckable(true);
+    SetThemedStyleSheet(analyzeImageBtn, HeroButtonStyle);
+    analyzeImageBtn->setToolTip("Re-analyse the current image now, and keep re-analysing on every"
                                 " image / settings change while active");
     analyzeDatasetBtn_ = new QPushButton(FramesIcon(3), " Analyze dataset", this);
     SetThemedStyleSheet(analyzeDatasetBtn_, HeroButtonStyle);
     analyzeDatasetBtn_->setToolTip("Process the whole dataset (MX, azimuthal or calibration, per the toggle below)");
     auto *analyzeRow = new QHBoxLayout();
-    analyzeRow->addWidget(analyzeImageBtn_);
+    analyzeRow->addWidget(analyzeImageBtn);
     analyzeRow->addWidget(analyzeDatasetBtn_);
     layout->addLayout(analyzeRow);
     layout->addSpacing(10);
-    connect(analyzeImageBtn_, &QPushButton::toggled, this, &JFJochViewerSettingsDock::reanalyzeImage);
+    connect(analyzeImageBtn, &QPushButton::toggled, this, &JFJochViewerSettingsDock::reanalyzeImage);
     connect(analyzeDatasetBtn_, &QPushButton::clicked, this, &JFJochViewerSettingsDock::requestAnalyzeDataset);
 
     // Segmented MX / AzInt / Calib toggle: each community picks its page; pages never share a screen.
@@ -145,10 +145,6 @@ JFJochViewerSettingsDock::JFJochViewerSettingsDock(const SpotFindingSettings &sp
     layout->addWidget(stack);
     layout->addStretch();
 
-}
-
-void JFJochViewerSettingsDock::setAnalyzeImage(bool on) {
-    analyzeImageBtn_->setChecked(on);
 }
 
 void JFJochViewerSettingsDock::setHttpConnection(bool connected, QString) {

@@ -117,8 +117,8 @@ try { var t = localStorage.getItem("jfj-theme"); if (t) document.documentElement
   <div class="download__program" id="dl-rugnux">
     <h3>Rugnux</h3>
     <p>One self-contained executable. Unpack the archive into a directory of its own and run
-    <code>bin/rugnux</code>; no Qt, no service, nothing of CUDA to install. On Linux and Windows the
-    same program uses an NVIDIA GPU if there is one and runs on the CPU otherwise. <a href="RUGNUX_DOWNLOAD.html">Details, packages and building from source</a>.</p>
+    <code>bin/rugnux</code>; no CUDA toolkit, no Qt, no service. On a machine with an NVIDIA GPU
+    take the GPU build, which also runs without one. <a href="RUGNUX_DOWNLOAD.html">Details, packages and building from source</a>.</p>
     {{downloads:rugnux}}
   </div>
 
@@ -205,8 +205,8 @@ try { var t = localStorage.getItem("jfj-theme"); if (t) document.documentElement
   <a href="LICENSE.html">GNU General Public License v3</a>; the FPGA design is released under the
   <a href="FPGA_LICENSE.html">CERN Open Hardware Licence v2, strongly reciprocal</a>. Both let
   anyone use, study and modify the software and the hardware design at no charge, commercial use
-  included; modified versions that are distributed must be released under the same licence. The released binaries bundle third-party components under GPL-compatible licences, and those
-  for Linux and Windows the NVIDIA CUDA runtime under NVIDIA's EULA: see the
+  included; modified versions that are distributed must be released under the same licence. The released binaries bundle third-party components under GPL-compatible licences, and the
+  CUDA builds the NVIDIA CUDA runtime under NVIDIA's EULA: see the
   <a href="THIRD_PARTY_NOTICES.html">third-party notices</a>.</p>
   <p>The software builds on decades of developments in the crystallographic community (see the
   <a href="ACKNOWLEDGEMENT.html">acknowledgements</a>), taken further in one GPU-accelerated program

@@ -14,22 +14,22 @@ link() {
     link="[$1]($url/$2)"
 }
 
-link .exe "jfjoch-viewer-$version-win64.exe";               viewer_windows=$link
+link .exe "jfjoch-viewer-$version-win64-cuda13.exe";        viewer_windows=$link
 link .dmg "jfjoch-viewer-$version-macos-arm64.dmg";         viewer_macos=$link
-link .rpm "jfjoch-viewer-$rpm-1.el8.x86_64.rpm";            viewer_rpm=$link
+link .rpm "jfjoch-viewer-$rpm-1.el8.x86_64.rpm";        viewer_rpm=$link
 link .deb "jfjoch-viewer_${version}_amd64.deb";             viewer_deb=$link
-link .tgz "jfjoch_viewer-$version-linux.tgz";               viewer_tgz=$link
-link .zip "rugnux-$version-win64.zip";                      rugnux_windows=$link
-link .tgz "rugnux-$version-macos-arm64.tgz";                rugnux_macos=$link
-link .rpm "rugnux-$rpm-1.el8.x86_64.rpm";                   rugnux_rpm=$link
+link .tgz "jfjoch_viewer-$version-linux-cuda12.tgz";        viewer_tgz=$link
+link .zip "rugnux-$version-win64-cuda13.zip";               rugnux_windows=$link
+link .tgz "rugnux-$version-macos-arm64-cpu.tgz";            rugnux_macos=$link
+link .rpm "rugnux-$rpm-1.el8.x86_64.rpm";               rugnux_rpm=$link
 link .deb "rugnux_${version}_amd64.deb";                    rugnux_deb=$link
-link .tgz "rugnux-$version-linux-x86_64.tgz";               rugnux_x86=$link
-link .tgz "rugnux-$version-linux-aarch64.tgz";              rugnux_arm=$link
-link .rpm "jfjoch-$rpm-1.el8.x86_64.rpm";                   server_rpm=$link
+link .tgz "rugnux-$version-linux-x86_64-cuda12.tgz";        rugnux_x86=$link
+link .tgz "rugnux-$version-linux-aarch64-cuda12.tgz";       rugnux_arm=$link
+link .rpm "jfjoch-$rpm-1.el8.x86_64.rpm";               server_rpm=$link
 link .deb "jfjoch_${version}_amd64.deb";                    server_deb=$link
-link .rpm "jfjoch-writer-$rpm-1.el8.x86_64.rpm";            writer_rpm=$link
+link .rpm "jfjoch-writer-$rpm-1.el8.x86_64.rpm";        writer_rpm=$link
 link .deb "jfjoch-writer_${version}_amd64.deb";             writer_deb=$link
-link .rpm "jfjoch-driver-dkms-$rpm-1.el8.noarch.rpm";       driver_rpm=$link
+link .rpm "jfjoch-driver-dkms-$rpm-1.el8.noarch.rpm";   driver_rpm=$link
 link .deb "jfjoch-driver-dkms_${version}_all.deb";          driver_deb=$link
 link .tgz "jfjoch_xds_plugin-$version-linux-x86_64.tgz";    xds_tgz=$link
 
@@ -46,9 +46,6 @@ cat <<END
 | Linux ARM64, generic | | $rugnux_arm |
 | Red Hat, Rocky, Alma (x86-64) | $viewer_rpm | $rugnux_rpm |
 | Debian, Ubuntu (x86-64) | $viewer_deb | $rugnux_deb |
-
-The Linux and Windows programs use an NVIDIA GPU if there is one, and run on the CPU otherwise. The GPU needs only
-the NVIDIA driver (Linux: 525.60.13 or newer, Windows: R580 or newer): there is nothing of CUDA to install.
 
 XDS plugin to read HDF5 files, Linux x86-64: $xds_tgz
 

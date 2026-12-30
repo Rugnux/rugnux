@@ -1,6 +1,6 @@
 # Download Rugnux
 
-`rugnux` is one self-contained executable: no Qt, no service to run, nothing of CUDA to install. Take the
+`rugnux` is one self-contained executable: no CUDA toolkit, no Qt, no service to run. Take the
 archive for your machine, unpack it into a directory of its own, and run it. The links point at the
 current release; the full list of what each release ships is on its release page.
 
@@ -8,10 +8,9 @@ current release; the full list of what each release ships is on its release page
 .. jfjoch-downloads:: rugnux
 ```
 
-The Linux and Windows programs use an NVIDIA GPU if there is one, and run on the CPU otherwise. The GPU
-needs the NVIDIA driver and nothing else: driver 525.60.13 or newer on Linux, R580 or newer on Windows. The
-Linux x86-64 program runs on a V100 and everything newer, the Windows one on Turing (T4) and newer. The GPU
-generations each build covers are in [Release contents](RELEASE_CONTENTS.md#gpu-generations-and-the-nvidia-driver).
+The Linux and Windows programs use an NVIDIA GPU if there is one, and run on the CPU otherwise. A V100
+needs a CUDA 12 build; those with CUDA 13 start at Turing (T4). The driver versions and the GPU generations
+each build covers are in [Release contents](RELEASE_CONTENTS.md#gpu-generations-and-the-nvidia-driver).
 
 ## After downloading
 
@@ -20,7 +19,7 @@ give it a directory of its own.
 
 ```
 mkdir -p ~/rugnux
-tar xzf rugnux-<version>-linux-x86_64.tgz -C ~/rugnux      # Linux, macOS
+tar xzf rugnux-<version>-linux-x86_64-cuda12.tgz -C ~/rugnux      # Linux, macOS
 ~/rugnux/bin/rugnux                                               # prints the usage
 ```
 
