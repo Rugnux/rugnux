@@ -95,7 +95,7 @@ copy_license alphafold-db.txt        tools/battery/models/LICENSE.txt
 
 # --- Runtime SDK license texts, copied from their system install (best effort) ---------------
 # These come from outside the build tree; the committed copies are authoritative if absent here.
-# Linked statically into the Linux viewer; both come with the jfjoch-build image, so collect them in there
+# Linked statically into the Linux viewer; both come with the build image, ghcr.io/rugnux/build-image: collect them in there
 copy_license dbus.txt /opt/dbus/share/licenses/COPYING
 if [[ -d /opt/xcb/share/licenses ]]; then
     for d in /opt/xcb/share/licenses/{libXau,libxcb,libxkbcommon,xcb}*; do

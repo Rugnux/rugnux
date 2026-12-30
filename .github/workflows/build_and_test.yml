@@ -103,7 +103,7 @@ jobs:
     needs: prerequisites
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/fleon-psi/jfjoch-build:1.2@sha256:fa6897d409d6934373445a6c6ca63953760b92645fb3bfe6e76151ec96b9e0ff
+      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
     timeout-minutes: 170
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,7 +160,7 @@ jobs:
     name: check:linux-x86_64:nocuda
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/fleon-psi/jfjoch-build:1.2@sha256:fa6897d409d6934373445a6c6ca63953760b92645fb3bfe6e76151ec96b9e0ff
+      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
     timeout-minutes: 170
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,7 +179,7 @@ jobs:
     needs: prerequisites
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/fleon-psi/jfjoch-build:1.2@sha256:fa6897d409d6934373445a6c6ca63953760b92645fb3bfe6e76151ec96b9e0ff
+      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
     timeout-minutes: 170
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

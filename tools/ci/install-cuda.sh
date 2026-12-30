@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The parts of CUDA 12.9.1 that the build uses, from NVIDIA's own archives into /usr/local/cuda: nvcc,
 # cuobjdump, and the headers and static libraries of the runtime. Run by the CI jobs in the
-# jfjoch-build image and not at the image build: the image is public, and CUDA not ours to publish.
+# build image and not at the image build: the image is public, and CUDA not ours to publish.
 #
 #   tools/ci/install-cuda.sh           # to build for x86-64
 #   tools/ci/install-cuda.sh sbsa      # to cross-compile for aarch64
