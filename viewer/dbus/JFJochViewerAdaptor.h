@@ -22,6 +22,8 @@ public slots:
     // a geometry file alone goes onto the file that is open. As File > Open.
     void LoadFiles(const QStringList &files);
     void LoadImage(int image_number, int summation = 1);
+    // "Analyze image" of the Processing panel, with the settings that are in it: on or off
+    void AnalyzeImage(bool on = true);
     // Set the dataset token without (re)loading; the next request carries it.
     void SetHttpToken(const QString &token);
 };

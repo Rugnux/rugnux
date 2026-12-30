@@ -110,6 +110,7 @@ public slots:
     // alone it goes onto the file that is open. retry: wait for a file that is not visible yet.
     void OpenFiles(const QStringList &files, bool retry);
     void LoadImage(qint64 image_number, qint64 summation);
+    void AnalyzeImage(bool on);   // presses or releases "Analyze image" (D-Bus)
     // The bearer token for a protected broker dataset. Sources, each overriding the previous:
     // JUNGFRAUJOCH_HTTP_TOKEN at start-up, D-Bus, the Open HTTP Connection dialog.
     void SetHttpToken(const QString &token);
@@ -132,6 +133,7 @@ signals:
     void ModuleGeometryRequest(const QString &filename);
     void LoadImageRequest(int64_t image_number, int64_t summation);
     void HttpTokenRequest(QString token);
+    void AnalyzeImageRequest(bool on);
     void adjustForegroundButton(bool input);
     void adjustBackgroundButton(bool input);
     void setAutoForeground(bool val);

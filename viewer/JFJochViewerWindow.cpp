@@ -639,6 +639,8 @@ JFJochViewerWindow::JFJochViewerWindow(QWidget *parent, bool dbus, const QString
     connect(settingsPanel, &JFJochViewerSettingsDock::scalingChanged,
             reading_worker, &JFJochImageReadingWorker::UpdateScalingSettings);
     // The two analysis actions now live on top of the panel.
+    connect(this, &JFJochViewerWindow::AnalyzeImageRequest,
+            settingsPanel, &JFJochViewerSettingsDock::setAnalyzeImage);
     connect(settingsPanel, &JFJochViewerSettingsDock::reanalyzeImage,
             reading_worker, &JFJochImageReadingWorker::ReanalyzeImages);
     connect(settingsPanel, &JFJochViewerSettingsDock::analyzeDataset,
@@ -898,6 +900,10 @@ void JFJochViewerWindow::OpenFiles(const QStringList &files, bool retry) {
     const bool http = first.startsWith("http://") || first.startsWith("https://");
     emit LoadFileRequest(first, http ? -1 : 0, 1, retry);
     FollowInFileBrowser(first);
+}
+
+void JFJochViewerWindow::AnalyzeImage(bool on) {
+    emit AnalyzeImageRequest(on);
 }
 
 void JFJochViewerWindow::SetHttpToken(const QString &token) {

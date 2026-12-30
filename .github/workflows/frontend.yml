@@ -1,0 +1,34 @@
+name: Frontend
+
+# The web frontend alone, in about a minute, for pull requests that change it.
+# It must not be made a required check: a workflow skipped by its path filter leaves a required check
+# pending for ever.
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'broker/jfjoch_api.yaml'     # the client is generated from it
+      - 'docs/CHANGELOG.md'          # both are bundled into the page
+      - 'docs/LICENSE.md'
+      - '.github/workflows/frontend.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: frontend
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    container:
+      image: node:22.24.0-trixie@sha256:797b650165d4bcb42a5b09cf1322cd75269a46d9aa4c7dcfae4442f30b0380ea
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci
+      # Type check, lint, generated client against the YAML, build, third-party notice, npm audit of what is shipped
+      - run: npm run check

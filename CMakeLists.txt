@@ -632,22 +632,31 @@ set(CPACK_PACKAGE_VERSION ${JFJOCH_VERSION})
 # carry their architecture, because rugnux is built for more than one: x86_64 natively and aarch64
 # through the cross toolchain. CMAKE_SYSTEM_PROCESSOR is the TARGET architecture (the toolchain file
 # declares it), never the build host's. The Linux viewer is x86_64-only and keeps its existing name.
-# The plugin has no -cuda/-cpu tag: it does not use CUDA, so both variants build the same library.
+# The names say nothing of CUDA: a user reads "cuda12" as something to install, while the programs need
+# only the NVIDIA driver and run without a GPU too. Only a build without CUDA for a platform that has
+# it (Linux, Windows) is marked, as "-cpu", so that it cannot be taken for a released one. The CUDA
+# version is in the programs' build information. Windows on ARM64 is released without CUDA, so it has no tag.
+# The plugin has no tag: it does not use CUDA, so both variants build the same library.
 if (APPLE)
     set(_jfjoch_tgz_os "macos")
 else()
     set(_jfjoch_tgz_os "linux")
 endif()
-if (JFJOCH_CUDA_AVAILABLE)
-    set(_jfjoch_tgz_variant "cuda${CUDAToolkit_VERSION_MAJOR}")
+if (WIN32 AND CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64")
+    set(_jfjoch_windows "win-arm64")
 else()
-    set(_jfjoch_tgz_variant "cpu")
+    set(_jfjoch_windows "win64")
 endif()
-set(CPACK_ARCHIVE_VIEWER_FILE_NAME "jfjoch_viewer-${JFJOCH_VERSION}-${_jfjoch_tgz_os}-${_jfjoch_tgz_variant}")
-if (WIN32)
-    set(CPACK_ARCHIVE_RUGNUX_FILE_NAME "rugnux-${JFJOCH_VERSION}-win64-${_jfjoch_tgz_variant}")
+if (JFJOCH_CUDA_AVAILABLE OR APPLE OR _jfjoch_windows STREQUAL "win-arm64")
+    set(_jfjoch_tgz_variant "")
 else()
-    set(CPACK_ARCHIVE_RUGNUX_FILE_NAME "rugnux-${JFJOCH_VERSION}-${_jfjoch_tgz_os}-${CMAKE_SYSTEM_PROCESSOR}-${_jfjoch_tgz_variant}")
+    set(_jfjoch_tgz_variant "-cpu")
+endif()
+set(CPACK_ARCHIVE_VIEWER_FILE_NAME "jfjoch_viewer-${JFJOCH_VERSION}-${_jfjoch_tgz_os}${_jfjoch_tgz_variant}")
+if (WIN32)
+    set(CPACK_ARCHIVE_RUGNUX_FILE_NAME "rugnux-${JFJOCH_VERSION}-${_jfjoch_windows}${_jfjoch_tgz_variant}")
+else()
+    set(CPACK_ARCHIVE_RUGNUX_FILE_NAME "rugnux-${JFJOCH_VERSION}-${_jfjoch_tgz_os}-${CMAKE_SYSTEM_PROCESSOR}${_jfjoch_tgz_variant}")
 endif()
 set(CPACK_ARCHIVE_XDS_PLUGIN_FILE_NAME "jfjoch_xds_plugin-${JFJOCH_VERSION}-linux-${CMAKE_SYSTEM_PROCESSOR}")
 if (NOT WIN32)   # it would rename the Windows .zip as well
@@ -698,19 +707,16 @@ elseif (WIN32 AND NOT JFJOCH_RUGNUX_ONLY)
     #     Both stay plain "Jungfraujoch", so the Start Menu group carries no variant tag and the two
     #     builds install to the same place (CUDA is a strict superset -- they replace, not coexist).
     #   - CPACK_NSIS_DISPLAY_NAME is the Add/Remove Programs entry -- tagged "(CUDA)"/"(CPU)".
-    #   - CPACK_PACKAGE_FILE_NAME is the installer .exe filename -- tagged "-cuda<major>"/"-cpu", so
-    #     the (much larger) CUDA download is self-identifying, with the CUDA major version baked in.
-    # The tag follows JFJOCH_CUDA_AVAILABLE automatically; CUDAToolkit_VERSION_MAJOR is set whenever
-    # it is ON (find_package(CUDAToolkit) ran in the same guard above).
+    #   - CPACK_PACKAGE_FILE_NAME is the installer .exe filename -- plain for the CUDA build, which
+    #     is the released one, and tagged "-cpu" without CUDA, like the archives above.
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "Jungfraujoch")
     set(CPACK_NSIS_PACKAGE_NAME "Jungfraujoch")
     if (JFJOCH_CUDA_AVAILABLE)
         set(CPACK_NSIS_DISPLAY_NAME "Jungfraujoch (CUDA)")
-        set(CPACK_PACKAGE_FILE_NAME "jfjoch-viewer-${JFJOCH_VERSION}-win64-cuda${CUDAToolkit_VERSION_MAJOR}")
     else()
         set(CPACK_NSIS_DISPLAY_NAME "Jungfraujoch (CPU)")
-        set(CPACK_PACKAGE_FILE_NAME "jfjoch-viewer-${JFJOCH_VERSION}-win64-cpu")
     endif()
+    set(CPACK_PACKAGE_FILE_NAME "jfjoch-viewer-${JFJOCH_VERSION}-${_jfjoch_windows}${_jfjoch_tgz_variant}")
 
     # Start Menu shortcut for the viewer ("<exe basename>;<label>"). The shortcut and the
     # Add/Remove Programs entry both use the .exe's embedded icon.
