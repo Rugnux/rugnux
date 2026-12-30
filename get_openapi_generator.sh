@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # usage: get_openapi_generator.sh <version> <output jar>
-# Downloads openapi-generator-cli from Maven Central and accepts it only with the SHA-256 recorded here.
+# Downloads openapi-generator-cli from Maven Central, or its mirror, and accepts it only with the SHA-256 recorded here.
 # Maven Central publishes MD5, SHA-1 and a PGP signature beside the jar, but no SHA-256: for a new version,
 # compute it from a download whose SHA-1 matches the published .jar.sha1, and add a line below.
 
@@ -17,14 +17,16 @@ case "$VERSION" in
     *) echo "get_openapi_generator.sh: no SHA-256 recorded for version '$VERSION'" >&2; exit 1 ;;
 esac
 
-# A jar that is already there and right is kept - Maven Central refuses a download now and then (429),
-# above all from the shared addresses of CI machines, hence also the retries
+# A jar that is already there and right is kept
 if [ -f "$OUT" ] && echo "$SHA256  $OUT" | sha256sum -c --status -; then
     exit 0
 fi
 
-wget --tries=20 --waitretry=30 --retry-on-http-error=429,502,503 \
-    https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/${VERSION}/openapi-generator-cli-${VERSION}.jar -O "$OUT"
+# Maven Central refuses a download now and then (429), above all from the shared addresses of CI machines:
+# then from Google's mirror of it
+JAR=org/openapitools/openapi-generator-cli/${VERSION}/openapi-generator-cli-${VERSION}.jar
+wget --tries=3 --retry-on-http-error=429,502,503 https://repo1.maven.org/maven2/$JAR -O "$OUT" ||
+    wget --tries=10 --retry-on-http-error=429,502,503 https://maven-central.storage-download.googleapis.com/maven2/$JAR -O "$OUT"
 
 if ! echo "$SHA256  $OUT" | sha256sum -c --status -; then
     echo "get_openapi_generator.sh: $OUT does not have the SHA-256 recorded for version $VERSION - removed" >&2

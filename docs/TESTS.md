@@ -62,7 +62,8 @@ tests/e2e/broker/run.sh build/broker/jfjoch_broker build/writer/jfjoch_writer
 WORK=/tmp/broker-tests tests/e2e/broker/run.sh <broker> <writer> -k tokens   # some tests; WORK is kept for the next run
 ```
 
-It needs Python 3.12, java, wget and the network. The tests with a DECTRIS detector use port 80: they need root
+It needs Python 3.12, java, wget and the network; with `JFJOCH_CLIENT=<wheel>` it takes that client, as CI does, and needs
+neither java nor wget. The tests with a DECTRIS detector use port 80: they need root
 or a system where `unshare -rn` works. Without them (or without the writer) tests are skipped.
 
 A test is a function with the fixture `broker`: a broker in `Idle`, with `broker.api` (the generated client),
