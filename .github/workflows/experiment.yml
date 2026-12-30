@@ -1,0 +1,214 @@
+name: Viewer on Windows ARM64
+on:
+  push:
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: build:windows-arm64
+    runs-on: windows-11-arm
+    timeout-minutes: 150
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Qt and NSIS
+        run: |
+          python -m pip install --quiet ninja py7zr || pip install ninja
+          B=https://download.qt.io/online/qtsdkrepository/windows_arm64/desktop/qt6_6111/qt6_6111
+          V=6.11.1-0-202605090529 W=-Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-AARCH64.7z
+          mkdir -p ci-tools/qt
+          for m in qt.qt6.6111/qtbase qt.qt6.6111/qtsvg qt.qt6.6111/qttools qt.qt6.6111/qttranslations qt.qt6.6111.addons.qtcharts/qtcharts; do
+            curl -fsSL --retry 3 -o a.7z "$B/${m%/*}.win64_msvc2022_arm64/$V${m#*/}$W"
+            (cd ci-tools/qt && cmake -E tar xf ../../a.7z)
+          done
+          curl -fsSL --retry 3 -o n.zip https://downloads.sourceforge.net/project/nsis/NSIS%203/3.10/nsis-3.10.zip
+          echo "fcdce3229717a2a148e7cda0ab5bdb667f39d8fb33ede1da8dabc336bd5ad110  n.zip" | sha256sum --check
+          cmake -E tar xf n.zip && mv nsis-3.10 ci-tools/nsis
+          ls ci-tools/qt ci-tools/qt/bin | head -40
+      - name: Environment of the build
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio with C++ for ARM64 not found' }
+          @(
+            "@call `"$vs\VC\Auxiliary\Build\vcvarsarm64.bat`""
+            "@set `"PATH=$PWD\ci-tools\nsis;$PWD\ci-tools\qt\bin;%PATH%`""
+          ) | Set-Content -Encoding ascii env.cmd
+      - name: Configure
+        shell: cmd
+        run: |
+          call env.cmd
+          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DCMAKE_PREFIX_PATH="%CD:\=/%/ci-tools/qt" > configure.log 2>&1
+          set rc=%errorlevel%
+          type configure.log
+          exit /b %rc%
+      - name: Build
+        shell: cmd
+        run: |
+          call env.cmd
+          cmake --build build --target all jfjoch_portable_test -- -k 0 > build.log 2>&1
+          set rc=%errorlevel%
+          type build.log
+          exit /b %rc%
+      - name: Portable tests
+        run: |
+          cd build/tests
+          ./jfjoch_portable_test.exe "[portable]" > ../../test.log 2>&1 || { tail -30 ../../test.log; exit 1; }
+          echo "::notice title=tests::$(tail -n 3 ../../test.log | tr -d '\r' | tr '\n' ' ')"
+      - name: Package
+        shell: cmd
+        run: |
+          call env.cmd
+          cmake --build build --target package > package.log 2>&1
+          set rc=%errorlevel%
+          type package.log
+          dir build\*.exe build\*.zip
+          exit /b %rc%
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-arm64
+          path: |
+            build/jfjoch-viewer-*.exe
+            build/rugnux-*.zip
+          retention-days: 14
+      - name: Why it failed
+        if: failure()
+        run: |
+          enc() { cut -c1-300 | sed 's/%/%25/g; s/$/%0A/' | tr -d '\r\n'; }
+          for f in configure.log build.log test.log package.log; do
+            [ -s $f ] || continue
+            echo "::error title=$f, errors::$(grep -aE 'error C|error LNK|FAILED|fatal|Error|not found' $f | head -n 25 | enc)"
+            echo "::error title=$f, end::$(tail -n 15 $f | enc)"
+          done
+
+  screen:
+    name: screen:${{ matrix.name }}
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: arm64-native, runner: windows-11-arm, artifact: windows-arm64, run: '${{ github.run_id }}' }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: packages
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/battery/e2e_data/open/9zlo
+          key: 9zlo-full-${{ hashFiles('tools/battery/e2e_data.md5') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Install, open 9ZLO, take a picture
+        shell: powershell
+        run: |
+          $setup = (Get-ChildItem packages\jfjoch-viewer-*.exe)[0].FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem 'C:\Program Files', 'C:\Program Files (x86)' -Recurse -Filter jfjoch_viewer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Output '::error title=screen::not installed'; exit 1 }
+          Write-Output "::notice title=installed::$($exe.FullName), $([int]($exe.Length/1MB)) MB, machine $env:PROCESSOR_ARCHITECTURE"
+          $data = (Resolve-Path tools\battery\e2e_data\open\9zlo\ASP0887_09_0114_master.h5).Path
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $t = Get-Date
+          $p = Start-Process $exe.FullName -ArgumentList "`"$data`"" -PassThru
+          Start-Sleep 45
+          $p.Refresh()
+          if ($p.HasExited) { Write-Output "::error title=screen::ended by itself, exit code $($p.ExitCode)"; exit 1 }
+          Write-Output "::notice title=running::window '$($p.MainWindowTitle)', $([int]($p.WorkingSet64/1MB)) MB, $([math]::Round($p.TotalProcessorTime.TotalSeconds,1)) s CPU"
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $m.Save("$PWD\viewer-${{ matrix.name }}.png")
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $par = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $par.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 45L
+          $m.Save("$PWD\s.jpg", $codec, $par)
+          [void]$p.CloseMainWindow()
+          if ($p.WaitForExit(20000)) { Write-Output "::notice title=closed::exit code $($p.ExitCode)" } else { Write-Output '::warning title=closed::still there after 20 s'; $p.Kill() }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: viewer-${{ matrix.name }}.png
+          archive: false
+          retention-days: 14
+      - name: The picture as text
+        run: |
+          base64 -w0 s.jpg > s.txt; n=$(stat -c %s s.txt); echo "$n"
+          for i in 0 1 2 3 4 5 6 7 8; do
+            [ $((i*40000)) -lt $n ] && echo "::notice title=jpg$i::$(tail -c +$((i*40000+1)) s.txt | head -c 40000)"
+          done; true
+
+  screen-x64:
+    name: screen:${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x64-on-arm64, runner: windows-11-arm, artifact: windows, run: '52709737034' }
+          - { name: x64, runner: windows-latest, artifact: windows, run: '52709737034' }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: packages
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/battery/e2e_data/open/9zlo
+          key: 9zlo-full-${{ hashFiles('tools/battery/e2e_data.md5') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Install, open 9ZLO, take a picture
+        shell: powershell
+        run: |
+          $setup = (Get-ChildItem packages\jfjoch-viewer-*.exe)[0].FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem 'C:\Program Files', 'C:\Program Files (x86)' -Recurse -Filter jfjoch_viewer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Output '::error title=screen::not installed'; exit 1 }
+          Write-Output "::notice title=installed::$($exe.FullName), $([int]($exe.Length/1MB)) MB, machine $env:PROCESSOR_ARCHITECTURE"
+          $data = (Resolve-Path tools\battery\e2e_data\open\9zlo\ASP0887_09_0114_master.h5).Path
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $t = Get-Date
+          $p = Start-Process $exe.FullName -ArgumentList "`"$data`"" -PassThru
+          Start-Sleep 45
+          $p.Refresh()
+          if ($p.HasExited) { Write-Output "::error title=screen::ended by itself, exit code $($p.ExitCode)"; exit 1 }
+          Write-Output "::notice title=running::window '$($p.MainWindowTitle)', $([int]($p.WorkingSet64/1MB)) MB, $([math]::Round($p.TotalProcessorTime.TotalSeconds,1)) s CPU"
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $m.Save("$PWD\viewer-${{ matrix.name }}.png")
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $par = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $par.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 45L
+          $m.Save("$PWD\s.jpg", $codec, $par)
+          [void]$p.CloseMainWindow()
+          if ($p.WaitForExit(20000)) { Write-Output "::notice title=closed::exit code $($p.ExitCode)" } else { Write-Output '::warning title=closed::still there after 20 s'; $p.Kill() }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: viewer-${{ matrix.name }}.png
+          archive: false
+          retention-days: 14
+      - name: The picture as text
+        run: |
+          base64 -w0 s.jpg > s.txt; n=$(stat -c %s s.txt); echo "$n"
+          for i in 0 1 2 3 4 5 6 7 8; do
+            [ $((i*40000)) -lt $n ] && echo "::notice title=jpg$i::$(tail -c +$((i*40000+1)) s.txt | head -c 40000)"
+          done; true
