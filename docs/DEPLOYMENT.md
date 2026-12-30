@@ -196,7 +196,7 @@ Or, on a machine no repository covers, from the standalone archive:
 
 ```
 mkdir -p /opt/rugnux-<version>
-tar xzf rugnux-<version>-linux-x86_64-cuda12.tgz -C /opt/rugnux-<version>
+tar xzf rugnux-<version>-linux-x86_64.tgz -C /opt/rugnux-<version>
 /opt/rugnux-<version>/bin/rugnux
 ```
 

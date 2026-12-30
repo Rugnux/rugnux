@@ -1,6 +1,7 @@
 # Linux package repositories
-For convenience, we provide package repositories for RHEL based and Ubuntu systems. Both hold the same programs,
-built with CUDA 12: they use an NVIDIA GPU if there is one, and run on the CPU otherwise. What ends up inside
+For convenience, we provide package repositories for RHEL based and Ubuntu systems. Both hold the same programs:
+they use an NVIDIA GPU if there is one, and run on the CPU otherwise. The GPU needs only the NVIDIA driver, 525.60.13
+or newer; nothing of CUDA has to be installed, whatever the name of the repository says. What ends up inside
 each package, and what it needs on the target machine, is described in [Release contents](RELEASE_CONTENTS.md).
 
 The packages control detectors with [slsDetectorPackage](DETECTORS.md) 8.0.2 and 9.2.0; which of the two is set

@@ -76,6 +76,17 @@ def test_distance_is_in_the_file(broker):
 `images.py` works out in numpy what an image must be. `test_refusals.py` takes the limits of every setting
 from the YAML file. `test_zz_operations.py` fails if an operation of the YAML file is not used by any test.
 
+## The viewer on a screen
+
+`tests/e2e/viewer` runs `jfjoch_viewer` on a virtual screen (Xvfb): it opens a dataset, goes to another image and
+analyses it over D-Bus, and quits from the keyboard. It fails when the viewer ends early or the diffraction image does
+not change; `OUT/viewer.png` shows the screen after each step. CI runs it on PDB 9ZLO and keeps the picture on the page of
+the run.
+
+```
+tests/e2e/viewer/run.sh build/viewer/jfjoch_viewer <master file> OUT
+```
+
 ## Judging a change to the analysis itself
 
 The harnesses below run `rugnux` over stored datasets and score the result. None is part of CI -

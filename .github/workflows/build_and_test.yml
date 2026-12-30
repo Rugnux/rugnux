@@ -6,6 +6,7 @@ name: Build Packages
 # rugnux on the dataset in LFS on every platform.
 
 on:
+  push:
   workflow_dispatch:
     inputs:
       create_release:
@@ -251,7 +252,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch CUDA, Qt and NSIS
         run: cmake -DDEST=ci-tools -P tools/ci/windows-tools.cmake
-      # The compiler of Visual Studio 2022, which the runner's 2026 has too: CUDA 13.3 fails with that of 2026
+      # The compiler of Visual Studio 2022, which the runner's 2026 has too: CUDA 13.3 failed with that of 2026
       - name: Environment of the build
         shell: pwsh
         run: |
@@ -296,7 +297,7 @@ jobs:
         shell: powershell
         run: |
           # rugnux.exe and no viewer.
-          $zip = Get-ChildItem -Path build -Filter 'rugnux-*-win64-*.zip'
+          $zip = Get-ChildItem -Path build -Filter 'rugnux-*-win64*.zip'
           if ($zip.Count -ne 1) { throw 'Expected one rugnux zip in build/' }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $names = [System.IO.Compression.ZipFile]::OpenRead($zip[0].FullName).Entries | ForEach-Object { $_.FullName }
@@ -630,6 +631,39 @@ jobs:
         if: always()
         run: cat tools/battery/e2e_data/runs/*/report.md >> "$GITHUB_STEP_SUMMARY"
 
+  # The viewer on a virtual screen: opens PDB 9ZLO, goes to another image and analyses it. viewer.png, on the page of
+  # the run, shows the screen after each step
+  viewer:
+    name: test:viewer
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux
+          path: packages
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/battery/e2e_data/open/9zlo
+          key: 9zlo-full-${{ hashFiles('tools/battery/e2e_data.md5') }}
+          enableCrossOsArchive: true
+      - name: Images from Zenodo
+        run: tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo ASP0887_09_0114_{master,data_00000{1..4}}.h5
+      - name: Install
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install --no-install-recommends ./packages/jfjoch-viewer*.deb xvfb xauth xdotool \
+            imagemagick dbus libglib2.0-bin fonts-dejavu-core
+      - name: Run and check
+        run: tests/e2e/viewer/run.sh jfjoch_viewer tools/battery/e2e_data/open/9zlo/ASP0887_09_0114_master.h5 screen
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          path: screen/viewer.png
+          archive: false
+
   # The same on a GPU, on paid machines: only when asked for by hand. A free machine first puts into the cache what is
   # not there, so that no paid one waits for a download
   gpu-files:
@@ -829,7 +863,7 @@ jobs:
   # branch can change it, and asks for the confirmation
   publish:
     name: Publish release
-    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, install-aarch64, dials, broker, durin, rugnux-e2e, rugnux-gpu, unit-tests, rugnux]
+    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, install-aarch64, dials, broker, durin, rugnux-e2e, rugnux-gpu, viewer, unit-tests, rugnux]
     # rugnux-gpu may be skipped, but nothing may fail
     if: ${{ !failure() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.create_release && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

@@ -19,11 +19,11 @@ v=$(cat VERSION)
 # Everything docs/RELEASE_CONTENTS.md promises. Before the first upload, so that a missing file does not leave half
 # a release.
 release=(
-    "$artifacts"/linux/{jfjoch_viewer-$v-linux-cuda12.tgz,rugnux-$v-linux-x86_64-cuda12.tgz,jfjoch_xds_plugin-$v-linux-x86_64.tgz}
+    "$artifacts"/linux/{jfjoch_viewer-$v-linux.tgz,rugnux-$v-linux-x86_64.tgz,jfjoch_xds_plugin-$v-linux-x86_64.tgz}
     "$artifacts"/linux/jfjoch-writer[-_]*.{rpm,deb}
-    "$artifacts"/linux-aarch64/rugnux-$v-linux-aarch64-cuda12.tgz
-    "$artifacts"/windows/{jfjoch-viewer-$v-win64-cuda13.exe,rugnux-$v-win64-cuda13.zip}
-    "$artifacts"/macos/{jfjoch-viewer-$v-macos-arm64.dmg,rugnux-$v-macos-arm64-cpu.tgz}
+    "$artifacts"/linux-aarch64/rugnux-$v-linux-aarch64.tgz
+    "$artifacts"/windows/{jfjoch-viewer-$v-win64.exe,rugnux-$v-win64.zip}
+    "$artifacts"/macos/{jfjoch-viewer-$v-macos-arm64.dmg,rugnux-$v-macos-arm64.tgz}
 )
 ls -l "${release[@]}" "$artifacts"/linux/*.rpm "$artifacts"/linux/*.deb "$artifacts"/prerequisites/python-clients/jfjoch_client-* \
     "$artifacts"/prerequisites/docs_html/index.html

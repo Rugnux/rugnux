@@ -351,7 +351,7 @@ jobs:
         shell: powershell
         run: |
           # rugnux.exe and no viewer.
-          $zip = Get-ChildItem -Path build -Filter 'rugnux-*-win64-*.zip'
+          $zip = Get-ChildItem -Path build -Filter 'rugnux-*-win64*.zip'
           if ($zip.Count -ne 1) { throw 'Expected one rugnux zip in build/' }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $names = [System.IO.Compression.ZipFile]::OpenRead($zip[0].FullName).Entries | ForEach-Object { $_.FullName }

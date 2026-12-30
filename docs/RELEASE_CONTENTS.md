@@ -14,13 +14,13 @@ result see [Deployment](DEPLOYMENT.md); for the package-repository URLs see
 | Artefact | Distributed via | Contains |
 | --- | --- | --- |
 | `.rpm` / `.deb` packages | [package repositories](REPOSITORIES.md) | The full server stack: `jfjoch` (broker with its libraries for [slsDetectorPackage](DETECTORS.md) 8 and 9, frontend, FPGA and detector tools), `jfjoch-writer`, `jfjoch-viewer` (incl. the XDS plugin), `jfjoch-driver-dkms`, and `rugnux` (the processing program, independent of the rest) |
-| `jfjoch_viewer-<version>-linux-cuda12.tgz` | Gitea release page | Portable Linux viewer: `jfjoch_viewer`, its desktop entry, icon and D-Bus service, the XDS plugin, and the license notices |
-| `jfjoch-viewer-<version>-win64-cuda13.exe` | Gitea release page | Windows installer for `jfjoch_viewer`, plus the Qt runtime |
+| `jfjoch_viewer-<version>-linux.tgz` | Gitea release page | Portable Linux viewer: `jfjoch_viewer`, its desktop entry, icon and D-Bus service, the XDS plugin, and the license notices |
+| `jfjoch-viewer-<version>-win64.exe` | Gitea release page | Windows installer for `jfjoch_viewer`, plus the Qt runtime |
 | `jfjoch-viewer-<version>-macos-arm64.dmg` | Gitea release page | macOS disk image with `jfjoch_viewer.app` (Apple Silicon), the Qt runtime and the license notices inside the app |
-| `rugnux-<version>-linux-x86_64-cuda12.tgz` | Gitea release page | Portable Linux [`rugnux`](RUGNUX.md), the processing program, and the license notices. One executable |
-| `rugnux-<version>-linux-aarch64-cuda12.tgz` | Gitea release page | The same, cross-built for 64-bit Arm — NVIDIA GH200 and DGX Spark |
-| `rugnux-<version>-win64-cuda13.zip` | Gitea release page | The same for Windows |
-| `rugnux-<version>-macos-arm64-cpu.tgz` | Gitea release page | The same for macOS on Apple Silicon, CPU only |
+| `rugnux-<version>-linux-x86_64.tgz` | Gitea release page | Portable Linux [`rugnux`](RUGNUX.md), the processing program, and the license notices. One executable |
+| `rugnux-<version>-linux-aarch64.tgz` | Gitea release page | The same, cross-built for 64-bit Arm — NVIDIA GH200 and DGX Spark |
+| `rugnux-<version>-win64.zip` | Gitea release page | The same for Windows |
+| `rugnux-<version>-macos-arm64.tgz` | Gitea release page | The same for macOS on Apple Silicon, CPU only |
 | `jfjoch-writer` `.rpm` / `.deb` | Gitea release page | The writer alone, for a file-writing machine without the rest of the stack |
 | `jfjoch_xds_plugin-<version>-linux-x86_64.tgz` | Gitea release page | XDS HDF5 read plugin (`lib/libjfjoch_xds_plugin.so.<n>`, built on RHEL 8) and its license notices; see [Integration with MX software](SOFTWARE_INTEGRATION.md) |
 | `jfjoch-client` | [PyPI](https://pypi.org/project/jfjoch-client/) and the Gitea PyPI index | Generated Python OpenAPI client |
@@ -67,8 +67,11 @@ rather than into a working directory.
 
 ## CUDA
 
-Every Linux and Windows binary artefact is built with CUDA: **CUDA 12** on Linux, **CUDA 13** on Windows. The major
-version is part of the file name. The macOS artefacts are marked `cpu`, as there is no CUDA on macOS. CUDA adds the
+Every Linux and Windows binary artefact is built with CUDA: **CUDA 12** on Linux, **CUDA 13** on Windows. The file
+names do not say so, as nothing of CUDA has to be installed to run them (up to 1.0.2 they ended in `-cuda12` or
+`-cuda13`, and the macOS archive in `-cpu`); `rugnux` prints the version it was built with when run without
+arguments, and the viewer shows it in its About window. A file name ending in `-cpu` is a build from source
+without CUDA. There is no CUDA on macOS. CUDA adds the
 GPU fast-feedback indexer (`ffbidx`), the GPU FFT indexer and GPU image processing; without a GPU the same pipeline
 runs on the CPU (the FFTW indexer and the CPU fast-feedback indexer), at much lower throughput. Building from source
 needs CUDA 12.8 or newer, or can leave CUDA out (`-DJFJOCH_USE_CUDA=OFF`).
@@ -94,7 +97,7 @@ is no CUDA-toolkit version requirement on the host.
 | Artefact | CUDA toolkit | GPU generations | Minimum driver |
 | --- | --- | --- | --- |
 | Everything for x86_64 Linux | 12.9 | Volta (V100) through Blackwell: `sm_70`, `75`, `80`, `86` (also Ada: L4), `90`, `100`, `120` | 525.60.13 |
-| Windows installer, Windows `rugnux` `.zip` | 13.3 | Turing (T4) through Blackwell: the same list **without** `sm_70` | R580 |
+| Windows installer, Windows `rugnux` `.zip` | 13.4 | Turing (T4) through Blackwell: the same list **without** `sm_70` | R580 |
 | aarch64 `rugnux` `.tgz` | 12.9 | `sm_90` (GH200) and `sm_121` (DGX Spark) only | 525.60.13 |
 | Everything for macOS | — | — | none |
 
@@ -112,7 +115,7 @@ The minimum driver above is the floor for the whole CUDA *major* version, which 
 because the CUDA runtime is statically linked
 ([CUDA minor version compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html)).
 Newer drivers are always fine; they are backward compatible. A driver from the same release as the
-build toolkit (575.57.08 for the CUDA 12.9 build, 610.43.02 for a CUDA 13.3 one) additionally rules
+build toolkit (575.57.08 for the CUDA 12.9 build, R615 for the CUDA 13.4 one) additionally rules
 out the single caveat of minor version compatibility — a call into a driver API newer than the
 installed driver, which fails with `cudaErrorCallRequiresNewerDriver`.
 
@@ -125,7 +128,7 @@ The toolchain bounds of the released installer are:
 
 - **Visual Studio** with the C++ (MSVC) toolset. MSVC is not optional — CUDA on Windows builds
   through it — and it is what the release is compiled with.
-- **CUDA Toolkit 13.3**.
+- **CUDA Toolkit 13.4**.
 - **Qt 6.11** for MSVC (`msvc2022_64`), including Qt Charts.
 - Ninja as the generator; every third-party library is fetched and built by the configure.
 

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Filip Leonarski, Paul Scherrer Institute <filip.leonarski@psi.ch>
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# What the Windows build needs beside Visual Studio, CMake and Ninja, into a directory of its own: CUDA 13.3.0,
+# What the Windows build needs beside Visual Studio, CMake and Ninja, into a directory of its own: CUDA 13.4.3,
 # Qt 6.11.1 and NSIS 3.10, from the archives of their makers. Nothing is installed on the machine.
 #
 #   cmake -DDEST=ci-tools -P tools/ci/windows-tools.cmake
@@ -24,17 +24,17 @@ function(get_inner dir url sha256)
     file(REMOVE_RECURSE ${DEST}/unpacked)
 endfunction()
 
-# Versions and checksums: https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.3.0.json
+# Versions and checksums: https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.4.3.json
 # Not 12.9: its CUB does not compile on Windows for sm_100 and up.
 function(get_cuda name version sha256)
     get_inner(${DEST}/cuda https://developer.download.nvidia.com/compute/cuda/redist/${name}/windows-x86_64/${name}-windows-x86_64-${version}-archive.zip ${sha256})
 endfunction()
-get_cuda(cuda_nvcc 13.3.33 8fed1ab69ed4e637ad76baff572579630674df9ff02570777800782ee5bdfbc5)
-get_cuda(cuda_crt 13.3.33 752c528281a06a0ddf89237d760ffd6acde1b9cd59efc35803c2591127ef55f0)
-get_cuda(libnvvm 13.3.33 e8e48fcceb3ffeb3e421f29fc40252580c6dfd2a841bea3490782233048a5f00)
-get_cuda(cuda_cudart 13.3.29 1feb7dd266813ffe8dbc24e115183a5ac35a4795c8d34aca0df85ab616b64d9c)
-get_cuda(cuda_nvtx 13.3.29 027baa3516c9a9c8512721e9bb3d0415c6d6bde93ec9521fa1d39a413f9f1844)
-get_cuda(cccl 13.3.3.3.1 607dcfca31da168171fbdae5b7096ade646c4c2b1e0ff2899077dde0ccbdd6fb)
+get_cuda(cuda_nvcc 13.4.92 23950047aa5405993129a982a99924b4e6d5eb9bc312300030f3afd9b3b49ea4)
+get_cuda(cuda_crt 13.4.92 a38e3aa75e259128a1c7fb46e706182e4babca407cd3f3c447d21ab7fb14c7fd)
+get_cuda(libnvvm 13.4.92 64fa39ad6332d6c40a02115d64827272f6befbc86e50568254f44d37d924e10b)
+get_cuda(cuda_cudart 13.4.92 621a70c4778287b1abf8c27c61b841d797fda2aeff01033374dd19624bcfa249)
+get_cuda(cuda_nvtx 13.4.92 a3bd5041778b63a95e63009c044e93b4d569b7dca5693d6b12884e04d1d39d06)
+get_cuda(cccl 13.3.4.3.1 17d0ca1592c0dfc974a5fc39f470a6b7bae40da239e3e19bd0752017735acbca)
 
 function(get_qt package module sha256)
     get(${DEST}/qt https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6111/qt6_6111_msvc2022_64/${package}.win64_msvc2022_64/6.11.1-0-202605090529${module}-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z ${sha256})

@@ -52,6 +52,7 @@ public slots:
     // Dataset re-processing reads a stored HDF5 file, so it is unavailable on a live HTTP stream:
     // grey out "Analyze dataset" while connected rather than failing with a dialog afterwards.
     void setHttpConnection(bool connected, QString addr);
+    void setAnalyzeImage(bool on);   // as a click on "Analyze image"
 
 signals:
     void spotFindingChanged(const SpotFindingSettings &spot, const IndexingSettings &indexing, int64_t max_spots);
@@ -86,6 +87,7 @@ private:
     int64_t min_pix_value_ = 2;
     ProcessMode mode_ = ProcessMode::FullAnalysis;   // the selected page, and what "Analyze dataset" runs
 
+    QPushButton *analyzeImageBtn_ = nullptr;
     // "Analyze dataset" hero button, disabled while a live HTTP source is connected.
     QPushButton *analyzeDatasetBtn_ = nullptr;
     // Beam-stop shadow Find / Clear, disabled with the button above (they read a stored file).

@@ -8,10 +8,10 @@ ships is on its release page.
 .. jfjoch-downloads:: viewer
 ```
 
-On a machine with an NVIDIA GPU take the **GPU** build: its embedded spot finding, indexing and
-integration run on the card, and it also starts on a machine without one, on the CPU. The **CPU
-only** build runs the same pipeline at lower throughput and is the smaller download. A V100 needs
-the CUDA 12 build; the CUDA 13 builds start at Turing (T4) — see
+On Linux and Windows the viewer runs its embedded spot finding, indexing and integration on an NVIDIA
+GPU if there is one, and on the CPU, at lower throughput, otherwise. The GPU needs the NVIDIA driver and
+nothing else: driver 525.60.13 or newer on Linux, R580 or newer on Windows. The Linux viewer runs on a
+V100 and everything newer, the Windows one on Turing (T4) and newer — see
 [Release contents](RELEASE_CONTENTS.md#gpu-generations-and-the-nvidia-driver).
 
 ## After downloading
@@ -21,7 +21,7 @@ run the program from its `bin/`:
 
 ```
 mkdir -p ~/jfjoch_viewer
-tar xzf jfjoch_viewer-<version>-linux-cuda12.tgz -C ~/jfjoch_viewer
+tar xzf jfjoch_viewer-<version>-linux.tgz -C ~/jfjoch_viewer
 ~/jfjoch_viewer/bin/jfjoch_viewer dataset_master.h5
 ```
 
