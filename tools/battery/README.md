@@ -503,7 +503,7 @@ and decides P 32 2 1.
 ### The end-to-end test
 
 `battery.py e2e` runs one open-arm set, 9zlo (first 800 images, 80 deg), through the whole program and
-holds every result to a stated value. CI runs it on every push. It is made to fail: a run that merely
+holds every result to a stated value. The CI on Gitea runs it on every push, the one on GitHub the other two sets. It is made to fail: a run that merely
 finishes proves nothing. `--set full` is a second test: all 3600 images of 9zlo, the example the
 documentation gives to users, with its commands ([below](#all-3600-images-the-example-for-users)). `--set sacla`
 is a third one, for serial data ([below](#serial-data-the-sacla-example)).
@@ -551,7 +551,8 @@ and `remerge`, `still` needs `rot`).
   a `right` limit, and it never changes a `tol` or a `right` limit.
 
 With `--right-only` a `blessed` value that moved is reported but does not fail the test. CI uses it on Windows, whose
-mathematical library rounds differently: on the first 800 images one decision about the rocking width hangs on that.
+mathematical library rounds differently. On the first 800 images one decision about the rocking width hangs on that, and
+it differs under Ubuntu 24.04 too (R_meas 0.0942 for 0.0953): their `blessed` values are those of Rocky Linux 8.
 
 `e2e_reference.txt` is every 8th reflection of the accepted merge. 99% of them must be within 0.05 sigma.
 
