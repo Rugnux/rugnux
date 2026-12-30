@@ -12,6 +12,9 @@
 // refused rather than guessed at: read as metres, a length in millimetres is a silent factor of a thousand.
 double NXmxLengthUnit_m(const std::string &units, const std::string &name);
 
+// Degrees per one unit of a rotation. NXmx states a rotation in degrees unless its `units` say radians.
+double NXmxAngleUnit_deg(HDF5DataSet &ds);
+
 // The transformation the dataset at `path` depends on, by its depends_on attribute: an absolute path, or a
 // name in the group of the dataset that states it. Empty at the end of a chain (".", or nothing stated).
 std::string NXmxDependsOn(HDF5DataSet &ds, const std::string &path);

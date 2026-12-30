@@ -9,33 +9,6 @@ name: Build Packages
 # download-artifact comes from the mx/download-artifact mirror (the actions org has none); v4 of it and of
 # upload-artifact refuse any server but github.com.
 
-env:
-  # Architecture and link-time optimisation for every Linux configure. Both are deliberately absent
-  # from CMakeLists.txt so a site can pick its own (x86-64-v4 on an AVX-512 cluster, -march=native,
-  # or the plain baseline); CI pins what it ships.
-  #
-  # -flto=auto needs GCC >= 10; the image puts gcc-toolset-13 on PATH. Measured on rugnux
-  # against an otherwise identical build: 7-10% fewer retired instructions and a 9% smaller binary,
-  # but only ~1.5% off the wall clock, because the offline pipeline is GPU- and I/O-bound rather
-  # than CPU-instruction-bound. It costs about 3x on an INCREMENTAL rebuild (one file plus link,
-  # 9.8 s -> 30.1 s), which is why it belongs here and not in CMakeLists: CI always builds from
-  # scratch and ships the result, so it pays the link once and a developer never pays it at all.
-  # Every run has it, on a branch too: what the tests saw is what is released. It costs about 12 minutes.
-  #
-  # Not CMAKE_INTERPROCEDURAL_OPTIMIZATION, which is the tidier spelling and would cover MSVC too:
-  # built and linked fine (CUDA included, and it does not reach .cu either way), but measured 3%
-  # MORE retired instructions than -flto=auto - 396.9 G vs 384.9 G over three runs each against a
-  # 0.45% run-to-run spread, so the gap is real. It also leaves two dependencies (FFTW, libzmq) out
-  # of LTO that the flag reaches, and it did not switch CMAKE_AR to gcc-ar here, so the one
-  # correctness argument for it did not materialise either.
-  LINUX_CMAKE_FLAGS: '-DCMAKE_CXX_FLAGS="-march=x86-64-v3 -flto=auto" -DCMAKE_C_FLAGS="-march=x86-64-v3 -flto=auto"'
-  # MSVC has no spelling for the x86-64-v2 level; /arch:AVX is the nearest and implies SSE4.1/4.2,
-  # which is what matters here - without it Eigen has no vectorised round and falls back to a libm
-  # call per element. AVX is Sandy Bridge (2011) and up, a safe floor for a desktop viewer.
-  # Setting CMAKE_CXX_FLAGS replaces CMake's MSVC default ("/DWIN32 /D_WINDOWS /GR /EHsc"), so
-  # CMakeLists.txt adds /EHsc back itself.
-  MSVC_ARCH_CMAKE_FLAGS: '-DCMAKE_CXX_FLAGS="/arch:AVX" -DCMAKE_C_FLAGS="/arch:AVX"'
-
 on:
   push:
     branches:
@@ -58,6 +31,10 @@ on:
         required: false
         default: 'manual'
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # ---- Documentation, web frontend and Python clients, built once ------------------------------------
   prerequisites:
@@ -68,18 +45,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        shell: bash
         run: |
           apt-get update
           apt-get -y install python3-venv default-jre-headless python3-setuptools python3-wheel xxd
       - name: Build documentation
-        shell: bash
         run: |
           bash make_doc.sh
           rm -rf public/.doctrees
       # What `make frontend` does, with the documentation built above
       - name: Build web frontend
-        shell: bash
         run: |
           cd frontend
           npm ci
@@ -90,7 +64,6 @@ jobs:
           cp -a ../public dist/docs
       # update_version.sh writes the version and the generated code; run again, it must change nothing
       - name: Version and generated code are up to date
-        shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash update_version.sh
@@ -98,23 +71,19 @@ jobs:
       # Never fails: an advisory published today must not stop a build or a release. It leaves a warning
       # here; .github/workflows/frontend.yml is where a pull request fails on it.
       - name: npm audit of what the frontend ships
-        shell: bash
         run: |
           cd frontend
           npm run check:audit || echo "::warning title=npm audit::a package the frontend ships has a known vulnerability, see the log of this step"
       - name: Build python client
-        shell: bash
         run: bash gen_python_client.sh sync
       # The async client needs a newer generator and Python; a failure there must not stop the
       # sync client from being published.
       - name: Build async python client
         continue-on-error: true
-        shell: bash
         run: bash gen_python_client.sh async
       # One artifact. Unpacked into a build directory, it puts docs_html where the install rules look for it.
       # python-clients holds both clients: jfjoch-client and the asyncio jfjoch-client-async.
       - name: Collect
-        shell: bash
         run: |
           mkdir prerequisites
           mv public prerequisites/docs_html
@@ -124,6 +93,7 @@ jobs:
         with:
           name: prerequisites
           path: prerequisites/
+          retention-days: 3
 
   # ---- Builds --------------------------------------------------------------------------------------
   linux:
@@ -136,7 +106,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Clean previous build
-        shell: bash
         run: rm -rf build frontend/dist
       # The install rules pack what they find in build/docs_html and frontend/dist
       - uses: https://gitea.psi.ch/mx/download-artifact@v3
@@ -144,39 +113,50 @@ jobs:
           name: prerequisites
           path: build
       - name: Web frontend
-        shell: bash
         run: mv build/frontend_dist frontend/dist
       - name: Install CUDA
-        shell: bash
         run: tools/ci/install-cuda.sh
+      # Architecture and link-time optimisation of the x86-64 Linux build. Both are deliberately absent
+      # from CMakeLists.txt so a site can pick its own (x86-64-v4 on an AVX-512 cluster, -march=native,
+      # or the plain baseline); CI pins what it ships.
+      #
+      # -flto=auto needs GCC >= 10; the image puts gcc-toolset-13 on PATH. Measured on rugnux
+      # against an otherwise identical build: 7-10% fewer retired instructions and a 9% smaller binary,
+      # but only ~1.5% off the wall clock, because the offline pipeline is GPU- and I/O-bound rather
+      # than CPU-instruction-bound. It costs about 3x on an INCREMENTAL rebuild (one file plus link,
+      # 9.8 s -> 30.1 s), which is why it belongs here and not in CMakeLists: CI always builds from
+      # scratch and ships the result, so it pays the link once and a developer never pays it at all.
+      # Every run has it, on a branch too: what the tests saw is what is released. It costs about 12 minutes.
+      #
+      # Not CMAKE_INTERPROCEDURAL_OPTIMIZATION, which is the tidier spelling and would cover MSVC too:
+      # built and linked fine (CUDA included, and it does not reach .cu either way), but measured 3%
+      # MORE retired instructions than -flto=auto - 396.9 G vs 384.9 G over three runs each against a
+      # 0.45% run-to-run spread, so the gap is real. It also leaves two dependencies (FFTW, libzmq) out
+      # of LTO that the flag reaches, and it did not switch CMAKE_AR to gcc-ar here, so the one
+      # correctness argument for it did not materialise either.
+      # CMAKE_BUILD_RPATH_USE_ORIGIN: the test jobs run the programs from wherever they unpack them
       - name: Configure
-        shell: bash
-        # CMAKE_BUILD_RPATH_USE_ORIGIN: the test jobs run the programs from wherever they unpack them
         run: |
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_VIEWER_BUILD=ON \
-            -DJFJOCH_INSTALL_DRIVER_SOURCE=ON -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON ${{ env.LINUX_CMAKE_FLAGS }}
+            -DJFJOCH_INSTALL_DRIVER_SOURCE=ON -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
+            -DCMAKE_CXX_FLAGS="-march=x86-64-v3 -flto=auto" -DCMAKE_C_FLAGS="-march=x86-64-v3 -flto=auto"
       - name: Build
-        shell: bash
         run: ninja -C build all jfjoch_plugin_test_files
       - name: Portable tests
-        shell: bash
         run: |
           cd build/tests
           ./jfjoch_test "[portable]"
       # jfjoch, writer, viewer, rugnux and driver as .rpm and .deb; viewer, rugnux and XDS plugin as .tgz
       - name: Package
-        shell: bash
         run: |
           cd build
           cpack -G "TGZ;RPM;DEB"
           ls -l *.tgz *.rpm *.deb
       - name: Check the programs and the archives
-        shell: bash
         run: tools/ci/check_linux_build.sh build
       # For the test jobs. CMakeCache.txt: the battery reports the build's flags. The two data files are those of the
       # portable tests: the install job has no checkout.
       - name: Pack the test programs
-        shell: bash
         run: |
           tar czf linux-tests.tgz build/CMakeCache.txt build/rugnux/rugnux build/tools/jfjoch_hdf5_test \
             build/tests/{jfjoch_test,jfjoch_gpu_test,jfjoch_plugin_test_files,jfjoch_hdf5_enospc_test,enospc_shim.so} build/xds-plugin/libjfjoch_xds_plugin.so* \
@@ -209,13 +189,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build everything
-        shell: bash
         run: |
           rm -rf build
           cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DJFJOCH_VIEWER_BUILD=ON
           ninja -C build
       - name: Portable tests
-        shell: bash
         run: |
           cd build/tests
           ./jfjoch_test "[portable]"
@@ -231,18 +209,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Clean previous build
-        shell: bash
         run: rm -rf build-aarch64   # self-hosted runners reuse the workspace volume
       - uses: https://gitea.psi.ch/mx/download-artifact@v3
         with:
           name: prerequisites
           path: build-aarch64
       - name: Install CUDA
-        shell: bash
         run: tools/ci/install-cuda.sh sbsa
       - name: Configure (cross to aarch64 SBSA)
-        shell: bash
-        # NOT ${{ env.LINUX_CMAKE_FLAGS }}: that pins -march=x86-64-v3, which an aarch64 compiler
+        # Not the flags of the x86-64 build: -march=x86-64-v3 is one an aarch64 compiler
         # rejects. The aarch64 baseline already has NEON and a vectorised round, so the Eigen gap
         # that flag closes on x86 does not exist here.
         # sm_90 = GH200 (Grace Hopper, e.g. ALPS), sm_121 = GB10 (DGX Spark). One tarball, both.
@@ -254,39 +229,14 @@ jobs:
             -DJFJOCH_USE_CUDA=ON \
             -DJFJOCH_CUDA_ARCHITECTURES="90;121"
       - name: Build and package
-        shell: bash
         run: cmake --build build-aarch64 --target package jfjoch_portable_test
       # Under an emulator. Without the four slowest tests, which take 80% of the time; the Mac runs them on arm64.
       - name: Portable tests
-        shell: bash
         run: |
           cd build-aarch64/tests
           qemu-aarch64 ./jfjoch_portable_test '[portable]~"Portable_FFBIDXIndexerCPU_CentredLattices"~"Portable_FFBIDXIndexerCPU_SyntheticStill"~"BraggPredictionRot_ColumnRangeKeepsEveryReflection"~"RotationIndexer judges a tilt no mounting can have on the spots"'
-      # A cross build that silently produced x86_64 still packages cleanly, so assert the artifact.
       - name: Verify the tarball is really aarch64
-        shell: bash
-        run: |
-          set -euo pipefail
-          tgz=$(ls build-aarch64/rugnux-*.tgz)
-          echo "checking $tgz"
-          rm -rf /tmp/tgzcheck && mkdir -p /tmp/tgzcheck
-          tar xf "$tgz" -C /tmp/tgzcheck
-          bin=$(find /tmp/tgzcheck -name rugnux -type f | head -1)
-          # Everything is captured to a file first and the greps read files. Piping a large
-          # producer into `grep -q` makes it die of SIGPIPE once grep exits, which `set -o pipefail`
-          # turns into a failure -- and on a negated check into a spurious PASS.
-          file "$bin" > /tmp/tc.bin
-          cat /tmp/tc.bin
-          if ! grep -q "ARM aarch64" /tmp/tc.bin; then echo "not an aarch64 binary"; exit 1; fi
-          # nothing x86 may have leaked in (an ExternalProject not told the target is the classic culprit)
-          find /tmp/tgzcheck -type f -exec file {} + > /tmp/tc.arch
-          if grep -q "x86-64" /tmp/tc.arch; then echo "an x86-64 file leaked into the tarball"; exit 1; fi
-          # both GPU targets present in the fatbin: sm_90 = GH200, sm_121 = GB10
-          cuobjdump --list-elf "$bin" > /tmp/tc.elf
-          for arch in sm_90 sm_121; do
-            if ! grep -q "$arch" /tmp/tc.elf; then echo "fatbin is missing $arch"; exit 1; fi
-          done
-          echo "aarch64, self-contained, both GPU targets present"
+        run: tools/ci/check_aarch64_archive.sh build-aarch64/rugnux-*.tgz
       - uses: actions/upload-artifact@v3
         with:
           name: linux-aarch64
@@ -318,11 +268,16 @@ jobs:
             "@set `"PATH=$PWD\ci-tools\nsis;$PWD\ci-tools\qt\bin;%PATH%`""
           ) | Set-Content -Encoding ascii ci-tools\env.cmd
           Get-Content ci-tools\env.cmd
+      # MSVC has no spelling for the x86-64-v2 level; /arch:AVX is the nearest and implies SSE4.1/4.2,
+      # which is what matters here - without it Eigen has no vectorised round and falls back to a libm
+      # call per element. AVX is Sandy Bridge (2011) and up, a safe floor for a desktop viewer.
+      # Setting CMAKE_CXX_FLAGS replaces CMake's MSVC default ("/DWIN32 /D_WINDOWS /GR /EHsc"), so
+      # CMakeLists.txt adds /EHsc back itself.
       - name: Configure
         shell: cmd
         run: |
           call ci-tools\env.cmd
-          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=ON ${{ env.MSVC_ARCH_CMAKE_FLAGS }} -DCMAKE_PREFIX_PATH="%CD:\=/%/ci-tools/qt" || exit /b 1
+          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=ON -DCMAKE_CXX_FLAGS="/arch:AVX" -DCMAKE_C_FLAGS="/arch:AVX" -DCMAKE_PREFIX_PATH="%CD:\=/%/ci-tools/qt" || exit /b 1
           findstr /R "^_jfjoch_nvcc:.*ci-tools.*nvcc" build\CMakeCache.txt
       - name: Build
         shell: cmd
@@ -382,10 +337,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Clean previous build
-        shell: bash
         run: rm -rf build-macos ci-tools   # host runners keep the workspace between runs
       - name: Fetch CMake and Qt
-        shell: bash
         run: |
           tools/ci/macos-tools.sh ci-tools
           echo "$PWD/ci-tools/CMake.app/Contents/bin" >> "$GITHUB_PATH"
@@ -397,21 +350,18 @@ jobs:
       # ~/Library/Keychains/login.keychain-db: that file never locks here, the default data-protection
       # keychain does with the screen).
       - name: Signing identity
-        shell: bash
         run: |
           set -euo pipefail
           identity=$(security find-identity -v -p codesigning | sed -n 's/^ *[0-9]*) \([0-9A-F]*\) "Developer ID Application: .*/\1/p' | head -1)
           if [ -z "$identity" ]; then echo "no Developer ID Application identity in the runner's keychain"; exit 1; fi
           echo "MACOS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
       - name: Configure
-        shell: bash
         # JFJOCH_VIEWER_ONLY is forced on macOS. No -mcpu: the arm64 baseline is what every Apple
         # Silicon Mac runs, and NEON is part of it.
         run: cmake -S . -B build-macos -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DCMAKE_PREFIX_PATH="$PWD/ci-tools/qt" -DJFJOCH_MACOS_SIGNING_IDENTITY="$MACOS_SIGNING_IDENTITY"
       # The quick cross-platform checks (tests/PortableTest.cpp and the [portable] cases), before
       # anything is packaged.
       - name: Portable tests
-        shell: bash
         run: |
           cmake --build build-macos --target jfjoch_portable_test -j "$(sysctl -n hw.ncpu)"
           cd build-macos/tests && ./jfjoch_portable_test "[portable]~[Metal]"
@@ -420,8 +370,7 @@ jobs:
       # through every integrator, overlap and background mode. Its own step, so a mismatch is named as
       # such; it fails rather than skips on a machine without a Metal device, as this is the only job
       # that can check it.
-      - name: Metal integration engine is bit-identical to the CPU engine
-        shell: bash
+      - name: Metal engines are bit-identical to the CPU engines
         run: cd build-macos/tests && ./jfjoch_portable_test "[Metal]"
       # One build, two artifacts: the viewer .dmg and rugnux as .tgz (CPACK_PROJECT_CONFIG_FILE
       # in CMakeLists.txt gives each generator its components). The XDS plugin is Linux-only.
@@ -433,12 +382,12 @@ jobs:
           name: prerequisites
           path: build-macos
       - name: Build viewer DMG and rugnux tgz
-        shell: bash
         run: |
           cmake --build build-macos -j "$(sysctl -n hw.ncpu)"
-          cd build-macos && cpack
+          cd build-macos
+          cpack
+          ls -l *.dmg *.tgz
       - name: Verify the bundle is self-contained
-        shell: bash
         run: |
           set -euo pipefail
           app=$(ls -d build-macos/_CPack_Packages/Darwin/DragNDrop/*/ALL_IN_ONE/jfjoch_viewer.app)
@@ -459,7 +408,6 @@ jobs:
           if ! grep -q "flags=.*runtime" /tmp/jfjv.sig; then cat /tmp/jfjv.sig; echo "no hardened runtime"; exit 1; fi
           echo "self-contained and validly signed"
       - name: Verify rugnux is self-contained
-        shell: bash
         run: |
           set -euo pipefail
           rm -rf /tmp/rgxm && mkdir -p /tmp/rgxm
@@ -481,7 +429,6 @@ jobs:
       # release is cut. Signs the image, waits for Apple's verdict, staples the ticket to the image;
       # the rugnux binary only gets its hash registered, a bare executable has nowhere to staple.
       - name: Notarize
-        shell: bash
         run: tools/notarize_macos.sh build-macos/jfjoch-viewer-*.dmg build-macos/rugnux-*.tgz
       - uses: actions/upload-artifact@v3
         with:
@@ -507,7 +454,6 @@ jobs:
     steps:
       # For download-artifact; the single program needs nothing but glibc
       - name: Node.js
-        shell: bash
         run: |
           if command -v apt-get; then apt-get update; apt-get -y install --no-install-recommends curl ca-certificates; fi
           curl -fsSL -o /tmp/node.tar.gz https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz
@@ -522,36 +468,26 @@ jobs:
           name: linux-tests
       # Not the driver, which needs dkms and the headers of a kernel
       - name: Install
-        shell: bash
         run: |
           rm packages/jfjoch-driver-dkms*
           if command -v apt-get; then
-            apt-get -y install --no-install-recommends ./packages/*.deb
+            apt-get update
+            apt-get -y install --no-install-recommends ./packages/*.deb xvfb xauth
           else
-            dnf -y install ./packages/*.rpm
+            dnf -y install ./packages/*.rpm xorg-x11-server-Xvfb
           fi
           [ -s /usr/share/jfjoch/frontend/index.html ]
       - name: Start the programs
-        shell: bash
         run: |
           # Without arguments they print their usage or an error. 127: a library is missing, 13x: a signal
           for program in jfjoch_broker jfjoch_writer rugnux; do
             rc=0; timeout 20 $program || rc=$?
             case $rc in 124|126|127|13?) echo "$program does not start (exit $rc)"; exit 1;; esac
           done
-      - name: Start the viewer
-        shell: bash
-        run: |
-          if command -v apt-get; then
-            apt-get -y install --no-install-recommends xvfb xauth
-          else
-            dnf -y install xorg-x11-server-Xvfb
-          fi
           # 124: still running when the time was up
           rc=0; xvfb-run -a timeout 20 jfjoch_viewer || rc=$?
           [ $rc -eq 124 ]
       - name: Portable tests
-        shell: bash
         run: |
           rm -rf build && tar xzf linux-tests.tgz
           cd build/tests
@@ -566,7 +502,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Node.js and git for the actions
-        shell: bash
         run: |
           dnf -y -q module enable nodejs:22
           dnf -y -q install nodejs git-core
@@ -575,71 +510,11 @@ jobs:
         with:
           name: linux-tests
       - name: Unpack the test programs
-        shell: bash
         run: |
           rm -rf build   # self-hosted runners reuse the workspace volume
           tar xzf linux-tests.tgz
-      # Every case still runs when an earlier one fails -- each is a subshell under `set -e`, so a case
-      # stops at its own first bad command without taking the rest down -- and the summary at the end
-      # decides the job's result.
       - name: DIALS reads every file layout
-        shell: bash
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          HDF5_TEST=$PWD/build/tools/jfjoch_hdf5_test
-          DATA=$PWD/tests/test_data/compression_benchmark.h5
-          # Unquoted on use: these are two arguments, not one.
-          CELL="space_group=P43212 unit_cell=78.551,78.551,36.914,90.000,90.000,90.000"
-
-          # dials.import before xia2.ssx, checking the image COUNT: dxtbx reports a short scan
-          # rather than failing when it cannot reach every image, and xia2.ssx still succeeds on
-          # the images it did get, so an exit code alone does not notice. Multi-file NXmxLegacy is
-          # deliberately not here: dxtbx reads only the first data file of a legacy master (it takes
-          # one dataset out of NXdata and indexes it globally), so that combination cannot pass until
-          # the limitation is fixed upstream.
-          dials_case() { # <dir> <prefix> <jfjoch_hdf5_test flags...>
-            local dir=$1 prefix=$2; shift 2
-            rm -rf "$dir"; mkdir -p "$dir"; cd "$dir"
-            "$HDF5_TEST" "$DATA" "$@" -o "$prefix"
-            dials.import "${prefix}_master.h5" | tee import.log
-            grep -q "num images: 100" import.log || { echo "DIALS did not read all 100 images"; return 1; }
-            xia2.ssx image="${prefix}_master.h5" $CELL
-          }
-          dials_legacy() { dials_case test01 legacy -n100; }
-          dials_vds()    { dials_case test02 vds    -n100 -f25 -V; }
-          # -S writes <prefix>_master.h5, not <prefix>.h5 - naming this wrong meant xia2.ssx was
-          # pointed at a file that never existed, so the integrated format went untested.
-          dials_single() { dials_case test03 single -n100 -S; }
-          # Everything above writes an UNTILTED detector, where every plausible encoding of the tilt
-          # agrees exactly - so none of it constrains the NXmx transformation chain. This does.
-          dials_tilted() {
-            rm -rf test04; mkdir -p test04; cd test04
-            "$HDF5_TEST" "$DATA" -n1 -S -o geom
-            dials.python "$GITHUB_WORKSPACE/tests/nxmx_geometry_dials_test.py" geom_master.h5
-          }
-
-          fail=0
-          summary=""
-          for t in dials_legacy dials_vds dials_single dials_tilted; do
-            echo "::group::$t"
-            # Run the subshell as a command of its own and test $? afterwards. A subshell used
-            # directly as an `if` condition has its `set -e` ignored, so the case would carry on
-            # past its first failure and report only the last command's status. `set +e`: the step
-            # itself runs with -e, which would end it at the first failed case.
-            set +e
-            ( set -e; cd "$GITHUB_WORKSPACE"; "$t" )
-            rc=$?
-            set -e
-            if [ "$rc" -eq 0 ]; then
-              summary="$summary  PASS  $t"$'\n'
-            else
-              summary="$summary  FAIL  $t (exit $rc)"$'\n'; fail=1
-            fi
-            echo "::endgroup::"
-          done
-          echo "===== DIALS tests ====="
-          printf '%s' "$summary"
-          exit "$fail"
+        run: tests/e2e/dials/run.sh build/tools/jfjoch_hdf5_test
 
   # The real broker and writer through the Python client, with a mock of the FPGA card
   broker:
@@ -651,7 +526,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Node.js, git and Python
-        shell: bash
         run: |
           apt-get update
           apt-get -y install --no-install-recommends nodejs git ca-certificates python3-venv default-jre-headless wget iproute2
@@ -661,13 +535,19 @@ jobs:
           name: linux
           path: packages
       - name: Install
-        shell: bash
         run: |
           rm packages/*driver* packages/*viewer*
           apt-get -y install --no-install-recommends ./packages/*.deb
       - name: Broker tests
-        shell: bash
-        run: tests/e2e/broker/run.sh "$(command -v jfjoch_broker)" "$(command -v jfjoch_writer)"
+        run: WORK=$PWD/broker-test tests/e2e/broker/run.sh "$(command -v jfjoch_broker)" "$(command -v jfjoch_writer)"
+      - uses: actions/upload-artifact@v3
+        if: failure()
+        with:
+          name: broker-test
+          path: |
+            broker-test/junit.xml
+            broker-test/tests/**/*.log
+          retention-days: 3
 
   # Durin and our own XDS plugin return what the writer wrote; without XDS
   durin:
@@ -679,7 +559,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Node.js, compiler and HDF5
-        shell: bash
         run: |
           apt-get update
           apt-get -y install --no-install-recommends nodejs git ca-certificates make g++ libhdf5-dev hdf5-tools
@@ -688,10 +567,47 @@ jobs:
         with:
           name: linux-tests
       - name: Durin and the Jungfraujoch plugin
-        shell: bash
         run: |
           tar xzf linux-tests.tgz
           tests/e2e/durin/run.sh build
+
+  # The viewer on a virtual screen: opens the dataset in LFS, goes to another image and analyses it. viewer.png, the
+  # artifact, shows the screen after each step
+  viewer:
+    name: test:viewer
+    needs: linux
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+    timeout-minutes: 30
+    steps:
+      - name: Node.js, git and the virtual screen
+        run: |
+          apt-get update
+          apt-get -y install --no-install-recommends nodejs git git-lfs ca-certificates xvfb xauth xdotool \
+            imagemagick dbus libglib2.0-bin fonts-dejavu-core
+      - uses: actions/checkout@v4
+      - name: Configure auth and fetch LFS
+        run: |
+          git lfs install --local
+          AUTH=$(git config --local http.${{ github.server_url }}/.extraheader)
+          git config --local --unset http.${{ github.server_url }}/.extraheader
+          git config --local http.${{ github.server_url }}/${{ github.repository }}.git/info/lfs/objects/batch.extraheader "$AUTH"
+          git lfs pull --include 'tests/data/*.h5'
+      - uses: https://gitea.psi.ch/mx/download-artifact@v3
+        with:
+          name: linux
+          path: packages
+      - name: Install
+        run: apt-get -y install --no-install-recommends ./packages/jfjoch-viewer*.deb
+      - name: Run and check
+        run: tests/e2e/viewer/run.sh jfjoch_viewer tests/data/rotation_master.h5 screen
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: viewer
+          path: screen/viewer.png
+          retention-days: 3
 
   # ---- Unit tests ---------------------------------------------------------------------------------
   # In four parts on four machines without a GPU
@@ -709,7 +625,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure auth and fetch LFS
-        shell: bash
         run: |
           dnf -y -q install git-lfs
           git lfs install --local
@@ -722,14 +637,16 @@ jobs:
           name: linux-tests
       # The order is random; with one seed for all, the four parts share out the cases of one order
       - name: Run unit tests
-        shell: bash
         run: |
           tar xzf linux-tests.tgz
           cd build/tests
-          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1))
+          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=report.xml
+      # The names of the failed cases and the time, in a step of their own
+      - name: Summary
+        if: always()
+        run: python3 tools/ci/junit_summary.py build/tests/report.xml
       - name: HDF5 ENOSPC and writing test
         if: always() && matrix.part == 1
-        shell: bash
         run: |
           cd build/tests
           LD_PRELOAD=./enospc_shim.so ./jfjoch_hdf5_enospc_test HDF5File_enospc
@@ -751,7 +668,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure auth and fetch LFS
-        shell: bash
         run: |
           dnf -y -q install git-lfs
           git lfs install --local
@@ -764,7 +680,6 @@ jobs:
           name: linux-tests
       # [fills-card] takes all the memory of the card on purpose, so it runs alone
       - name: GPU against CPU engines
-        shell: bash
         run: |
           rm -rf build   # self-hosted runners reuse the workspace volume
           tar xzf linux-tests.tgz
@@ -775,7 +690,6 @@ jobs:
       # The unit tests of stills on the GPU, two of which are skipped without one
       - name: Stills on the GPU
         if: always()
-        shell: bash
         run: |
           cd build/tests
           ./jfjoch_test "JFJochIntegrationTest_GPUStills_*"
@@ -840,19 +754,16 @@ jobs:
           name: linux-tests
       - name: Unpack the test programs
         id: unpack
-        shell: bash
         run: |
           rm -rf build   # self-hosted runners reuse the workspace volume
           tar xzf linux-tests.tgz
       - name: Python for the scorer
-        shell: bash
         run: |
           # the image's python3 is 3.6, too old for gemmi
           dnf -y -q install python3.12 python3.12-pip
           python3.12 -m venv /tmp/bvenv
           /tmp/bvenv/bin/pip install -q gemmi h5py
       - name: Site config
-        shell: bash
         run: |
           # The run directory (merged files, logs, results.json) is scratch, deleted after the job;
           # only report.md is kept, in /data/battery/ci_reports and as the job's artifact.
@@ -874,7 +785,6 @@ jobs:
           EOF
           cat /tmp/site.json
       - name: Run the battery
-        shell: bash
         run: |
           set -o pipefail
           # ends with one line per set (rugnux / reference, a tick or cross on the space group);
@@ -886,7 +796,6 @@ jobs:
             --extra=--no-refine $SUBSET 2>&1 | tee battery.log
       - name: Wrong-model null
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' && contains(env.SUBSET, '--tier ci') }}
-        shell: bash
         run: |
           set -o pipefail
           # one line per pair; exits non-zero when a pair failed
@@ -895,7 +804,6 @@ jobs:
       # The first 800 images, and all 3600, the example of the documentation; every result is held to a value
       - name: rugnux on PDB 9ZLO
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
-        shell: bash
         run: |
           /tmp/bvenv/bin/pip install -q numpy
           failed=0
@@ -906,7 +814,6 @@ jobs:
           exit $failed
       - name: Keep the report
         if: always()
-        shell: bash
         run: |
           mkdir -p battery_out /data/battery/ci_reports
           missing=0
@@ -936,7 +843,6 @@ jobs:
           path: battery_out/
       - name: Delete the run directory
         if: always()
-        shell: bash
         run: |
           # a finished run directory is read-only; the container runs as root, which deletes it anyway
           rm -rf "/data/battery/scratch/${{ github.run_id }}"
@@ -947,7 +853,7 @@ jobs:
   # The only job that publishes anything, and only when every other job has succeeded
   publish:
     name: Publish release
-    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, dials, broker, durin, unit-tests, gpu-tests, battery]
+    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, dials, broker, durin, viewer, unit-tests, gpu-tests, battery]
     if: github.event_name == 'workflow_dispatch' && (github.event.inputs.create_release == 'true' || github.event.inputs.create_release == true)
     permissions:
       contents: write
@@ -956,13 +862,11 @@ jobs:
       image: node:22.24.0-trixie@sha256:797b650165d4bcb42a5b09cf1322cd75269a46d9aa4c7dcfae4442f30b0380ea
     steps:
       - name: Tools
-        shell: bash
         run: |
           apt-get update
           apt-get -y install git-lfs twine python3-requests
       - uses: actions/checkout@v4
       - name: Fetch the FPGA images from LFS
-        shell: bash
         run: |
           git lfs install --local
           AUTH=$(git config --local http.${{ github.server_url }}/.extraheader)
@@ -974,7 +878,6 @@ jobs:
         with:
           path: artifacts
       - name: Publish
-        shell: bash
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}   # the job's own: the release and gitea-pages of this repository
           PACKAGES_TOKEN: ${{ secrets.PIP_REPOSITORY_API_TOKEN }}   # packages belong to the organization

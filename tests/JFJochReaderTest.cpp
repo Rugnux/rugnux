@@ -5131,6 +5131,79 @@ TEST_CASE("JFJochReader_DeflatedChunkPerImage", "[HDF5][Full]") {
     REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
 }
 
+// An image that was never written has no chunk. HDF5 reads it as the fill value, zeros that no detector measured:
+// it is a missing image, whoever decodes the chunks of the file.
+TEST_CASE("JFJochReader_ImageNeverWritten", "[HDF5][Full][portable]") {
+    const hsize_t nx = 8, ny = 6, nimages = 3;
+    struct Storage {
+        std::string name;
+        bool chunked, shuffle, deflate;
+    };
+    const auto storage = GENERATE(Storage{"chunks", true, false, false}, Storage{"gzip", true, false, true},
+                                  Storage{"shuffle and gzip", true, true, true},
+                                  Storage{"contiguous, no image has a chunk", false, false, false});
+    INFO(storage.name);
+
+    {
+        const hsize_t dims[3] = {nimages, ny, nx}, one[3] = {1, ny, nx};
+        const hid_t file = H5Fcreate("never_written_000001.h5", H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+        const hid_t space = H5Screate_simple(3, dims, nullptr), image_space = H5Screate_simple(3, one, nullptr);
+        const hid_t dcpl = H5Pcreate(H5P_DATASET_CREATE);
+        if (storage.chunked)
+            H5Pset_chunk(dcpl, 3, one);
+        if (storage.shuffle)
+            H5Pset_shuffle(dcpl);
+        if (storage.deflate)
+            H5Pset_deflate(dcpl, 4);
+        const hid_t dset = H5Dcreate2(file, "/data", H5T_STD_U16LE, space, H5P_DEFAULT, dcpl, H5P_DEFAULT);
+        const std::vector<uint16_t> image(ny * nx, 7);
+        for (const hsize_t i: {0, 2}) {
+            const hsize_t start[3] = {i, 0, 0};
+            H5Sselect_hyperslab(space, H5S_SELECT_SET, start, nullptr, one, nullptr);
+            REQUIRE(H5Dwrite(dset, H5T_NATIVE_UINT16, image_space, space, H5P_DEFAULT, image.data()) >= 0);
+        }
+        H5Dclose(dset);
+        H5Pclose(dcpl);
+        H5Sclose(image_space);
+        H5Sclose(space);
+        H5Fclose(file);
+    }
+    {
+        HDF5File master("never_written_master.h5");
+        HDF5Group entry(master, "entry");
+        entry.SaveScalar("definition", "NXmx");
+        HDF5Group instrument(entry, "instrument");
+        HDF5Group beam(instrument, "beam");
+        beam.SaveScalar("incident_wavelength", 1.0)->Units("angstrom");
+        HDF5Group detector(instrument, "detector");
+        detector.SaveScalar("description", "synthetic");
+        detector.SaveScalar("beam_center_x", 4.0)->Units("pixels");
+        detector.SaveScalar("beam_center_y", 3.0)->Units("pixels");
+        detector.SaveScalar("distance", 0.1)->Units("m");
+        detector.SaveScalar("count_time", 0.01);
+        detector.SaveScalar("saturation_value", static_cast<int64_t>(65535));
+        detector.SaveScalar("x_pixel_size", 75e-6)->Units("m");
+        detector.SaveScalar("y_pixel_size", 75e-6)->Units("m");
+        detector.SaveScalar("sensor_thickness", 450e-6)->Units("m");
+        HDF5Group data_group(entry, "data");
+        data_group.ExternalLink("never_written_000001.h5", "/data", "data_000001");
+    }
+    {
+        JFJochHDF5Reader reader;
+        REQUIRE_NOTHROW(reader.ReadFile("never_written_master.h5"));
+        REQUIRE(reader.GetNumberOfImages() == nimages);
+        for (int64_t i = 0; i < 3; i++) {
+            INFO("image " << i);
+            const bool there = (i != 1) || !storage.chunked;
+            CHECK((reader.GetRawImage(i) != nullptr) == there);
+            CHECK((reader.LoadImage(i) != nullptr) == there);
+        }
+    }
+    remove("never_written_master.h5");
+    remove("never_written_000001.h5");
+    REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
+}
+
 // A detector swung out on a 2theta arm. NXmx has no field for it: the swing is one rotation in the
 // depends_on chain the detector's position is stated as, and "two_theta" is only one beamline's name
 // for that dataset. So the chain is what the reader follows, and the chain here carries two rotations
@@ -7565,6 +7638,8 @@ namespace {
     struct SampleAxis {
         std::string name, depends_on;
         std::vector<double> vector, value;
+        std::string units = "deg";
+        std::vector<double> end = {};
     };
 
     void WriteGoniometerMaster(const std::string &prefix, size_t nimages, const std::vector<SampleAxis> &axes,
@@ -7598,10 +7673,13 @@ namespace {
         HDF5Group sample(entry, "sample");
         sample.SaveScalar("depends_on", "/entry/sample/transformations/" + sample_depends_on);
         HDF5Group transformations(sample, "transformations");
-        for (const auto &a: axes)
+        for (const auto &a: axes) {
             transformations.SaveVector(a.name, a.value)
-                    ->Transformation("deg", a.depends_on.empty() ? "." : "/entry/sample/transformations/" + a.depends_on,
+                    ->Transformation(a.units, a.depends_on.empty() ? "." : "/entry/sample/transformations/" + a.depends_on,
                                      "goniometer", "", "rotation", a.vector);
+            if (!a.end.empty())
+                transformations.SaveVector(a.name + "_end", a.end)->Units(a.units);
+        }
         HDF5Group data(entry, "data");
         data.ExternalLink(prefix + "_000001.h5", "/data", "data_000001");
     }
@@ -7729,6 +7807,73 @@ TEST_CASE("JFJochReader_TwoScansInOneFile", "[HDF5][Full]") {
         CHECK(dataset.experiment.GetGoniometer()->GetIncrement_deg() == Catch::Approx(0.2));
     }
     RemoveGoniometerMaster("gonio_two");
+    REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
+}
+
+// NXmx lets a file state each axis in degrees or in radians: the scans, their angles and their axes are the same
+// whichever it does. A fine phi scan beneath chi, chi stepping by 1 deg after the third image.
+TEST_CASE("JFJochReader_ScansInRadians", "[HDF5][Full][portable]") {
+    const auto chi_units = GENERATE(std::string("deg"), std::string("rad"));
+    const auto phi_units = GENERATE(std::string("deg"), std::string("rad"), std::string("radians"));
+    INFO("chi in " << chi_units << ", phi in " << phi_units);
+    const auto stored = [](std::vector<double> v, const std::string &units) {
+        for (double &x: v)
+            x *= (units == "deg") ? 1.0 : PI / 180.0;
+        return v;
+    };
+    const auto phi = Ramp(10.0, 0.1, 6);
+    WriteGoniometerMaster("gonio_rad", 6, {
+            {"chi", "", {0, 0, 1}, stored({20.0, 20.0, 20.0, 21.0, 21.0, 21.0}, chi_units), chi_units},
+            {"phi", "chi", {-1, 0, 0}, stored(phi, phi_units), phi_units, stored(Ramp(10.1, 0.1, 6), phi_units)}}, "phi");
+    {
+        JFJochHDF5Reader reader;
+        REQUIRE_NOTHROW(reader.ReadFile("gonio_rad_master.h5"));
+        const auto &dataset = *reader.GetDataset();
+        CHECK(dataset.experiment.GetGoniometer()->GetScreeningWedge().value_or(0.0f) == Catch::Approx(0.1).margin(1e-4));
+        REQUIRE(dataset.scans.size() == 2);
+        for (size_t k = 0; k < 2; k++) {
+            const auto &scan = dataset.scans[k];
+            CHECK(scan.first_image == static_cast<int64_t>(3 * k));
+            CHECK(scan.images == 3);
+            CHECK(scan.goniometer.GetIncrement_deg() == Catch::Approx(0.1).margin(1e-4));
+            CHECK(scan.goniometer.GetAngle_deg(static_cast<float>(3 * k)) == Catch::Approx(phi[3 * k]).margin(1e-3));
+            const double chi = 20.0 + static_cast<double>(k);
+            CHECK(scan.parked_deg.at("chi") == Catch::Approx(chi));
+            const Coord expected = RotMatrix(static_cast<float>(chi * PI / 180.0), Coord(0, 0, 1)) * Coord(-1, 0, 0);
+            CHECK((scan.goniometer.GetAxis() - expected).Length() < 1e-5f);
+        }
+    }
+    RemoveGoniometerMaster("gonio_rad");
+    REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
+}
+
+// The unit of an axis as an array of one string, which says the same as a scalar.
+TEST_CASE("JFJochReader_AxisUnitInArrayOfOne", "[HDF5][Full][portable]") {
+    WriteGoniometerMaster("gonio_unit", 4, {{"omega", "", {-1, 0, 0}, Ramp(10.0, 0.5, 4)}}, "omega");
+    {
+        const hid_t file = H5Fopen("gonio_unit_master.h5", H5F_ACC_RDWR, H5P_DEFAULT);
+        const hid_t omega = H5Dopen2(file, "/entry/sample/transformations/omega", H5P_DEFAULT);
+        REQUIRE(H5Adelete(omega, "units") >= 0);
+        const hsize_t one = 1;
+        const hid_t space = H5Screate_simple(1, &one, nullptr);
+        const hid_t type = H5Tcopy(H5T_C_S1);
+        H5Tset_size(type, 4);
+        const hid_t units = H5Acreate2(omega, "units", type, space, H5P_DEFAULT, H5P_DEFAULT);
+        REQUIRE(H5Awrite(units, type, "deg") >= 0);
+        H5Aclose(units);
+        H5Tclose(type);
+        H5Sclose(space);
+        H5Dclose(omega);
+        H5Fclose(file);
+    }
+    {
+        JFJochHDF5Reader reader;
+        REQUIRE_NOTHROW(reader.ReadFile("gonio_unit_master.h5"));
+        const auto g = reader.GetDataset()->experiment.GetGoniometer();
+        REQUIRE(g.has_value());
+        CHECK(g->GetIncrement_deg() == Catch::Approx(0.5));
+    }
+    RemoveGoniometerMaster("gonio_unit");
     REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
 }
 

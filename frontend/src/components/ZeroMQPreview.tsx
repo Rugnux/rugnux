@@ -54,16 +54,11 @@ function ZeroMQPreview({s: serverS}: MyProps) {
 
     useEffect(() => {
         if ((serverS !== undefined) && !_.isEqual(serverS, lastDownloadedS)) {
-            let x : number = periodMs;
+            // The broker keeps the period of a disabled stream too
+            const x : number = serverS.period_ms === 0 ? periodMs : serverS.period_ms;
             let choice : string = "none";
-            if (serverS.enabled) {
-                if (serverS.period_ms === 0)
-                    choice = "all";
-                else {
-                    choice = "custom";
-                    x = serverS.period_ms;
-                }
-            }
+            if (serverS.enabled)
+                choice = serverS.period_ms === 0 ? "all" : "custom";
 
             setS(serverS);
             setLastDownloadedS(serverS);

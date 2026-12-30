@@ -3,12 +3,15 @@
 
 #pragma once
 
+#include <mutex>
+
 #include "PreviewCounter.h"
 #include "../common/ZMQWrappers.h"
 #include "../frame_serialize/CBORStream2Serializer.h"
 #include "ZMQPreviewSettings.h"
 
 class ZMQPreviewSocket {
+    std::mutex settings_mutex; // the enabled flag and the period are set and read together
     ZMQSocket socket;
     PreviewCounter counter;
 public:

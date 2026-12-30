@@ -885,8 +885,18 @@ bool JFJochXFELReader::ReadStored(const Frame &frame, const Layout &layout, Buff
     {
         std::unique_lock ul(hdf5_mutex);
         HDF5DataSet dataset(FileAt(frame.file), frame.dataset);
-        // A frame in a dataset of its own is checked only here
-        if (HDF5DataSpace(dataset).GetNumOfDimensions() != start.size())
+        bool as_first = HDF5DataSpace(dataset).GetNumOfDimensions() == start.size();
+        // A frame in a dataset of its own is checked only here. HDF5 reads any filters, and converts any type
+        // where the first frame's is not plain.
+        if (as_first && frame.index < 0) {
+            const Layout own = ReadLayout(FileAt(frame.file), frame);
+            as_first = own.height == frame_height_ && own.width == frame_width_
+                       && (!layout.plain_type || (own.plain_type && own.stored_size == size
+                                                  && own.stored_float == layout.stored_float
+                                                  && own.stored_signed == layout.stored_signed))
+                       && (!layout.direct_chunks || own == layout);
+        }
+        if (!as_first)
             throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                                   frame.dataset + " of " + files_[frame.file] + " is not stored as the first frame is");
         unsigned filter_mask = 0;

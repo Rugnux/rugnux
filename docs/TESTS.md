@@ -45,8 +45,8 @@ Out-of-space handling is covered separately by `jfjoch_hdf5_enospc_test`, run un
 
 In addition, tests are executed to verify that datasets written by Jungfraujoch are readable by
 other MX software (see [Integration with MX data processing software](SOFTWARE_INTEGRATION.md)):
-DIALS `xia2.ssx`, for each of the NXmx layouts. See `.gitea/workflows/build_and_test.yml` for the
-exact commands. The CrystFEL fixtures in `tests/crystfel` are run by hand rather than in the pipeline.
+DIALS `xia2.ssx`, for each of the NXmx layouts: `tests/e2e/dials/run.sh <jfjoch_hdf5_test>`, in the image
+`dials/dials`. The CrystFEL fixtures in `tests/crystfel` are run by hand rather than in the pipeline.
 
 ## The broker as a client sees it
 
@@ -80,8 +80,8 @@ from the YAML file. `test_zz_operations.py` fails if an operation of the YAML fi
 
 `tests/e2e/viewer` runs `jfjoch_viewer` on a virtual screen (Xvfb): it opens a dataset, goes to another image and
 analyses it over D-Bus, and quits from the keyboard. It fails when the viewer ends early or the diffraction image does
-not change; `OUT/viewer.png` shows the screen after each step. CI runs it on PDB 9ZLO and keeps the picture on the page of
-the run.
+not change; `OUT/viewer.png` shows the screen after each step. CI runs it on PDB 9ZLO (Gitea: on the dataset of `tests/data`) and keeps the
+picture with the run.
 
 ```
 tests/e2e/viewer/run.sh build/viewer/jfjoch_viewer <master file> OUT

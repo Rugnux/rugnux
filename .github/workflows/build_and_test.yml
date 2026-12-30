@@ -209,28 +209,7 @@ jobs:
       - name: Build and package
         run: cmake --build build-aarch64 --target package jfjoch_portable_test
       - name: Verify the tarball is really aarch64
-        run: |
-          set -euo pipefail
-          tgz=$(ls build-aarch64/rugnux-*.tgz)
-          echo "checking $tgz"
-          rm -rf /tmp/tgzcheck && mkdir -p /tmp/tgzcheck
-          tar xf "$tgz" -C /tmp/tgzcheck
-          bin=$(find /tmp/tgzcheck -name rugnux -type f | head -1)
-          # Everything is captured to a file first and the greps read files. Piping a large
-          # producer into `grep -q` makes it die of SIGPIPE once grep exits, which `set -o pipefail`
-          # turns into a failure -- and on a negated check into a spurious PASS.
-          file "$bin" > /tmp/tc.bin
-          cat /tmp/tc.bin
-          if ! grep -q "ARM aarch64" /tmp/tc.bin; then echo "not an aarch64 binary"; exit 1; fi
-          # nothing x86 may have leaked in (an ExternalProject not told the target is the classic culprit)
-          find /tmp/tgzcheck -type f -exec file {} + > /tmp/tc.arch
-          if grep -q "x86-64" /tmp/tc.arch; then echo "an x86-64 file leaked into the tarball"; exit 1; fi
-          # both GPU targets present in the fatbin: sm_90 = GH200, sm_121 = GB10
-          cuobjdump --list-elf "$bin" > /tmp/tc.elf
-          for arch in sm_90 sm_121; do
-            if ! grep -q "$arch" /tmp/tc.elf; then echo "fatbin is missing $arch"; exit 1; fi
-          done
-          echo "aarch64, self-contained, both GPU targets present"
+        run: tools/ci/check_aarch64_archive.sh build-aarch64/rugnux-*.tgz
       - name: Pack the test program
         run: tar czf linux-aarch64-tests.tgz build-aarch64/tests/jfjoch_portable_test tests/test_data/compression_benchmark.h5 tests/crystfel/jf4m.geom
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -511,64 +490,8 @@ jobs:
           name: linux-tests
       - name: Unpack the test programs
         run: tar xzf linux-tests.tgz
-      # The same script as in the workflow for Gitea, which explains it
       - name: DIALS reads every file layout
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          HDF5_TEST=$PWD/build/tools/jfjoch_hdf5_test
-          DATA=$PWD/tests/test_data/compression_benchmark.h5
-          # Unquoted on use: these are two arguments, not one.
-          CELL="space_group=P43212 unit_cell=78.551,78.551,36.914,90.000,90.000,90.000"
-
-          # dials.import before xia2.ssx, checking the image COUNT: dxtbx reports a short scan
-          # rather than failing when it cannot reach every image, and xia2.ssx still succeeds on
-          # the images it did get, so an exit code alone does not notice. Multi-file NXmxLegacy is
-          # deliberately not here: dxtbx reads only the first data file of a legacy master (it takes
-          # one dataset out of NXdata and indexes it globally), so that combination cannot pass until
-          # the limitation is fixed upstream.
-          dials_case() { # <dir> <prefix> <jfjoch_hdf5_test flags...>
-            local dir=$1 prefix=$2; shift 2
-            rm -rf "$dir"; mkdir -p "$dir"; cd "$dir"
-            "$HDF5_TEST" "$DATA" "$@" -o "$prefix"
-            dials.import "${prefix}_master.h5" | tee import.log
-            grep -q "num images: 100" import.log || { echo "DIALS did not read all 100 images"; return 1; }
-            xia2.ssx image="${prefix}_master.h5" $CELL
-          }
-          dials_legacy() { dials_case test01 legacy -n100; }
-          dials_vds()    { dials_case test02 vds    -n100 -f25 -V; }
-          # -S writes <prefix>_master.h5, not <prefix>.h5 - naming this wrong meant xia2.ssx was
-          # pointed at a file that never existed, so the integrated format went untested.
-          dials_single() { dials_case test03 single -n100 -S; }
-          # Everything above writes an UNTILTED detector, where every plausible encoding of the tilt
-          # agrees exactly - so none of it constrains the NXmx transformation chain. This does.
-          dials_tilted() {
-            rm -rf test04; mkdir -p test04; cd test04
-            "$HDF5_TEST" "$DATA" -n1 -S -o geom
-            dials.python "$GITHUB_WORKSPACE/tests/nxmx_geometry_dials_test.py" geom_master.h5
-          }
-
-          fail=0
-          summary=""
-          for t in dials_legacy dials_vds dials_single dials_tilted; do
-            echo "::group::$t"
-            # Run the subshell as a command of its own and test $? afterwards. A subshell used
-            # directly as an `if` condition has its `set -e` ignored, so the case would carry on
-            # past its first failure and report only the last command's status. `set +e`: the step
-            # itself runs with -e, which would end it at the first failed case.
-            set +e
-            ( set -e; cd "$GITHUB_WORKSPACE"; "$t" )
-            rc=$?
-            set -e
-            if [ "$rc" -eq 0 ]; then
-              summary="$summary  PASS  $t"$'\n'
-            else
-              summary="$summary  FAIL  $t (exit $rc)"$'\n'; fail=1
-            fi
-            echo "::endgroup::"
-          done
-          echo "===== DIALS tests ====="
-          printf '%s' "$summary"
-          exit "$fail"
+        run: tests/e2e/dials/run.sh build/tools/jfjoch_hdf5_test
 
   # The real broker and writer through the Python client, with a mock of the FPGA card
   broker:

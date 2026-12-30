@@ -261,11 +261,14 @@ void plugin_get_data(int *frame_number, int *nx, int *ny, int *data_array,
 
             auto chunk_size = dcpl.GetChunking();
 
-            if ((chunk_size.size() == 3)
-                && (chunk_size[0] == 1)
-                && (chunk_size[1] == image_size_y)
-                && (chunk_size[2] == image_size_x)
-                && dcpl.ChunkDecodedHere()) {
+            const bool image_chunk = (chunk_size.size() == 3)
+                                     && (chunk_size[0] == 1)
+                                     && (chunk_size[1] == image_size_y)
+                                     && (chunk_size[2] == image_size_x);
+            if (image_chunk && !dataset.ChunkWritten(start))
+                throw PluginError(-1, "The image was never written");
+
+            if (image_chunk && dcpl.ChunkDecodedHere()) {
                 dataset.ReadDirectChunk(tmp, start);
                 algorithm = dcpl.GetCompression();
             } else {

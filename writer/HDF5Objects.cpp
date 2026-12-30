@@ -585,12 +585,11 @@ std::string HDF5Object::ReadAttrStr(const std::string &name) {
         throw JFJochException(JFJochExceptionCategory::HDF5, "Cannot get dataspace for attribute " + name);
     }
 
-    // Check if attribute is scalar
-    H5S_class_t space_type = H5Sget_simple_extent_type(space_id);
-    if (space_type != H5S_SCALAR) {
+    // A scalar, or an array of one, which says the same (see HDF5DataSet::ReadString)
+    if (H5Sget_simple_extent_npoints(space_id) != 1) {
         H5Sclose(space_id);
         H5Aclose(attr_id);
-        throw JFJochException(JFJochExceptionCategory::HDF5, "Attribute " + name + " is not a scalar");
+        throw JFJochException(JFJochExceptionCategory::HDF5, "Attribute " + name + " is not one value");
     }
     H5Sclose(space_id);
 

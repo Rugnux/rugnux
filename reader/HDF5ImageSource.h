@@ -136,7 +136,8 @@ private:
         hsize_t height = 0;
         CompressedImageMode mode{};
         CompressionAlgorithm algorithm = CompressionAlgorithm::NO_COMPRESSION;
-        bool direct_chunk = false;
+        bool image_chunk = false;  // one chunk per image
+        bool direct_chunk = false; // ... which is decoded here, not by HDF5
         bool multichannel = false; // 4D: [image, channel, y, x]
         hsize_t channels = 1;
         // Where each image's chunk is (by image * channels + channel; address HADDR_UNDEF where never written),

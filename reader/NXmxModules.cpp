@@ -113,10 +113,7 @@ std::string ApplyTransformation(HDF5Object &file, const std::string &path, Modul
     if (type == "translation")
         t = t + (ReadValue(axis, path) * LengthUnit_m(axis, "units", path)) * ReadAttrVec3(axis, "vector", path);
     else if (type == "rotation" && ReadValue(axis, path) != 0.0) {
-        // NXmx states a rotation in degrees unless it says otherwise.
-        const std::string units = axis.AttrExists("units") ? axis.ReadAttrStr("units") : "";
-        const bool radians = (units == "rad") || (units == "radian") || (units == "radians");
-        const double angle_rad = ReadValue(axis, path) * (radians ? 1.0 : PI / 180.0);
+        const double angle_rad = ReadValue(axis, path) * NXmxAngleUnit_deg(axis) * PI / 180.0;
         const Vec v = Unit(ReadAttrVec3(axis, "vector", path));
         pose = {Rotate(pose.origin, v, angle_rad), Rotate(pose.fast, v, angle_rad), Rotate(pose.slow, v, angle_rad)};
     }
@@ -185,6 +182,12 @@ double NXmxLengthUnit_m(const std::string &units, const std::string &name) {
     if (it == factors.end())
         throw JFJochException(JFJochExceptionCategory::HDF5, name + ": unknown length unit " + units);
     return it->second;
+}
+
+double NXmxAngleUnit_deg(HDF5DataSet &ds) {
+    const std::string units = ds.AttrExists("units") ? ds.ReadAttrStr("units") : "";
+    const bool radians = (units == "rad") || (units == "radian") || (units == "radians");
+    return radians ? 180.0 / PI : 1.0;
 }
 
 NXmxModuleGeometry ReadNXmxModuleGeometry(HDF5Object &file) {

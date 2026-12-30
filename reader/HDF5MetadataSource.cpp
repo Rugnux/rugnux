@@ -96,9 +96,7 @@ static std::optional<RotMatrix> ReadDetectorRotationChain(HDF5Object *file) {
         if (value.empty() || (value[0] == 0.0) || (vec.size() != 3))
             continue;
 
-        // NXmx states a rotation in degrees unless it says otherwise.
-        const bool radians = axis.AttrExists("units") && (axis.ReadAttrStr("units") == "rad");
-        const auto angle_rad = static_cast<float>(radians ? value[0] : value[0] * PI / 180.0);
+        const auto angle_rad = static_cast<float>(value[0] * NXmxAngleUnit_deg(axis) * PI / 180.0);
         chain = RotMatrix(angle_rad, McStasToInternal(vec)) * chain;
         turns = true;
     }
@@ -2059,11 +2057,10 @@ static std::optional<Coord> ComposedScanAxis(HDF5Object &file, const std::string
         const auto pv = parent.ReadAttrVec("vector");
         if (value.empty() || pv.size() != 3)
             continue;
-        const double angle = value[std::min(frame, value.size() - 1)];
+        const double angle = value[std::min(frame, value.size() - 1)] * NXmxAngleUnit_deg(parent);
         if (angle == 0.0)
             continue;
-        const bool radians = parent.AttrExists("units") && (parent.ReadAttrStr("units") == "rad");
-        dir = RotMatrix(static_cast<float>(radians ? angle : angle * PI / 180.0), Coord(pv[0], pv[1], pv[2])) * dir;
+        dir = RotMatrix(static_cast<float>(angle * PI / 180.0), Coord(pv[0], pv[1], pv[2])) * dir;
         turned = true;
     }
     if (!turned)
@@ -2103,6 +2100,9 @@ void HDF5MetadataSource::ReadScans(JFJochReaderDataset &dataset, const std::stri
             continue;
         std::vector<double> v;
         ds.ReadVector(v);
+        const double unit = NXmxAngleUnit_deg(ds);
+        for (double &angle: v)
+            angle *= unit;
         if (v.size() > lead + 1)
             arrays[name] = v;
     }
@@ -2224,6 +2224,9 @@ std::optional<GoniometerAxis> HDF5MetadataSource::ReadAxis(HDF5Object *file, con
                 return {};
     }
 
+    const double unit = NXmxAngleUnit_deg(dataset);   // of the _end angles too
+    for (double &a: angle)
+        a *= unit;
     std::vector<double> end = file->ReadOptVector<double>(dname + "_end");
 
     // A single value, or every value the same, is a stationary axis: it says where the head was
@@ -2270,7 +2273,7 @@ std::optional<GoniometerAxis> HDF5MetadataSource::ReadAxis(HDF5Object *file, con
     Coord axis(axis_vec[0], axis_vec[1], axis_vec[2]);
     GoniometerAxis g_axis(name, sign * start, sign * incr, axis * static_cast<float>(sign), {});
     if (!end.empty())
-        g_axis.ScreeningWedge(sign * (end[0] - angle[0]));
+        g_axis.ScreeningWedge(sign * (end[0] * unit - angle[0]));
 
     return g_axis;
 }

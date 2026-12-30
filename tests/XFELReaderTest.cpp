@@ -580,3 +580,75 @@ TEST_CASE("JFJochXTCReader_DeepNesting", "[portable]") {
     reader.Close();
     std::filesystem::remove(name);
 }
+
+TEST_CASE("JFJochXFELReader_EventStoredDifferently", "[portable]") {
+    // A SACLA file keeps each shot in a dataset of its own. The second shot here is of another shape, of another
+    // type of the same width, or filtered in another way than the first, by which the decoding is set up: it is
+    // refused, and the shots around it are read.
+    enum class Storage { Contiguous, Deflated, ShuffledDeflated };
+    struct Shot {
+        std::string name;
+        std::vector<hsize_t> dims;
+        hid_t type;
+        Storage first, storage;
+        bool readable;
+    };
+    constexpr auto contiguous = Storage::Contiguous, deflated = Storage::Deflated, shuffled = Storage::ShuffledDeflated;
+    const auto shot = GENERATE_COPY(
+            Shot{"alike, contiguous", {4, 4}, H5T_NATIVE_INT16, contiguous, contiguous, true},
+            Shot{"alike, shuffled and deflated", {4, 4}, H5T_NATIVE_INT16, shuffled, shuffled, true},
+            Shot{"filtered where HDF5 reads the frames", {4, 4}, H5T_NATIVE_INT16, contiguous, shuffled, true},
+            Shot{"longer, contiguous", {5, 4}, H5T_NATIVE_INT16, contiguous, contiguous, false},
+            Shot{"wider, contiguous", {4, 5}, H5T_NATIVE_INT16, contiguous, contiguous, false},
+            Shot{"longer, deflated", {5, 4}, H5T_NATIVE_INT16, shuffled, shuffled, false},
+            Shot{"as many pixels, deflated", {2, 8}, H5T_NATIVE_INT16, shuffled, shuffled, false},
+            Shot{"unsigned, contiguous", {4, 4}, H5T_NATIVE_UINT16, contiguous, contiguous, false},
+            Shot{"unsigned, deflated", {4, 4}, H5T_NATIVE_UINT16, shuffled, shuffled, false},
+            Shot{"deflated without the shuffle", {4, 4}, H5T_NATIVE_INT16, shuffled, deflated, false});
+    INFO(shot.name);
+
+    const std::string name = "xfel_event_differs.h5";
+    {
+        const hid_t f = H5Fcreate(name.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+        const hid_t meta = H5Gcreate2(f, "metadata", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+        for (const char *zero: {"posx_in_um", "posy_in_um", "posz_in_um", "angle_in_rad"})
+            WriteVector(meta, zero, {0});
+        WriteVector(meta, "pixelsizex_in_um", {50});
+        WriteVector(meta, "pixelsizey_in_um", {50});
+        WriteScalar(meta, "distance_in_mm", 60.0);
+        const std::vector<uint16_t> pixelmask(16, 0);
+        WriteFrames(meta, "pixelmask", H5T_NATIVE_UINT16, pixelmask.data(), {4, 4});
+        H5Gclose(meta);
+        const std::vector<int16_t> pixels(20, 300);
+        for (int i = 0; i < 3; i++) {
+            const hid_t g = H5Gcreate2(f, ("tag-" + std::to_string(i)).c_str(), H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+            const auto dims = (i == 1) ? shot.dims : std::vector<hsize_t>{4, 4};
+            const hid_t type = (i == 1) ? shot.type : H5T_NATIVE_INT16;
+            const Storage storage = (i == 1) ? shot.storage : shot.first;
+            if (storage == contiguous) {
+                const hid_t space = H5Screate_simple(2, dims.data(), nullptr);
+                const hid_t ds = H5Dcreate2(g, "data", type, space, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+                H5Dwrite(ds, type, H5S_ALL, H5S_ALL, H5P_DEFAULT, pixels.data());
+                H5Dclose(ds);
+                H5Sclose(space);
+            } else
+                WriteFrames(g, "data", type, pixels.data(), dims, storage == shuffled);
+            WriteScalar(g, "photon_energy_ev", 10000.0);
+            H5Gclose(g);
+        }
+        H5Fclose(f);
+    }
+
+    JFJochXFELReader reader;
+    REQUIRE_NOTHROW(reader.ReadPanelTable({name}));
+    REQUIRE(reader.GetNumberOfImages() == 3);
+    for (const int64_t i: {0, 1, 2}) {
+        INFO("shot " << i);
+        if (i == 1 && !shot.readable)
+            CHECK_THROWS(reader.GetRawImage(i));
+        else
+            CHECK_NOTHROW(reader.GetRawImage(i));
+    }
+    reader.Close();
+    std::filesystem::remove(name);
+}

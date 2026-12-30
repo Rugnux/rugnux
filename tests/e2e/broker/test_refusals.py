@@ -124,6 +124,8 @@ def test_settings_that_make_no_sense(shared_broker, path, change):
 @pytest.mark.parametrize("change", [
     {"file_prefix": "../x"}, {"file_prefix": "/tmp/x"}, {"file_prefix": "a/../../x"},
     {"detector_distance_mm": 0}, {"images_per_trigger": 10 ** 8}, {"ntrigger": 10 ** 8},
+    {"images_per_trigger": 1000, "ntrigger": 10_001},
+    {"images_per_trigger": 10 ** 7, "ntrigger": 10 ** 7, "image_time_us": 10 ** 8},  # frames above 64 bits
     {"image_time_us": 1500}, {"image_time_us": 500},  # not a multiple of the frame time
     {"tokens": [""]},
     {"goniometer": {"step": 0.1, "vector": [0, 0, 0]}}, {"goniometer": {"step": 0.1, "vector": [1, 0]}},

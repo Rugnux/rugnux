@@ -726,8 +726,11 @@ void DiffractionExperiment::FillMessage(StartMessage &message) const {
     // signed ones reserve INTx_MIN as the marker (GetUnderflow), so the lowest valid is one above.
     message.underload_value = IsPixelSigned() ? GetUnderflow() + 1 : 0;
     message.indexing_algorithm = GetIndexingAlgorithm();
-    // An image of a pulsed source is made of one trigger, or of several if summed
-    message.images_per_trigger = IsPulsedSource() ? 1 : dataset.GetImageNumPerTrigger();
+    // An image of a pulsed source is made of one trigger, or of several if summed; storage cells give an image each
+    if (GetStorageCellNumber() > 1)
+        message.images_per_trigger = GetStorageCellNumber();
+    else
+        message.images_per_trigger = IsPulsedSource() ? 1 : dataset.GetImageNumPerTrigger();
 
     if (GetDetectorType() == DetectorType::JUNGFRAU) {
         message.storage_cell_number = GetStorageCellNumber();
@@ -1165,7 +1168,8 @@ DiffractionExperiment &DiffractionExperiment::ImportDatasetSettings(const Datase
     if (dataset.GridScan())
         dataset.GridScan()->ImageNum(GetImageNum());
 
-    if (GetFrameNum() >= MAX_FRAMES) {
+    // As double: 10 million images for each of 10 million triggers overflow 64 bits once they are summed
+    if (static_cast<double>(GetFrameNumPerTrigger()) * GetNumTriggers() >= MAX_FRAMES) {
         dataset = tmp;
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "Frame number (summation * images_per_trigger * ntrigger) cannot exceed "

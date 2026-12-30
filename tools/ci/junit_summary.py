@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Filip Leonarski, Paul Scherrer Institute <filip.leonarski@psi.ch>
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# The failed and the slowest cases of a JUnit report of jfjoch_test, as messages on the page of a GitHub run.
+# The failed and the slowest cases of a JUnit report of jfjoch_test, as messages on the page of a GitHub run
+# (Gitea shows them in the log of the step).
 #
 #   tools/ci/junit_summary.py report.xml
 import sys

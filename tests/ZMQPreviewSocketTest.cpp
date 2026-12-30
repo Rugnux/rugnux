@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024 Filip Leonarski, Paul Scherrer Institute <filip.leonarski@psi.ch>
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <thread>
+
 #include <catch2/catch_all.hpp>
 
 #include "../preview/ZMQPreviewSocket.h"
@@ -27,4 +29,27 @@ TEST_CASE("ZMQPreviewSocket","[ZeroMQ]") {
     REQUIRE(msg1.size() == vec.size());
     REQUIRE(memcmp(msg1.data(), vec.data(), vec.size()) == 0);
     REQUIRE(!sub_socket.Receive(msg1, true));
+}
+
+TEST_CASE("ZMQPreviewSocket_SettingsStayTogether","[ZeroMQ]") {
+    ZMQPreviewSocket preview_socket("ipc://*");
+    const ZMQPreviewSettings on{.enabled = true, .period = std::chrono::milliseconds(250)};
+    const ZMQPreviewSettings off{.enabled = false, .period = std::chrono::milliseconds(5000)};
+    preview_socket.ImportSettings(on);
+
+    auto import = [&](const ZMQPreviewSettings &settings) {
+        for (int i = 0; i < 100000; i++)
+            preview_socket.ImportSettings(settings);
+    };
+    std::thread t1(import, on), t2(import, off);
+
+    int mixed = 0;
+    for (int i = 0; i < 100000; i++) {
+        const auto settings = preview_socket.GetSettings();
+        if (settings.period != (settings.enabled ? on.period : off.period))
+            mixed++;
+    }
+    t1.join();
+    t2.join();
+    CHECK(mixed == 0);
 }

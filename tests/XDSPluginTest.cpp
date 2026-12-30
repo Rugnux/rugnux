@@ -320,3 +320,51 @@ TEST_CASE("XDSPlugin_MalformedDataFiles", "[HDF5][XDS][Plugin]") {
     ClosePlugin();
     remove(name.c_str());
 }
+
+// An image without a chunk was never written: HDF5 would give its fill value, zeros that XDS takes for measured
+TEST_CASE("XDSPlugin_DeflatedImageNeverWritten", "[HDF5][XDS][Plugin]") {
+    const std::string name = "test_xds_never_written.h5";
+    const hsize_t dims[3] = {3, 6, 8}, one[3] = {1, 6, 8};
+    {
+        HDF5File file(name);
+        HDF5Group entry(file, "entry");
+        HDF5Group instrument(entry, "instrument");
+        HDF5Group detector(instrument, "detector");
+        detector.SaveScalar("x_pixel_size", 75e-6);
+        detector.SaveScalar("y_pixel_size", 75e-6);
+        detector.SaveVector("pixel_mask", std::vector<uint32_t>(6 * 8, 0), {6, 8});
+        HDF5Group data(entry, "data");
+        const hid_t space = H5Screate_simple(3, dims, nullptr), image_space = H5Screate_simple(3, one, nullptr);
+        const hid_t dcpl = H5Pcreate(H5P_DATASET_CREATE);
+        H5Pset_chunk(dcpl, 3, one);
+        H5Pset_deflate(dcpl, 4);
+        const hid_t dset = H5Dcreate2(data.GetID(), "data", H5T_STD_U16LE, space, H5P_DEFAULT, dcpl, H5P_DEFAULT);
+        const std::vector<uint16_t> image(6 * 8, 7);
+        for (const hsize_t i: {0, 2}) {
+            const hsize_t start[3] = {i, 0, 0};
+            H5Sselect_hyperslab(space, H5S_SELECT_SET, start, nullptr, one, nullptr);
+            REQUIRE(H5Dwrite(dset, H5T_NATIVE_UINT16, image_space, space, H5P_DEFAULT, image.data()) >= 0);
+        }
+        H5Dclose(dset);
+        H5Pclose(dcpl);
+        H5Sclose(image_space);
+        H5Sclose(space);
+    }
+    int info[1024] = {}, error_flag = 0, nx = 0, ny = 0, nbytes = 0, number_of_frames = 0;
+    float qx = 0, qy = 0;
+    plugin_open(name.c_str(), info, &error_flag);
+    REQUIRE(error_flag == 0);
+    plugin_get_header(&nx, &ny, &nbytes, &qx, &qy, &number_of_frames, info, &error_flag);
+    REQUIRE(error_flag == 0);
+    REQUIRE(number_of_frames == 3);
+    std::vector<int> pixels(static_cast<size_t>(nx) * ny);
+    for (int frame = 1; frame <= 3; frame++) {
+        INFO("frame " << frame);
+        plugin_get_data(&frame, &nx, &ny, pixels.data(), info, &error_flag);
+        CHECK(error_flag == (frame == 2 ? -1 : 0));
+        if (frame != 2)
+            CHECK(pixels[0] == 7);
+    }
+    ClosePlugin();
+    remove(name.c_str());
+}

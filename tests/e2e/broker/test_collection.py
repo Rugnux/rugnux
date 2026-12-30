@@ -16,7 +16,7 @@ import zmq
 from PIL import Image
 
 import jfjoch_client as jf
-from harness import SMALL_DETECTOR
+from harness import SMALL_DETECTOR, dataset
 from images import HC, assemble, cbor_array, random_module_images, read_tiff, write_tiff
 
 DETECTOR = "/entry/instrument/detector/"
@@ -425,6 +425,18 @@ def test_number_of_images_with_a_pulsed_source(broker):
         assert len(f["/entry/data/data"]) == 2  # one for each pulse
         specific = f[DETECTOR + "detectorSpecific"]
         assert specific["nimages"][()] * specific["ntrigger"][()] == len(f["/entry/data/data"])
+
+
+@pytest.mark.parametrize("group, change, images", [
+    ("instrument", {"pulsed_source": True}, 10_001),
+    ("detector", {"jungfrau_storage_cell_count": 2}, 20_002),
+], ids=["pulsed source", "storage cells"])
+def test_ignored_images_per_trigger_do_not_count_for_the_limit(broker, group, change, images):
+    broker.configure(group, **change)
+    broker.api.start_post(dataset(images_per_trigger=1000, ntrigger=10_001))
+    assert broker.api.statistics_data_collection_get().images_expected == images
+    broker.api.cancel_post()
+    broker.api.wait_till_done_post(timeout=30)
 
 
 def test_status_of_a_cleared_buffer(broker):

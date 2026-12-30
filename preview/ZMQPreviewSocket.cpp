@@ -46,6 +46,7 @@ std::string ZMQPreviewSocket::GetAddress() {
 }
 
 ZMQPreviewSettings ZMQPreviewSocket::GetSettings() {
+    std::unique_lock ul(settings_mutex);
     return {
         .enabled = counter.IsEnabled(),
         .period = counter.GetPeriod(),
@@ -54,6 +55,7 @@ ZMQPreviewSettings ZMQPreviewSocket::GetSettings() {
 }
 
 ZMQPreviewSocket &ZMQPreviewSocket::ImportSettings(const ZMQPreviewSettings &settings) {
+    std::unique_lock ul(settings_mutex);
     counter.Period(settings.period).Enable(settings.enabled);
     return *this;
 }

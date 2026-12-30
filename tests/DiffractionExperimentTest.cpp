@@ -573,6 +573,10 @@ TEST_CASE("DiffractionExperiment_StorageCells","[DiffractionExperiment]") {
     REQUIRE(x.GetImageNum() == x.GetStorageCellNumber() * num_triggers);
     REQUIRE(x.GetFrameNum() == x.GetStorageCellNumber() * num_triggers);
 
+    StartMessage message;
+    x.FillMessage(message);
+    CHECK(message.images_per_trigger == 16);
+
     x.UseInternalPacketGenerator(true);
     REQUIRE(x.GetFrameNumPerTrigger() == x.GetStorageCellNumber());
     REQUIRE(x.GetImageNum() == x.GetStorageCellNumber() * num_triggers);
@@ -1452,10 +1456,34 @@ TEST_CASE("DatasetSettings_TotalImages", "[DiffractionExperiment]") {
     input.setBeamYPxl(100);
     input.setDetectorDistanceMm(100);
     input.setIncidentEnergyKeV(12);
-    input.setImagesPerTrigger(100000);
-    input.setNtrigger(100);
-    CHECK_NOTHROW(Convert(input));
-    input.setNtrigger(101);
-    CHECK_THROWS_AS(Convert(input), JFJochException);
+
+    DiffractionExperiment x(DetJF(1));
+    x.FrameTime(1ms);
+
+    input.setImagesPerTrigger(1024);
+    input.setNtrigger(2048);
+    x.ImportDatasetSettings(Convert(input));
+    CHECK(x.GetImageNum() == MAX_IMAGE_NUMBER);
+    input.setNtrigger(2049);
+    CHECK_THROWS_AS(x.ImportDatasetSettings(Convert(input)), JFJochException);
+
+    // Images per trigger count neither for a pulsed source nor with storage cells
+    input.setImagesPerTrigger(1000);
+    input.setNtrigger(10001);
+    CHECK_THROWS_AS(x.ImportDatasetSettings(Convert(input)), JFJochException);
+    x.PulsedSource(true);
+    x.ImportDatasetSettings(Convert(input));
+    CHECK(x.GetImageNum() == 10001);
+    x.PulsedSource(false).StorageCells(16);
+    x.ImportDatasetSettings(Convert(input));
+    CHECK(x.GetImageNum() == 16 * 10001);
+
+    // The number of frames, 10^19, does not fit in 64 bits
+    x.StorageCells(1);
+    input.setImagesPerTrigger(10*1000*1000);
+    input.setNtrigger(10*1000*1000);
+    input.setImageTimeUs(100*1000*1000);
+    CHECK_THROWS_AS(x.ImportDatasetSettings(Convert(input)), JFJochException);
+
     CHECK_THROWS_AS(GridScanSettings(1LL << 40, 1, 1, false, false), JFJochException);
 }

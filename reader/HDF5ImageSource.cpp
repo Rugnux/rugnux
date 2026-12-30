@@ -135,13 +135,14 @@ HDF5ImageSource::GetDataset(const HDF5ImageLocator::Location &loc) const {
                                           locator_.GetHeight()));
     entry.mode = CalcImageMode(datatype.GetElemSize(), datatype.IsFloat(), datatype.IsSigned());
 
-    // One chunk per image: [1, h, w], or [1, 1, h, w] for a multichannel dataset - and stored as this code
-    // decodes it. A chunk filtered any other way (deflate) is read through HDF5, as a chunk of any other shape.
+    // One chunk per image: [1, h, w], or [1, 1, h, w] for a multichannel dataset. Read directly where it is stored
+    // as this code decodes it; a chunk filtered any other way (deflate) is read through HDF5, as a chunk of any
+    // other shape.
     auto chunk_size = dcpl.GetChunking();
-    entry.direct_chunk = (chunk_size.size() == rank)
+    entry.image_chunk = (chunk_size.size() == rank)
                          && std::all_of(chunk_size.begin(), chunk_size.end() - 2, [](hsize_t c) { return c == 1; })
-                         && (chunk_size[rank - 2] == entry.height) && (chunk_size[rank - 1] == entry.width)
-                         && dcpl.ChunkDecodedHere();
+                         && (chunk_size[rank - 2] == entry.height) && (chunk_size[rank - 1] == entry.width);
+    entry.direct_chunk = entry.image_chunk && dcpl.ChunkDecodedHere();
     if (entry.direct_chunk)
         entry.algorithm = dcpl.GetCompression();
 
@@ -181,7 +182,7 @@ HDF5ImageSource::GetDataset(const HDF5ImageLocator::Location &loc) const {
 
 bool HDF5ImageSource::IsWritten(const HDF5ImageLocator::Location &loc) const {
     const auto &ds = GetDataset(loc);
-    if (!ds.direct_chunk)
+    if (!ds.image_chunk)
         return true;
     if (ds.multichannel)
         return ds.dataset->ChunkWritten({loc.local_index, loc.channel, 0, 0});
