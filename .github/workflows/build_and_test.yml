@@ -1,6 +1,7 @@
 name: Build Packages
 
-# The jobs of .gitea/workflows/build_and_test.yml on GitHub's own runners, which have 4 cores (the Mac 3) and no GPU.
+# The jobs of .gitea/workflows/build_and_test.yml on GitHub's own runners, which have 4 cores (the Mac 3) and no GPU,
+# but for rugnux-gpu, started by hand.
 # Without the validation battery; the release goes to GitHub only. Added are the tests on an ARM64 machine and a run of
 # rugnux on the dataset in LFS on every platform.
 
@@ -11,6 +12,10 @@ on:
       create_release:
         type: boolean
         description: 'Create release (only from main)'
+        default: false
+      gpu_tests:
+        type: boolean
+        description: 'Test rugnux on machines with a GPU too (paid, about $2.40)'
         default: false
 
 permissions:
@@ -626,6 +631,123 @@ jobs:
         if: always()
         run: cat tools/battery/e2e_data/runs/*/report.md >> "$GITHUB_STEP_SUMMARY"
 
+  # The same on a GPU, on paid machines: only when asked for by hand. A free machine first puts into the cache what is
+  # not there, so that no paid one waits for a download
+  gpu-files:
+    name: gpu-files:${{ matrix.key }}
+    if: inputs.gpu_tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - key: 9zlo-full
+            list: tools/battery/e2e_data.md5
+            path: tools/battery/e2e_data/open/9zlo
+            fetch: tools/battery/e2e_fetch.sh tools/battery/e2e_data/open/9zlo
+          - key: 9v3d-sacla
+            list: tools/battery/e2e_sacla_data.md5
+            path: tools/battery/e2e_data/open/9v3d
+            fetch: tools/battery/e2e_fetch.sh --sacla tools/battery/e2e_data/open/9v3d
+          - key: nvidia-driver
+            list: tools/ci/nvidia-driver-windows.sha256
+            path: driver
+            fetch: tools/ci/nvidia-driver-windows.sh driver
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ${{ matrix.path }}
+          key: ${{ matrix.key }}-${{ hashFiles(matrix.list) }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - name: Fetch
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ${{ matrix.fetch }}
+
+  rugnux-gpu:
+    name: test:rugnux:gpu:${{ matrix.artifact }}
+    needs: [linux, windows, gpu-files]
+    if: inputs.gpu_tests
+    runs-on: ${{ matrix.artifact }}-gpu
+    timeout-minutes: 45   # took 9 on Linux and 18 on Windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact: linux
+          - artifact: windows
+            options: --right-only
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - name: Git Bash
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: '"C:\Program Files\Git\usr\bin", "C:\Program Files\Git\bin" | Out-File $env:GITHUB_PATH -Append -Encoding utf8'
+      - name: Line ends as in the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The driver of the machine is too old for CUDA 13
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Windows'
+        with:
+          path: driver
+          key: nvidia-driver-${{ hashFiles('tools/ci/nvidia-driver-windows.sha256') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Check the driver
+        if: runner.os == 'Windows'
+        run: cd driver && sha256sum --check ../tools/ci/nvidia-driver-windows.sha256
+      - name: Install the driver
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: powershell
+        run: |
+          Start-Process -FilePath "$PWD\driver\driver.exe" -ArgumentList '-s', '-noreboot', '-noeula' -Wait
+          $version = (nvidia-smi --query-gpu=driver_version --format=csv,noheader | Out-String).Trim()
+          Write-Output "Driver $version"
+          if ([int]$version.Split('.')[0] -lt 580) { exit 1 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: packages
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/battery/e2e_data/open/9zlo
+          key: 9zlo-full-${{ hashFiles('tools/battery/e2e_data.md5') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/battery/e2e_data/open/9v3d
+          key: 9v3d-sacla-${{ hashFiles('tools/battery/e2e_sacla_data.md5') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Run and check
+        run: |
+          mkdir program
+          if [[ $RUNNER_OS == Windows ]]; then
+            python -m zipfile -e packages/rugnux-*.zip program
+            rugnux=$(cygpath -w "$(find "$PWD/program" -name rugnux.exe)")
+          else
+            tar xzf packages/rugnux-*.tgz -C program
+            rugnux=$(find "$PWD/program" -name rugnux -type f)
+          fi
+          python -m pip install --quiet gemmi numpy h5py
+          failed=0
+          for set in full sacla; do
+            python tools/battery/battery.py --site tools/battery/site.e2e.json e2e --rugnux "$rugnux" \
+              --set $set --label $set ${{ matrix.options }} || failed=1
+          done
+          exit $failed
+      - name: Report
+        if: always()
+        run: cat tools/battery/e2e_data/runs/*/report.md >> "$GITHUB_STEP_SUMMARY"
+
   # In four parts on four machines. jfjoch_gpu_test needs a GPU, which these machines do not have.
   unit-tests:
     name: Unit tests (${{ matrix.part }} of 4)
@@ -708,8 +830,9 @@ jobs:
   # branch can change it, and asks for the confirmation
   publish:
     name: Publish release
-    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, install-aarch64, dials, broker, durin, rugnux-e2e, unit-tests, rugnux]
-    if: github.event_name == 'workflow_dispatch' && inputs.create_release && github.ref == 'refs/heads/main'
+    needs: [prerequisites, linux, linux-nocuda, linux-aarch64, windows, macos, install, install-aarch64, dials, broker, durin, rugnux-e2e, rugnux-gpu, unit-tests, rugnux]
+    # rugnux-gpu may be skipped, but nothing may fail
+    if: ${{ !failure() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.create_release && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: release
     permissions:

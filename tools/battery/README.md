@@ -503,8 +503,9 @@ and decides P 32 2 1.
 ### The end-to-end test
 
 `battery.py e2e` runs one open-arm set, 9zlo (first 800 images, 80 deg), through the whole program and
-holds every result to a stated value. The CI on Gitea runs it on every push, the one on GitHub the other two sets. It is made to fail: a run that merely
-finishes proves nothing. `--set full` is a second test: all 3600 images of 9zlo, the example the
+holds every result to a stated value. The CI on Gitea runs it on every push, the one on
+GitHub the other two sets, without a GPU, and with one when started by hand with "gpu_tests". It is made to fail: a run
+that merely finishes proves nothing. `--set full` is a second test: all 3600 images of 9zlo, the example the
 documentation gives to users, with its commands ([below](#all-3600-images-the-example-for-users)). `--set sacla`
 is a third one, for serial data ([below](#serial-data-the-sacla-example)).
 
