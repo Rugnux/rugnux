@@ -57,46 +57,10 @@ std::pair<double, double> ClassMetricDeparture(const UnitCell &uc, gemmi::Crysta
     return {angle, length};
 }
 
-// The body of both entry points. only_class, when given, keeps just the characters of that Bravais
-// class - see LatticeSearchForClass. With no filter this is the original walk unchanged, and the
-// triclinic character fits every metric, so it always returns a result.
-std::optional<LatticeSearchResult> SearchCharacters(const CrystalLattice &L, double dist_tolerance,
-                                                    double angle_tolerance,
-                                                    const std::pair<gemmi::CrystalSystem, char> *only_class) {
-    UnitCell uc = L.GetUnitCell();
-    gemmi::UnitCell g_uc(uc.a, uc.b, uc.c, uc.alpha, uc.beta, uc.gamma);
-    // Niggli reduction following Krivy & Gruber (1976) Acta Cryst. A32, 297-298, via gemmi
-    gemmi::GruberVector g_vec(g_uc, 'P', true);
-    // The reduction decides the Niggli TYPE from the signs of the three scalar products, and gemmi's
-    // default epsilon is 1e-9 ABSOLUTE while those products are 10^3 to 10^5 A^2 on a cell held in
-    // float. A product that is structurally zero therefore arrives carrying ~1e-4 A^2 of rounding and
-    // is read as definitely signed, the reduction lands on the wrong side of the type-I/type-II
-    // boundary, and the character written for the other side matches nothing. Measured: a body-centred
-    // tetragonal lattice with c > a*sqrt(2) loses its 4-fold on 38 of 60 rotations OF THE SAME LATTICE,
-    // which is why an axis-aligned test never sees it and every cell the pipeline classifies is
-    // refined and rotated.
-    //
-    // Scaling it by the cell's own magnitude puts the constant on a plateau three decades wide with
-    // the over-call count flat across all of it. It is 100x the value Grosse-Kunstleve et al. give,
-    // because theirs is calibrated for a double-precision cell and ours is float: measured, their
-    // constant recovers 6% of these lattices and this one 93%.
-    // Following Grosse-Kunstleve, Sauter & Adams (2004) Acta Cryst. A60, 1-6
-    g_vec.niggli_reduce(1e-5 * std::max({g_vec.A, g_vec.B, g_vec.C}));
-
-    CrystalLattice L_niggli = L;
-    if (g_vec.change_of_basis)
-        L_niggli = L.Multiply(gemmi::rot_as_mat33(g_vec.change_of_basis->rot).transpose());
-
-    double A = g_vec.A;
-    double B = g_vec.B;
-    double C = g_vec.C;
-    double D = g_vec.xi / 2;
-    double E = g_vec.eta / 2;
-    double F = g_vec.zeta / 2;
-
-    // D, E, F are parameters so the table can also be built for the type-flipped setting below.
-    // Lattice characters following International Tables for Crystallography Vol. A, Table 9.2.5.1
-    auto make_classes = [&](double D, double E, double F) {
+// The 44 lattice characters of a Niggli-reduced cell A, B, C, D, E, F. D, E, F are parameters of
+// their own so the table can also be built for the type-flipped setting.
+// Lattice characters following International Tables for Crystallography Vol. A, Table 9.2.5.1
+std::vector<NiggliClass> LatticeCharacters(double A, double B, double C, double D, double E, double F) {
       return std::vector<NiggliClass>{
         {
             1, 1,
@@ -198,7 +162,7 @@ std::optional<LatticeSearchResult> SearchCharacters(const CrystalLattice &L, dou
         {
             17, 2,
             true, false, D, E, F, true, false,
-            {1, -1, 0, 1, 1, 0, -1, 0, -1},
+            {1, -1, 0, -1, -1, 0, -1, 0, -1},
             gemmi::CrystalSystem::Monoclinic, 'C'
         },
         {
@@ -372,7 +336,46 @@ std::optional<LatticeSearchResult> SearchCharacters(const CrystalLattice &L, dou
             gemmi::CrystalSystem::Triclinic, 'P'
         }
       };
-    };
+}
+
+// The body of both entry points. only_class, when given, keeps just the characters of that Bravais
+// class - see LatticeSearchForClass. With no filter this is the original walk unchanged, and the
+// triclinic character fits every metric, so it always returns a result.
+std::optional<LatticeSearchResult> SearchCharacters(const CrystalLattice &L, double dist_tolerance,
+                                                    double angle_tolerance,
+                                                    const std::pair<gemmi::CrystalSystem, char> *only_class) {
+    UnitCell uc = L.GetUnitCell();
+    gemmi::UnitCell g_uc(uc.a, uc.b, uc.c, uc.alpha, uc.beta, uc.gamma);
+    // Niggli reduction following Krivy & Gruber (1976) Acta Cryst. A32, 297-298, via gemmi
+    gemmi::GruberVector g_vec(g_uc, 'P', true);
+    // The reduction decides the Niggli TYPE from the signs of the three scalar products, and gemmi's
+    // default epsilon is 1e-9 ABSOLUTE while those products are 10^3 to 10^5 A^2 on a cell held in
+    // float. A product that is structurally zero therefore arrives carrying ~1e-4 A^2 of rounding and
+    // is read as definitely signed, the reduction lands on the wrong side of the type-I/type-II
+    // boundary, and the character written for the other side matches nothing. Measured: a body-centred
+    // tetragonal lattice with c > a*sqrt(2) loses its 4-fold on 38 of 60 rotations OF THE SAME LATTICE,
+    // which is why an axis-aligned test never sees it and every cell the pipeline classifies is
+    // refined and rotated.
+    //
+    // Scaling it by the cell's own magnitude puts the constant on a plateau three decades wide with
+    // the over-call count flat across all of it. It is 100x the value Grosse-Kunstleve et al. give,
+    // because theirs is calibrated for a double-precision cell and ours is float: measured, their
+    // constant recovers 6% of these lattices and this one 93%.
+    // Following Grosse-Kunstleve, Sauter & Adams (2004) Acta Cryst. A60, 1-6
+    g_vec.niggli_reduce(1e-5 * std::max({g_vec.A, g_vec.B, g_vec.C}));
+
+    CrystalLattice L_niggli = L;
+    if (g_vec.change_of_basis)
+        L_niggli = L.Multiply(gemmi::rot_as_mat33(g_vec.change_of_basis->rot).transpose());
+
+    double A = g_vec.A;
+    double B = g_vec.B;
+    double C = g_vec.C;
+    double D = g_vec.xi / 2;
+    double E = g_vec.eta / 2;
+    double F = g_vec.zeta / 2;
+
+    auto make_classes = [&](double D, double E, double F) { return LatticeCharacters(A, B, C, D, E, F); };
 
     auto match = [&](const CrystalLattice &latt, double D, double E, double F)
             -> std::optional<LatticeSearchResult> {
@@ -712,4 +715,11 @@ CrystalLattice SymmetrizeMetric(const CrystalLattice &L, const gemmi::SpaceGroup
     return L.Multiply(gemmi::Mat33(M(0, 0), M(0, 1), M(0, 2),
                                    M(1, 0), M(1, 1), M(1, 2),
                                    M(2, 0), M(2, 1), M(2, 2)));
+}
+
+std::vector<gemmi::Mat33> LatticeCharacterReindexings() {
+    std::vector<gemmi::Mat33> ret;
+    for (const auto &c: LatticeCharacters(1, 1, 1, 0, 0, 0))
+        ret.push_back(c.reindex);
+    return ret;
 }

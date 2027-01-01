@@ -9,6 +9,7 @@
 #include "../image_analysis/scale_merge/CrystalSetting.h"
 #include "gemmi/symmetry.hpp"
 #include <cmath>
+#include <set>
 
 // Helper: check near-equality of unit cell parameters
 static void check_uc(const UnitCell& uc, double a, double b, double c,
@@ -835,4 +836,33 @@ TEST_CASE("LatticeMetricFreedom - a group's system against the lattice it was in
     // ...a trigonal group on a hexagonal lattice does not: both hold a = b, gamma = 120.
     CHECK(LatticeMetricFreedom(gemmi::find_spacegroup_by_name("P 31 2 1")->crystal_system())
           == LatticeMetricFreedom(CS::Hexagonal));
+}
+
+TEST_CASE("LatticeSearch - every lattice character keeps the hand") {
+    // A change of basis with a negative determinant hands on a left-handed conventional cell, and
+    // every reflection reindexed through it is written as its mirror image: I(+) and I(-) exchanged.
+    const auto reindexings = LatticeCharacterReindexings();
+    REQUIRE(reindexings.size() == 44);
+    for (size_t i = 0; i < reindexings.size(); i++) {
+        INFO("lattice character " << i + 1);
+        CHECK(reindexings[i].determinant() > 0);
+    }
+}
+
+TEST_CASE("LatticeSearch - monoclinic C cells come out right-handed in every character they reduce to") {
+    std::set<int> characters;
+    for (double a: {50.0, 75.0, 110.0})
+        for (double b: {40.0, 66.0, 95.0})
+            for (double c: {45.0, 65.0, 120.0})
+                for (double beta: {95.0, 104.0, 112.0, 125.0}) {
+                    CrystalLattice conv(a, b, c, 90.0, beta, 90.0);
+                    REQUIRE(conv.CalcVolume() > 0);
+                    auto res = LatticeSearch(conv.ToPrimitive('C'), 1e-4, 0.01);
+                    INFO("a " << a << " b " << b << " c " << c << " beta " << beta << " character " << res.niggli_class);
+                    characters.insert(res.niggli_class);
+                    CHECK(res.conventional.CalcVolume() > 0);
+                    if (res.system == gemmi::CrystalSystem::Monoclinic && res.centering == 'C')
+                        CHECK(res.conventional.CalcVolume() == Catch::Approx(conv.CalcVolume()).epsilon(1e-3));
+                }
+    CHECK(characters.count(17) == 1);      // the character whose change of basis was left-handed
 }

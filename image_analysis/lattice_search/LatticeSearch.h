@@ -117,3 +117,6 @@ double MetricDeviation(const LatticeSearchResult &sr);
 // to report, whatever confirmed the two-fold. Where the spots can be asked instead - a constrained
 // re-refinement - they are the better answer; this is what is left when that is refused.
 CrystalLattice SymmetrizeMetric(const CrystalLattice &L, const gemmi::SpaceGroup &sg);
+
+// The change of basis of each of the 44 lattice characters, in the order of the table (for the tests).
+std::vector<gemmi::Mat33> LatticeCharacterReindexings();
