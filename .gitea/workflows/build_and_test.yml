@@ -48,56 +48,27 @@ jobs:
         run: |
           apt-get update
           apt-get -y install python3-venv default-jre-headless python3-setuptools python3-wheel xxd
-      # The tests of the battery's own scorer and of the limits of the end-to-end test, and its manifests against the
-      # pages that describe their datasets. No data and no rugnux needed
+      # The steps below are in tools/ci/prerequisites.sh, which runs them on a developer's machine too
       - name: Tests of the battery's scorer
-        run: |
-          python3 -m venv /tmp/bvenv
-          /tmp/bvenv/bin/pip install -q gemmi numpy h5py
-          cd tools/battery
-          /tmp/bvenv/bin/python test_score.py
-          /tmp/bvenv/bin/python test_e2e.py
-          /tmp/bvenv/bin/python doc_check.py
+        run: tools/ci/prerequisites.sh scorer
       - name: Build documentation
-        run: bash make_doc.sh
-      # What `make frontend` does, with the documentation built above
+        run: tools/ci/prerequisites.sh docs
       - name: Build web frontend
-        run: |
-          cd frontend
-          npm ci
-          npm run lint
-          npm run build
-          npm run licenses
-          npm run redocly
-          cp -a ../public dist/docs
-      # update_version.sh writes the version and the generated code; run again, it must change nothing
+        run: tools/ci/prerequisites.sh frontend
       - name: Version and generated code are up to date
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          bash update_version.sh
-          git diff --exit-code HEAD
-      # Never fails: an advisory published today must not stop a build or a release. It leaves a warning
-      # here; .github/workflows/frontend.yml is where a pull request fails on it.
+          tools/ci/prerequisites.sh generated
+      # Never fails, and leaves a warning
       - name: npm audit of what the frontend ships
-        run: |
-          cd frontend
-          npm run check:audit || echo "::warning title=npm audit::a package the frontend ships has a known vulnerability, see the log of this step"
+        run: tools/ci/prerequisites.sh audit
       - name: Build python client
-        run: |
-          bash gen_python_client.sh sync
-          # As a user installs it, with what it depends on: a version on pypi.org cannot be replaced
-          python3 -m venv /tmp/client
-          /tmp/client/bin/pip install -q dist/jfjoch_client-*.whl
-          /tmp/client/bin/python -c "import jfjoch_client; jfjoch_client.DefaultApi()"
+        run: tools/ci/prerequisites.sh client
       # The async client needs a newer generator and Python; a failure there must not stop the
       # sync client from being published.
       - name: Build async python client
         continue-on-error: true
-        run: |
-          bash gen_python_client.sh async
-          python3 -m venv /tmp/client_async
-          /tmp/client_async/bin/pip install -q dist/jfjoch_client_async-*.whl
-          /tmp/client_async/bin/python -c "import jfjoch_client_async; jfjoch_client_async.DefaultApi"
+        run: tools/ci/prerequisites.sh client-async
       # One artifact. Unpacked into a build directory, it puts docs_html where the install rules look for it.
       # python-clients holds both clients: jfjoch-client and the asyncio jfjoch-client-async.
       - name: Collect
@@ -118,7 +89,7 @@ jobs:
     needs: prerequisites
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
+      image: ghcr.io/rugnux/build-image:1.4@sha256:6030fb4fb5798bcb60c4d83daceda0ce636791582a208792c007018519dd7f21
     timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
@@ -133,36 +104,13 @@ jobs:
         run: mv build/frontend_dist frontend/dist
       - name: Install CUDA
         run: tools/ci/install-cuda.sh
-      # Architecture and link-time optimisation of the x86-64 Linux build. Both are deliberately absent
-      # from CMakeLists.txt so a site can pick its own (x86-64-v4 on an AVX-512 cluster, -march=native,
-      # or the plain baseline); CI pins what it ships.
-      #
-      # -flto=auto needs GCC >= 10; the image puts gcc-toolset-13 on PATH. Measured on rugnux
-      # against an otherwise identical build: 7-10% fewer retired instructions and a 9% smaller binary,
-      # but only ~1.5% off the wall clock, because the offline pipeline is GPU- and I/O-bound rather
-      # than CPU-instruction-bound. It costs about 3x on an INCREMENTAL rebuild (one file plus link,
-      # 9.8 s -> 30.1 s), which is why it belongs here and not in CMakeLists: CI always builds from
-      # scratch and ships the result, so it pays the link once and a developer never pays it at all.
-      # Every run has it, on a branch too: what the tests saw is what is released. It costs about 12 minutes.
-      #
-      # Not CMAKE_INTERPROCEDURAL_OPTIMIZATION, which is the tidier spelling and would cover MSVC too:
-      # built and linked fine (CUDA included, and it does not reach .cu either way), but measured 3%
-      # MORE retired instructions than -flto=auto - 396.9 G vs 384.9 G over three runs each against a
-      # 0.45% run-to-run spread, so the gap is real. It also leaves two dependencies (FFTW, libzmq) out
-      # of LTO that the flag reaches, and it did not switch CMAKE_AR to gcc-ar here, so the one
-      # correctness argument for it did not materialise either.
-      # CMAKE_BUILD_RPATH_USE_ORIGIN: the test jobs run the programs from wherever they unpack them
+      # The steps below are in tools/ci/linux.sh, with the flags of the build (-march=x86-64-v3 -flto=auto) and why
       - name: Configure
-        run: |
-          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_VIEWER_BUILD=ON \
-            -DJFJOCH_INSTALL_DRIVER_SOURCE=ON -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
-            -DCMAKE_CXX_FLAGS="-march=x86-64-v3 -flto=auto" -DCMAKE_C_FLAGS="-march=x86-64-v3 -flto=auto"
+        run: tools/ci/linux.sh configure
       - name: Build
-        run: ninja -C build all jfjoch_plugin_test_files
+        run: tools/ci/linux.sh build
       - name: Portable tests
-        run: |
-          cd build/tests
-          ./jfjoch_test "[portable]" -r console -r junit::out=catch2-linux.xml
+        run: tools/ci/linux.sh test
       - uses: actions/upload-artifact@v3
         if: ${{ !cancelled() }}
         with:
@@ -171,12 +119,9 @@ jobs:
           retention-days: 30
       # jfjoch, writer, viewer, rugnux and driver as .rpm and .deb; viewer, rugnux and XDS plugin as .tgz
       - name: Package
-        run: |
-          cd build
-          cpack -G "TGZ;RPM;DEB"
-          ls -l *.tgz *.rpm *.deb
+        run: tools/ci/linux.sh package
       - name: Check the programs and the archives
-        run: tools/ci/check_linux_build.sh build
+        run: tools/ci/linux.sh check
       # For the test jobs. CMakeCache.txt: the battery reports the build's flags. The two data files are those of the
       # portable tests: the install job has no checkout.
       - name: Pack the test programs
@@ -207,30 +152,27 @@ jobs:
     needs: linux
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
+      image: ghcr.io/rugnux/build-image:1.4@sha256:6030fb4fb5798bcb60c4d83daceda0ce636791582a208792c007018519dd7f21
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Build everything
         run: |
-          rm -rf build build-writer
-          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DJFJOCH_USE_CUDA=OFF -DJFJOCH_VIEWER_BUILD=ON
-          ninja -C build
+          rm -rf build build-writer build-sanitizers
+          tools/ci/linux_nocuda.sh all
       # As docs/DEPLOYMENT.md gives it for a machine that only writes files
       - name: Build the writer alone
-        run: |
-          cmake -G Ninja -S . -B build-writer -DCMAKE_BUILD_TYPE=Release -DJFJOCH_WRITER_ONLY=ON
-          ninja -C build-writer jfjoch_writer
+        run: tools/ci/linux_nocuda.sh writer
       - name: Portable tests
-        run: |
-          cd build/tests
-          ./jfjoch_test "[portable]" -r console -r junit::out=catch2-linux-nocuda.xml
+        run: tools/ci/linux_nocuda.sh test
       - uses: actions/upload-artifact@v3
         if: ${{ !cancelled() }}
         with:
           name: catch2
           path: build/tests/catch2-linux-nocuda.xml
           retention-days: 30
+      - name: Portable tests with sanitizers
+        run: tools/ci/linux_nocuda.sh sanitizers
 
   linux-aarch64:
     name: build:linux-aarch64:rugnux   # cross-compiled on x86_64
@@ -239,7 +181,7 @@ jobs:
     # costs. The image carries the aarch64 compiler, the RHEL 8 libraries and the toolchain file.
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
+      image: ghcr.io/rugnux/build-image:1.4@sha256:6030fb4fb5798bcb60c4d83daceda0ce636791582a208792c007018519dd7f21
     steps:
       - uses: actions/checkout@v4
       - name: Clean previous build
@@ -250,25 +192,14 @@ jobs:
           path: build-aarch64
       - name: Install CUDA
         run: tools/ci/install-cuda.sh sbsa
+      # The steps below are in tools/ci/linux_aarch64.sh
       - name: Configure (cross to aarch64 SBSA)
-        # Not the flags of the x86-64 build: -march=x86-64-v3 is one an aarch64 compiler
-        # rejects. The aarch64 baseline already has NEON and a vectorised round, so the Eigen gap
-        # that flag closes on x86 does not exist here.
-        # sm_90 = GH200 (Grace Hopper, e.g. ALPS), sm_121 = GB10 (DGX Spark). One tarball, both.
-        run: |
-          cmake -G Ninja -S . -B build-aarch64 \
-            -DCMAKE_TOOLCHAIN_FILE=/opt/aarch64/toolchain.cmake \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DJFJOCH_RUGNUX_ONLY=ON \
-            -DJFJOCH_USE_CUDA=ON \
-            -DJFJOCH_CUDA_ARCHITECTURES="90;121"
+        run: tools/ci/linux_aarch64.sh configure
       - name: Build and package
-        run: cmake --build build-aarch64 --target package jfjoch_portable_test
-      # Under an emulator. Without the four slowest tests, which take 80% of the time; the Mac runs them on arm64.
+        run: tools/ci/linux_aarch64.sh build
+      # Under an emulator, without the four slowest tests; the Mac runs them on arm64
       - name: Portable tests
-        run: |
-          cd build-aarch64/tests
-          qemu-aarch64 ./jfjoch_portable_test '[portable]~"Portable_FFBIDXIndexerCPU_CentredLattices"~"Portable_FFBIDXIndexerCPU_SyntheticStill"~"BraggPredictionRot_ColumnRangeKeepsEveryReflection"~"RotationIndexer judges a tilt no mounting can have on the spots"' -r console -r junit::out=catch2-linux-aarch64.xml
+        run: tools/ci/linux_aarch64.sh test
       - uses: actions/upload-artifact@v3
         if: ${{ !cancelled() }}
         with:
@@ -276,7 +207,7 @@ jobs:
           path: build-aarch64/tests/catch2-linux-aarch64.xml
           retention-days: 30
       - name: Verify the tarball is really aarch64
-        run: tools/ci/check_aarch64_archive.sh build-aarch64/rugnux-*.tgz
+        run: tools/ci/linux_aarch64.sh check
       - uses: actions/upload-artifact@v3
         with:
           name: linux-aarch64
@@ -689,7 +620,7 @@ jobs:
     needs: linux
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
+      image: ghcr.io/rugnux/build-image:1.4@sha256:6030fb4fb5798bcb60c4d83daceda0ce636791582a208792c007018519dd7f21
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -712,10 +643,7 @@ jobs:
       - name: Run unit tests
         run: |
           tar xzf linux-tests.tgz
-          cd build/tests
-          ./jfjoch_test --rng-seed ${{ github.run_number }} --shard-count 4 --shard-index $((${{ matrix.part }} - 1)) -r console -r junit::out=catch2-unit-tests-${{ matrix.part }}.xml | tee test.log
-          # Without the dataset of LFS the cases that need it are skipped, and a skip does not fail
-          grep -q "rotation=yes" test.log
+          tools/ci/unit_tests.sh shard ${{ github.run_number }} ${{ matrix.part }}
       - uses: actions/upload-artifact@v3
         if: ${{ !cancelled() }}
         with:
@@ -724,12 +652,7 @@ jobs:
           retention-days: 30
       - name: HDF5 ENOSPC and writing test
         if: always() && matrix.part == 1
-        run: |
-          cd build/tests
-          LD_PRELOAD=./enospc_shim.so ./jfjoch_hdf5_enospc_test HDF5File_enospc
-          LD_PRELOAD=./enospc_shim.so ./jfjoch_hdf5_enospc_test FileWriter_enospc
-          cd ../tools
-          ./jfjoch_hdf5_test ../../tests/test_data/compression_benchmark.h5
+        run: tools/ci/unit_tests.sh enospc
 
   gpu-tests:
     name: GPU tests
@@ -739,7 +662,7 @@ jobs:
     # memory as its sets need it: a GPU test beside it finds the card full, and a GPU out-of-memory
     # ends the run by design. The battery waits for this job (needs:), so the two take turns.
     container:
-      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
+      image: ghcr.io/rugnux/build-image:1.4@sha256:6030fb4fb5798bcb60c4d83daceda0ce636791582a208792c007018519dd7f21
       options: --gpus all
     timeout-minutes: 90
     steps:
@@ -816,7 +739,7 @@ jobs:
     if: ${{ !cancelled() && needs.linux.result == 'success' }}
     runs-on: jfjoch_battery
     container:
-      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
+      image: ghcr.io/rugnux/build-image:1.4@sha256:6030fb4fb5798bcb60c4d83daceda0ce636791582a208792c007018519dd7f21
       # nvidia-smi inside the container still counts every process on the GPU (host and other
       # containers), so the battery's gpu_others / "timing NOT a reference" marking keeps working.
       options: --gpus all
@@ -939,7 +862,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/rugnux/build-image:1.3@sha256:438fe89a228f9d2c255f98f260701436fb987701db51694ff61221141ab20fa8
+      image: ghcr.io/rugnux/build-image:1.4@sha256:6030fb4fb5798bcb60c4d83daceda0ce636791582a208792c007018519dd7f21
     steps:
       - uses: actions/checkout@v4
       - uses: https://gitea.psi.ch/mx/download-artifact@v3

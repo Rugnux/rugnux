@@ -133,6 +133,8 @@ int main(int argc, char **argv) {
     httpServer = &server;
     // Set here rather than through httplib's compile-time default.
     server.new_task_queue = [] { return new httplib::ThreadPool(16, 64); };
+    // A connection keeps its thread between requests, as before cpp-httplib 0.73.0
+    server.set_keep_alive_parking(false);
 
     server.Get("/", [](const httplib::Request &req, httplib::Response &res) {
         res.status = 302; // Found (temporary redirect)

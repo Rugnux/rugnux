@@ -246,9 +246,15 @@ std::vector<float> CrystalLattice::GetUBMatrix() const {
 }
 
 CrystalLattice CrystalLattice::NiggliReduce() const {
-    UnitCell uc = GetUnitCell();
-    gemmi::UnitCell g_uc(uc.a, uc.b, uc.c, uc.alpha, uc.beta, uc.gamma);
-    gemmi::GruberVector g_vec(g_uc, 'P', /*track_change_of_basis=*/true);
+    // The scalar products of the rows themselves, in double. A cell of float lengths and angles loses
+    // a nearly coplanar basis: its angles round to alpha + gamma = beta, the volume is gone, and the
+    // reduction of a flat cell does not end - its integers grow until they overflow.
+    const auto dot = [this](int i, int j) {
+        return double(vec[i].x) * vec[j].x + double(vec[i].y) * vec[j].y + double(vec[i].z) * vec[j].z;
+    };
+    gemmi::GruberVector g_vec(std::array<double, 6>{dot(0, 0), dot(1, 1), dot(2, 2),
+                                                    2 * dot(1, 2), 2 * dot(0, 2), 2 * dot(0, 1)});
+    g_vec.set_change_of_basis(gemmi::Op::identity());
     g_vec.niggli_reduce();
 
     if (g_vec.change_of_basis)

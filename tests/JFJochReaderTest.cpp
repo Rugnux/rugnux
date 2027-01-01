@@ -2720,6 +2720,76 @@ TEST_CASE("JFJochReader_GetRawImage_VDS_MissingDataFile", "[HDF5][Full][portable
     REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
 }
 
+TEST_CASE("JFJochReader_GetRawImage_VDS_ShortDataFile", "[HDF5][Full][portable]") {
+    // A data file holding fewer images than the master's virtual dataset maps from it: the images it has are
+    // read, the one it lacks is a gap for the reader and an error for a read through HDF5 (as the XDS plugin
+    // does) - never pixels that were not written. HDF5 2.3.1 changed what such a read does; this holds it.
+    DiffractionExperiment x(DetJF(1));
+
+    x.FilePrefix("test_vds_short").ImagesPerTrigger(6).OverwriteExistingFiles(true);
+    x.BitDepthImage(16).ImagesPerFile(2).SetFileWriterFormat(FileWriterFormat::NXmxVDS).PixelSigned(true);
+    x.Compression(CompressionAlgorithm::BSHUF_ZSTD);
+
+    std::vector<int16_t> image(x.GetPixelsNum(), 5);
+    RegisterHDF5Filter();
+    JFJochBitShuffleCompressor compressor(CompressionAlgorithm::BSHUF_ZSTD);
+    auto compressed_image = compressor.Compress(image);
+    {
+        StartMessage start_message;
+        x.FillMessage(start_message);
+        FileWriter file_set(start_message);
+        for (int i = 0; i < x.GetImageNum(); i++) {
+            DataMessage message{};
+            message.image = CompressedImage(compressed_image, x.GetXPixelsNum(), x.GetYPixelsNum(),
+                                            CompressedImageMode::Int16, CompressionAlgorithm::BSHUF_ZSTD);
+            message.number = i;
+            REQUIRE_NOTHROW(file_set.WriteHDF5(message));
+        }
+        EndMessage end_message;
+        end_message.max_image_number = x.GetImageNum();
+        file_set.WriteHDF5(end_message);
+        file_set.Finalize();
+    }
+    const std::vector<hsize_t> one_image = {1, static_cast<hsize_t>(x.GetYPixelsNum()),
+                                            static_cast<hsize_t>(x.GetXPixelsNum())};
+    {
+        // The second data file loses its second image: image 3 of the run
+        const hid_t file = H5Fopen("test_vds_short_data_000002.h5", H5F_ACC_RDWR, H5P_DEFAULT);
+        const hid_t dataset = H5Dopen2(file, "/entry/data/data", H5P_DEFAULT);
+        REQUIRE(H5Dset_extent(dataset, one_image.data()) >= 0);
+        H5Dclose(dataset);
+        H5Fclose(file);
+    }
+    {
+        JFJochHDF5Reader reader;
+        REQUIRE_NOTHROW(reader.ReadFile("test_vds_short_master.h5"));
+        REQUIRE(reader.GetNumberOfImages() == 6);
+        for (int i = 0; i < 6; i++) {
+            std::shared_ptr<JFJochReaderRawImage> raw;
+            REQUIRE_NOTHROW(raw = reader.GetRawImage(i));
+            CHECK((raw != nullptr) == (i != 3));
+        }
+    }
+    {
+        HDF5ReadOnlyFile master("test_vds_short_master.h5");
+        HDF5DataSet dataset(master, "/entry/data/data");
+        for (hsize_t i = 0; i < 6; i++) {
+            std::vector<uint8_t> pixels;
+            if (i == 3) {
+                CHECK_THROWS(dataset.ReadVectorToU8(pixels, {i, 0, 0}, one_image));
+            } else {
+                REQUIRE_NOTHROW(dataset.ReadVectorToU8(pixels, {i, 0, 0}, one_image));
+                CHECK(pixels[0] == 5);
+            }
+        }
+    }
+    remove("test_vds_short_master.h5");
+    remove("test_vds_short_data_000001.h5");
+    remove("test_vds_short_data_000002.h5");
+    remove("test_vds_short_data_000003.h5");
+    REQUIRE(H5Fget_obj_count(H5F_OBJ_ALL, H5F_OBJ_ALL) == 0);
+}
+
 TEST_CASE("JFJochReader_VDS_AllDataFilesMissing", "[HDF5][Full][portable]") {
     DiffractionExperiment x(DetJF(1));
 

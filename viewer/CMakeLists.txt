@@ -131,7 +131,9 @@ TARGET_LINK_LIBRARIES(jfjoch_viewer Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Charts 
 # HTTPS for the live-broker client. Defined here, on the viewer only, not on httplib::httplib: the
 # broker shares that target and stays plain HTTP. JFJochHttpReader.cpp is the one viewer source
 # that includes <httplib.h>, so no other translation unit sees a different httplib.
-TARGET_COMPILE_DEFINITIONS(jfjoch_viewer PRIVATE CPPHTTPLIB_MBEDTLS_SUPPORT)
+# Mbed TLS is built without its threading layer: the viewer has one client, and JFJochHttpReader's
+# client_mutex lets one thread at a time use it.
+TARGET_COMPILE_DEFINITIONS(jfjoch_viewer PRIVATE CPPHTTPLIB_MBEDTLS_SUPPORT CPPHTTPLIB_MBEDTLS_SINGLE_THREADED)
 IF (APPLE)
     # cpp-httplib reads the trusted roots from the Keychain; its own target adds these frameworks
     # only for the OpenSSL backend.

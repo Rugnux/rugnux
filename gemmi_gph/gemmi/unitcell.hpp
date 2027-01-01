@@ -1,4 +1,6 @@
 // Copyright 2017 Global Phasing Ltd.
+// Modified for Jungfraujoch: Fractional::wrap_to_unit() returns 0 where rounding gave exactly 1, as upstream
+// fixed it after 0.7.5 (that part of commit c29acf499a71b11a4736625cedf5214d98cedb92).
 //
 // Unit cell.
 
@@ -58,7 +60,11 @@ struct Fractional : Vec3 {
     return Fractional(Vec3::operator+(o));
   }
   Fractional wrap_to_unit() const {
-    return {x - std::floor(x), y - std::floor(y), z - std::floor(z)};
+    auto wrap1 = [](double v) {
+      double u = v - std::floor(v);
+      return u >= 1.0 ? 0.0 : u;
+    };
+    return {wrap1(x), wrap1(y), wrap1(z)};
   }
   Fractional wrap_to_zero() const {
     return {x - std::round(x), y - std::round(y), z - std::round(z)};

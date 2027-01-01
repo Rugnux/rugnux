@@ -6,6 +6,7 @@
 // MSVC) and an end-to-end run of the analysis. Golden values were taken on x86-64 Linux; an arm64
 // or MSVC build that disagrees has a portability defect, not a new reference.
 
+#include <gemmi/unitcell.hpp>
 #include <catch2/catch_all.hpp>
 
 #include <cstring>
@@ -204,9 +205,26 @@ TEST_CASE("Portable_FFTWIndexer_SyntheticLattice", "[portable][Indexing]") {
     CHECK(out.gamma == Catch::Approx(90.0));
 }
 
+// A basis that is coplanar to within a few parts in 10^5 has to come out of the reduction as the same
+// lattice: the change of basis is unimodular, so it keeps the volume and cannot lengthen a row.
+TEST_CASE("Portable_NiggliReduce_NearlyCoplanarBasis", "[portable][Indexing]") {
+    const CrystalLattice flat(Coord(45, 0, 0), Coord(34, 151, 0), Coord(-63, 166, 0.009f));
+    const CrystalLattice reduced = flat.NiggliReduce();
+    CHECK(std::fabs(reduced.CalcVolume()) == Catch::Approx(std::fabs(flat.CalcVolume())).epsilon(0.01));
+    CHECK(reduced.GetUnitCell().c <= flat.GetUnitCell().c);
+}
+
 // End to end on the git-LFS rotation dataset (tests/data, see README.md there): HDF5 read through
 // external links, CPU spot finding, the default indexer (FFTW on a CPU build), refinement and
 // integration, on a short wedge. SKIPs when LFS was not pulled.
+TEST_CASE("Portable_WrapToUnit_JustBelowZero", "[portable]") {
+    // -1e-17 - floor(-1e-17) rounds to exactly 1: the atom would be filed one cell away from where it is
+    const gemmi::Fractional f = gemmi::Fractional(-1e-17, 0.25, 1.0 - 1e-17).wrap_to_unit();
+    CHECK(f.x == 0.0);
+    CHECK(f.y == 0.25);
+    CHECK(f.z < 1.0);
+}
+
 TEST_CASE("Portable_Rugnux_RotationWedge", "[portable][lfs]") {
     const auto master = jfjoch_test::LargeDataFile("rotation_master.h5");
     if (!master)

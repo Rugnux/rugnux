@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: 2023 Filip Leonarski, Paul Scherrer Institute <filip.leonarski@psi.ch>
 # SPDX-License-Identifier: GPL-3.0-only
 
+# 3.26 is the CMake of RHEL 8 and 9. EXCLUDE_FROM_ALL in the FetchContent_Declare calls below is from
+# 3.28: an older CMake takes the word without acting on it, so "all" then also builds the dependencies'
+# own targets and a plain "make install" also installs their files. The build is otherwise the same.
 CMAKE_MINIMUM_REQUIRED(VERSION 3.26)
+MESSAGE(STATUS "CMake ${CMAKE_VERSION}")
 
 # The VERSION file is the single source of truth for the version, and JFJOCH_VERSION carries it
 # verbatim - including a pre-release suffix such as "-rc.161" - into the package names, the DKMS
@@ -20,6 +24,12 @@ SET(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
 PROJECT(jfjoch VERSION ${JFJOCH_VERSION_NUMERIC} LANGUAGES C CXX)
 SET(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 INCLUDE(GNUInstallDirs)
+
+# A configure that names no build type is a Release build. It was one before too, but only because
+# fetched dependencies (zstd, spdlog, Ceres) each force this into the cache.
+IF (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    SET(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+ENDIF()
 
 SET(CMAKE_CXX_STANDARD 20)
 SET(CMAKE_CXX_STANDARD_REQUIRED True)
@@ -333,6 +343,11 @@ SET(HDF5_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 SET(HDF5_BUILD_CPP_LIB OFF CACHE BOOL "" FORCE)
 SET(HDF5_ENABLE_ZLIB_SUPPORT ON CACHE BOOL "" FORCE)
 SET(HDF5_EXTERNALLY_CONFIGURED 1 CACHE BOOL "" FORCE)
+# HDF5 is called under our own mutex (hdf5_mutex) and never threads by itself here. From 2.3.0 its
+# default build keeps the error stack, and with it H5Eset_auto2(), per thread: silencing the automatic
+# error printout on the main thread would no longer silence it on the worker threads. OFF keeps the one
+# error stack of 2.2.0, and is what a static library on Windows gets in any case.
+SET(HDF5_ENABLE_THREADS OFF CACHE BOOL "" FORCE)
 
 SET(SPDLOG_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
 SET(SPDLOG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -359,8 +374,8 @@ FetchContent_Declare(
 )
 
 FetchContent_Declare(hdf5
-        URL https://github.com/HDFGroup/hdf5/archive/refs/tags/2.2.0.tar.gz
-        URL_HASH SHA256=5b8d75125ae7b4fef55d3b39e8d3dbfd238cdf63b6518afd67fa69ac80f06542
+        URL https://github.com/HDFGroup/hdf5/archive/refs/tags/2.3.1.tar.gz
+        URL_HASH SHA256=2bd001544e1983aded240594d362ea774973ed75573f50ebb664574e31c61c08
         EXCLUDE_FROM_ALL)
 
 FetchContent_Declare(
@@ -372,8 +387,8 @@ FetchContent_Declare(
 
 FetchContent_Declare(
         httplib
-        URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.56.0.tar.gz
-        URL_HASH SHA256=41f214d844e3b9117b734a8cc305b6141c5b47d63009681944e03bc31d92b9ca
+        URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.73.0.tar.gz
+        URL_HASH SHA256=edb729bc92a6df6ccc803fca25177a051cc3263397a8e234d12ca1520651da69
         EXCLUDE_FROM_ALL
 )
 # httplib enables Brotli content-encoding whenever it finds system Brotli; we don't use it
@@ -511,8 +526,8 @@ IF (JFJOCH_VIEWER_BUILD OR JFJOCH_VIEWER_ONLY)
     SET(USE_SHARED_MBEDTLS_LIBRARY     OFF CACHE BOOL "" FORCE)
     SET(USE_SHARED_TF_PSA_CRYPTO_LIBRARY OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(mbedtls
-            URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.2.0/mbedtls-4.2.0.tar.bz2
-            URL_HASH SHA256=2bed9d713b4668f76553b097e72b8aa30bc8f112a940d7ae228d524bbde6ffea
+            URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2
+            URL_HASH SHA256=1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18
             EXCLUDE_FROM_ALL)
     FetchContent_MakeAvailable(mbedtls)
 ENDIF()

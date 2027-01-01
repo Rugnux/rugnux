@@ -68,7 +68,7 @@ Key CMake options:
 - `JFJOCH_INSTALL_DRIVER_SOURCE` (OFF) - install the PCIe driver source for DKMS/RPM.
 
 **`-march` and LTO are deliberately not set in CMakeLists**, so a site picks its own. CI passes them
-(`.gitea/workflows/build_and_test.yml`): x86-64 Linux gets `-march=x86-64-v3 -flto=auto`, the aarch64
+(`tools/ci/linux.sh`; Windows in the workflows): x86-64 Linux gets `-march=x86-64-v3 -flto=auto`, the aarch64
 cross build neither, MSVC `/arch:AVX`. LTO stays CI-only (~1.5% wall clock, ~3x incremental rebuild).
 **When profiling CPU-side code, pass the CI `-march`**: a plain Release build is a baseline binary and
 its CPU/Eigen phases (first-pass indexing, scaling/merging) run ~26% slower, with misleading hot spots
@@ -168,6 +168,14 @@ are readable without a token; the `fetch-ci-logs` skill has the routes and the e
 **Not every red job is a regression**: PSI's firewall sometimes rejects a job's requests back to
 gitea.psi.ch (the skill lists the signatures). Check the step passed on the same code earlier, then
 re-run (needs a login); if it persists, give the support ID to PSI network support.
+
+**Before a handover run `tools/ci/local.sh`** on the commit (a minute and a half; `PYTHON` names a Python
+3.12 or newer where `python3` is older): the job "Prerequisites" - scorer tests, documentation, web frontend,
+generated code, Python clients - which a push would otherwise be the first to run. `tools/ci/local.sh nocuda|linux|aarch64`
+runs a Linux build job in CI's image with docker (for a change to the build; on 32 cores `nocuda` takes 6 minutes, `linux` 15).
+The steps of these jobs and of the unit tests are scripts in `tools/ci/` that both workflows
+(`.gitea/`, `.github/workflows/build_and_test.yml`) call with the name of a step: change a command there, not
+in the YAML, and add a new step to both workflows.
 
 ## Changelog
 

@@ -684,6 +684,45 @@ TEST_CASE("Unmerged MTZ: the merge's scaled fulls replace the summed events, tho
         CHECK(batch < 60.0f);   // not the second crossing, at batch 102
 }
 
+TEST_CASE("Unmerged MTZ: the BATCH records of the header list every batch", "[write_reflections][portable]") {
+    auto experiment = TestExperiment();
+    experiment.Goniometer(GoniometerAxis("omega", 0.0f, 0.1f, Coord(-1, 0, 0), {}));
+
+    // 12 batch numbers fit one record: 30 frames fill two records and start a third
+    std::vector<IntegrationOutcome> outcomes(30);
+    for (int frame = 0; frame < 30; ++frame) {
+        Reflection r{};
+        r.h = 1 + frame; r.k = 2; r.l = 3;
+        r.image_number = static_cast<float>(frame);
+        r.I = 100.0f;
+        r.sigma = 10.0f;
+        r.prescaling_corr = 1.0f;
+        r.partiality = 1.0f;
+        r.observed_x = NAN; r.observed_y = NAN;
+        outcomes[frame].reflections.push_back(r);
+    }
+    std::ostringstream out;
+    WriteUnmergedMtz(outcomes, TETRAGONAL_CELL, experiment, true, OutputProvenance{}, 2, nullptr, out);
+    const std::string bytes = out.str();
+    const gemmi::Mtz mtz = ReadMtzBytes(bytes);
+    REQUIRE(mtz.batches.size() == 30);
+
+    // the header is 80-character records, from the word the file's second word names
+    int32_t header_word;
+    std::memcpy(&header_word, bytes.data() + 4, 4);
+    std::vector<int> listed;
+    for (size_t record = 4 * (static_cast<size_t>(header_word) - 1);
+         record + 80 <= bytes.size() && bytes.compare(record, 4, "END ") != 0; record += 80)
+        if (bytes.compare(record, 6, "BATCH ") == 0)
+            for (size_t field = 6; field + 6 <= 80; field += 6)
+                if (bytes.find_first_not_of(' ', record + field) < record + field + 6)
+                    listed.push_back(std::stoi(bytes.substr(record + field, 6)));
+    std::vector<int> expected;
+    for (const auto &batch : mtz.batches)
+        expected.push_back(batch.number);
+    CHECK(listed == expected);
+}
+
 TEST_CASE("Unmerged MTZ: one row for each of the merge's fulls, at the batch it took its scale from",
           "[write_reflections][portable]") {
     auto experiment = TestExperiment();

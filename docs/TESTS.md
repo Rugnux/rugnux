@@ -19,6 +19,20 @@ indexing, gemmi MTZ/CIF). It is built in every configuration, the viewer- and ru
 In CI every Catch2 run also leaves a JUnit report. The job "Test results" puts them in one table on the page of the run, with
 the failed checks and the slowest cases, and keeps the reports for 30 days (artifact `test-results`; `catch2` on Gitea).
 
+The steps of the Linux jobs are scripts in `tools/ci/`, which both workflows call with the name of a step, so a job
+can be run without a push:
+
+```
+tools/ci/local.sh                     # the job "Prerequisites": scorer tests, documentation, frontend, generated code, clients
+tools/ci/local.sh nocuda              # the build without CUDA, in the build image of CI (needs docker)
+tools/ci/local.sh linux               # the build that is shipped, with its checks; after "Prerequisites", whose pages it packs
+tools/ci/local.sh aarch64             # the cross build of rugnux
+tools/ci/prerequisites.sh docs        # one step of a job; each script lists its steps
+BUILD=build-ci-linux tools/ci/unit_tests.sh shard <number of the CI run> <part, 1 to 4>    # a part of jfjoch_test in the order CI had
+```
+
+Windows, macOS, and the jobs that need a GPU, the data sets or a secret run only in CI.
+
 `jfjoch_gpu_test` holds every case that needs a CUDA card: each GPU engine given the same input as its CPU
 counterpart, and the behaviour of the card's memory and streams. Without a usable card they are skipped. Run
 it in two parts, as the cases tagged `[fills-card]` take all the memory of the card:
