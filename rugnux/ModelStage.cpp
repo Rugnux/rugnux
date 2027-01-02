@@ -13,6 +13,7 @@
 #include "../image_analysis/scale_merge/CrystalSetting.h"
 #include "../image_analysis/scale_merge/FrenchWilson.h"
 #include "../image_analysis/scale_merge/RfreeFlags.h"
+#include "../image_analysis/structure_refinement/ModelGrid.h"   // ElectronFormFactors
 #include "../image_analysis/WriteReflections.h"
 
 namespace {
@@ -52,6 +53,9 @@ bool MoveTwinSubgroupChoice(TwinSubgroupChoice &c, const gemmi::Op &cob) {
 }
 
 ModelStage::ModelStage(ModelStageContext ctx, Logger &logger) : ctx_(std::move(ctx)), logger_(logger) {
+    if (ctx_.config.model && ElectronFormFactors())
+        logger_.Info("Model: electron data, the atoms scatter with the electron scattering factors of International "
+                     "Tables vol. C, table 4.3.2.2 (neutral atoms)");
     // The merge's own shell bounds, so CC(model, data) is reported on the shells CC1/2 was.
     for (const auto &sh : ctx_.statistics.shells)
         report_shell_d_min_.push_back(sh.d_min);

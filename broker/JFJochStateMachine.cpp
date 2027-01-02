@@ -494,6 +494,11 @@ void JFJochStateMachine::Start(const DatasetSettings &settings, bool async, std:
         // start_exception is left in place - the next Start() or Initialize() clears it - so that a
         // wait call made afterwards reports the same failure instead of an apparent timeout.
         RethrowStartException();
+        // A start that is answered without an error says that the detector takes a trigger. Not so
+        // after a cancel: the detector is stopped, or about to be, and the collection ends as any
+        // cancelled one.
+        if (cancel_sequence)
+            throw WrongDAQStateException("Start cancelled");
     }
 }
 

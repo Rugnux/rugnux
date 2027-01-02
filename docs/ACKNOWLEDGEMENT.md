@@ -872,6 +872,13 @@ K. Joosten, S. X. Cohen, G. Vriend and A. Perrakis, "Automatic rebuilding and op
 structures in the Protein Data Bank" (2011), Bioinformatics 27, 3392-3398
 [doi:10.1093/bioinformatics/btr590](https://doi.org/10.1093/bioinformatics/btr590).
 
+**Electron scattering factors** — on electron data the model's atoms scatter with the five-Gaussian
+parameterisation of the neutral atoms' elastic electron scattering factors of International Tables for
+Crystallography Vol. C, table 4.3.2.2, as GEMMI tabulates it. L. M. Peng, G. Ren, S. L. Dudarev and
+M. J. Whelan, "Robust parameterization of elastic and absorptive electron atomic scattering factors"
+(1996), Acta Cryst. A52, 257-276
+[doi:10.1107/S0108767395014371](https://doi.org/10.1107/S0108767395014371).
+
 ### Solvent, ions and unmodelled density
 
 **Unmodelled density** — the connected regions of the difference map above a cutoff, found by flood

@@ -14,7 +14,7 @@
 #include <sstream>
 
 #include <gemmi/dencalc.hpp>
-#include <gemmi/it92.hpp>
+#include "../image_analysis/structure_refinement/ModelGrid.h"
 #include <gemmi/asudata.hpp>
 
 #include "../image_analysis/structure_refinement/ModelFFT.h"
@@ -73,7 +73,7 @@ namespace {
 
     // |F|^2 of the placed crystal to 4 A, as merged reflections.
     std::vector<MergedReflection> observed(const gemmi::Structure &crystal) {
-        gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+        ModelDensityCalculator dc;
         dc.d_min = 3.5;
         dc.rate = 1.5;
         dc.set_grid_cell_and_spacegroup(crystal);

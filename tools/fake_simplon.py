@@ -62,7 +62,7 @@ def main():
         "counting_mode": {"value": "normal", "allowed_values": ["normal", "retrigger"]},
         "trigger_mode": {"value": "ints", "allowed_values": ["eies", "exte", "extg", "exts", "inte", "ints"]},
         "roi_mode": {"value": "disabled", "allowed_values": ["disabled"]},
-        "compression": {"value": "bslz4", "allowed_values": ["lz4", "bslz4", "none"]},
+        "compression": {"value": "bslz4", "allowed_values": ["lz4", "bslz4", "none", "experimental-bszstd"]},
         "nimages": {"value": 1},
         "ntrigger": {"value": 1},
         "software_version": {"value": "stand-in"},

@@ -126,7 +126,7 @@ every writer's dialect opens. The HDF5 and miniCBF paths are the maintained ones
 
 **Electron diffraction.** A wavelength is read as that of electrons where an HDF5 master says so
 (`/entry/source/probe` is `electron`) or, without that and in every format, where it is below 0.06 Å
-(an electron of 40 keV, an X-ray of 207 keV); the beam energy is then the electrons' kinetic energy
+(an electron of 40 keV, an X-ray of 207 keV), or where `--electron` is given; the beam energy is then the electrons' kinetic energy
 (200 keV at 0.0251 Å), not that of a photon of the same wavelength. A JUNGFRAU master states the energy
 of one count of its images (`jungfrau_conversion_factor`). Where that is not the beam's own energy, as
 in electron data written at 1 keV per count, or X-ray data written at 1 keV per count rather than at the

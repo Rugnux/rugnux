@@ -122,7 +122,7 @@ TEST_CASE("JFJochReceiverLite", "[JFJochReceiver]") {
     CHECK(master.GetBool("/entry/instrument/detector/countrate_correction_applied"));
     CHECK(master.GetBool("/entry/instrument/detector/flatfield_applied"));
     CHECK(master.GetBool("/entry/instrument/detector/virtual_pixel_interpolation_applied"));
-    CHECK(!master.GetBool("/entry/instrument/detector/pixel_mask_applied"));
+    CHECK(master.GetBool("/entry/instrument/detector/pixel_mask_applied"));
     CHECK(master.ReadVector<uint32_t>("/entry/instrument/detector/countrate_correction_lookup_table")
           == std::vector<uint32_t>{0, 1, 3, 7});
 

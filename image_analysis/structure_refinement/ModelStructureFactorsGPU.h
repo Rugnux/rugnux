@@ -5,7 +5,7 @@
 
 // A model's structure factors, and the maps made from coefficients on its reflections, on the GPU (CUDA
 // builds only). It is what model validation computes on the CPU - F_calc from the model's density on a
-// grid (gemmi's DensityCalculator, IT92, the Refmac-compatible blur and its unblur) and F_mask from the
+// grid (gemmi's DensityCalculator, the atoms' form factors (ModelGrid.h), the Refmac-compatible blur and its unblur) and F_mask from the
 // bulk-solvent mask (gemmi's SolventMasker with the Refmac radii), each transformed and read off as
 // prepare_asu_data() lists them; and the inverse transform of a set of map coefficients, as
 // get_f_phi_on_grid() and MapFromFPhi() make it - moved to the device. The two agree to rounding, not
@@ -27,17 +27,17 @@
 #include "gemmi/asudata.hpp"
 #include "gemmi/dencalc.hpp"   // DensityCalculator
 #include "gemmi/grid.hpp"
-#include "gemmi/it92.hpp"
 #include "gemmi/model.hpp"
 #include "gemmi/symmetry.hpp"
 #include "gemmi/unitcell.hpp"
 
+#include "ModelGrid.h"   // ModelDensityCalculator
 #include "ModelStructureFactorsGPUEngine.h"
 
 // Each atom's density as PutModelDensityOnGrid() (ModelGrid.cpp) sets it up for `dc` - its d_min, rate
 // and blur - in model order; and the atoms of the bulk-solvent mask as PutMaskOnGrid() takes them: each
 // one's index in the model and its radius, probe included.
-void ModelDensityAtoms(const gemmi::Model &model, const gemmi::DensityCalculator<gemmi::IT92<float>, float> &dc,
+void ModelDensityAtoms(const gemmi::Model &model, const ModelDensityCalculator &dc,
                        std::vector<ModelDensityAtom> &atoms, std::vector<int> &mask_atom,
                        std::vector<float> &mask_radius);
 
@@ -88,7 +88,7 @@ private:
     gemmi::UnitCell cell_;
     const gemmi::SpaceGroup *sg_;
     double d_min_;
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> dc_;
+    ModelDensityCalculator dc_;
     ModelStructureFactorsGPUSetup setup_;
     std::vector<gemmi::Miller> rows_;
     std::array<int, 3> map_size_{};

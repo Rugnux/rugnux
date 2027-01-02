@@ -216,8 +216,11 @@ void WriteModelFiles(const PlacedModelMessage &model, const std::string &file_pr
         throw std::runtime_error("unknown space group '" + model.space_group_name + "'");
     const gemmi::Structure st = PlacedModelStructure(model);
     ModelRecord record = st.meta;
-    if (!model.metadata_mmcif.empty())
-        record.twin = TwinDomains(gemmi::cif::read_string(model.metadata_mmcif).blocks[0]);
+    if (!model.metadata_mmcif.empty()) {
+        gemmi::cif::Document metadata = gemmi::cif::read_string(model.metadata_mmcif);
+        record.twin = TwinDomains(metadata.blocks[0]);
+        record.scat_source = ScatteringSource(metadata.blocks[0]);
+    }
     record.software.push_back({.name = "Jungfraujoch", .version = jfjoch_version(),
                                .classification = gemmi::SoftwareItem::DataCollection});
     // WritePlacedModel appends _model.cif and _model.pdb to the prefix it is given.

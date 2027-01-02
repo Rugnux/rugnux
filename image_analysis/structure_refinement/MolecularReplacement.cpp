@@ -23,7 +23,6 @@
 #include <gemmi/modify.hpp>      // remove_hydrogens, remove_alternative_conformations
 #include <gemmi/polyheur.hpp>    // setup_entities, remove_ligands_and_waters
 #include <gemmi/dencalc.hpp>     // DensityCalculator
-#include <gemmi/it92.hpp>        // IT92 x-ray form factors
 #include <gemmi/scaling.hpp>     // Scaling (bulk solvent + anisotropic B)
 #include <gemmi/twin.hpp>        // find_twin_laws
 #include <gemmi/asudata.hpp>     // ReciprocalAsu
@@ -55,7 +54,7 @@
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // The search's resolution range: the low-resolution end is where the bulk solvent, which the search
 // does not model, stops dominating; the high-resolution end is where a predicted model still agrees

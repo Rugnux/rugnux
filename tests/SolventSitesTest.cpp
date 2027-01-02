@@ -9,7 +9,7 @@
 #include <vector>
 
 #include <gemmi/dencalc.hpp>
-#include <gemmi/it92.hpp>
+#include "../image_analysis/structure_refinement/ModelGrid.h"
 
 #include "../image_analysis/structure_refinement/MonomerLibrary.h"
 #include "../image_analysis/structure_refinement/RefinementRestraints.h"
@@ -259,7 +259,7 @@ void add_residue(gemmi::Structure &st, const std::string &code, const gemmi::Pos
 
 // The model's density on a grid (no blur beyond the atoms' B), as a stand-in for the 2mFo-DFc map.
 gemmi::Grid<float> model_map(const gemmi::Structure &st, double d_min) {
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+    ModelDensityCalculator dc;
     dc.d_min = d_min;
     dc.rate = 2.0;
     dc.set_grid_cell_and_spacegroup(st);

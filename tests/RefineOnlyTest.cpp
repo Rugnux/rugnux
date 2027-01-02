@@ -11,7 +11,9 @@
 
 #include <gemmi/dencalc.hpp>
 #include <gemmi/fourier.hpp>
-#include <gemmi/it92.hpp>
+#include <fstream>
+
+#include "../image_analysis/structure_refinement/ModelGrid.h"
 #include <gemmi/mmread_gz.hpp>
 #include <gemmi/mtz.hpp>
 
@@ -50,8 +52,10 @@ bool InTestSet(int h, int k, int l) { return (h * 7 + k * 13 + l * 17) % 10 == 0
 
 // Waters scattered over the test cell, and their own |F|^2 as the data: the model as given scores well.
 // With `strict_ncs` the second half of the waters is the first half moved by a translation, and the model
-// keeps only the first half with a strict-NCS operator (not given) that generates the rest.
-void SyntheticRefineInput(gemmi::Structure &st, RugnuxReflections &data, bool strict_ncs = false) {
+// keeps only the first half with a strict-NCS operator (not given) that generates the rest. Every other atom is of
+// element `second`.
+void SyntheticRefineInput(gemmi::Structure &st, RugnuxReflections &data, bool strict_ncs = false,
+                          gemmi::El second = gemmi::El::O) {
     const gemmi::SpaceGroup *sg = gemmi::find_spacegroup_by_name("P 21 21 21");
     st.cell = test_cell;
     st.spacegroup_hm = sg->xhm();
@@ -68,7 +72,7 @@ void SyntheticRefineInput(gemmi::Structure &st, RugnuxReflections &data, bool st
         res.het_flag = 'H';
         gemmi::Atom a;
         a.name = "O";
-        a.element = gemmi::El::O;
+        a.element = i % 2 == 1 ? second : gemmi::El::O;
         a.pos = test_cell.orthogonalize(gemmi::Fractional(frac(rng), frac(rng), frac(rng)));
         if (strict_ncs && i >= 60)
             a.pos = chain.residues[i - 60].atoms[0].pos + ncs_shift;
@@ -80,7 +84,7 @@ void SyntheticRefineInput(gemmi::Structure &st, RugnuxReflections &data, bool st
     model.chains.push_back(chain);
     st.models.push_back(model);
 
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+    ModelDensityCalculator dc;
     dc.d_min = 2.0;
     dc.grid.unit_cell = test_cell;
     dc.grid.spacegroup = sg;
@@ -343,20 +347,52 @@ TEST_CASE("The refined model's files state the refinement as the report does, an
         CHECK(again.free_set_source == "REMARK3_COUNT");
         CHECK(again.refinement.score.n_free == r.refinement.score.n_free);
     }
-    // The method is told by the file's wavelength, as a run's source is where it is not said
-    for (const auto &[wavelength_A, method] : {std::pair<double, std::string>{1.0, "X-RAY DIFFRACTION"},
-                                               {0.0251, "ELECTRON CRYSTALLOGRAPHY"}}) {
-        data.wavelength_A = wavelength_A;
+    // The method is that of the scattering factors the program was told to use (rugnux --electron), which the
+    // file's wavelength does not change
+    for (const auto &[electrons, method] : {std::pair<bool, std::string>{false, "X-RAY DIFFRACTION"},
+                                            {true, "ELECTRON CRYSTALLOGRAPHY"}}) {
+        data.wavelength_A = 0.0251;
+        UseElectronFormFactors(electrons);
         const RefineOnlyResult known = RunRefineOnly(data, st, 0, settings, logger);
         REQUIRE(known.refinement.ok);
         CHECK(known.method == method);
+        CHECK(ElectronFormFactors() == electrons);
         WriteRefineOutputs(known, prefix, "x.mtz", "model.cif", logger);
         for (const char *file : {"_refined_model.cif", "_refined_model.pdb"})
             CHECK(gemmi::read_structure_gz(prefix + file).get_info("_exptl.method") == method);
         CHECK(gemmi::read_structure_gz(prefix + "_refined_model.cif").meta.refinement.at(0).id == method);
+        std::ifstream cif(prefix + "_refined_model.cif");
+        const std::string text((std::istreambuf_iterator<char>(cif)), std::istreambuf_iterator<char>());
+        CHECK((text.find("Table 4.3.2.2 (electrons") != std::string::npos) == electrons);
     }
+    UseElectronFormFactors(false);
     for (const char *file : {"_refined_model.cif", "_refined_model.pdb", "_refined_maps.mtz", "_blobs.json", "_report.txt"})
         std::filesystem::remove(prefix + file);
+}
+
+// Electron data are scored with the electron scattering factors: the data of a model of two elements made with the
+// electron table, in which a sulfur scatters 2.6 times an oxygen at s = 0 and not twice, fit it with the electron table
+// (rugnux --electron), and not with the X-ray one.
+TEST_CASE("RunRefineOnly scores electron data with the electron scattering factors", "[refine_only]") {
+    gemmi::Structure st;
+    RugnuxReflections data;
+    UseElectronFormFactors(true);
+    SyntheticRefineInput(st, data, false, gemmi::El::S);
+    UseElectronFormFactors(false);
+    RefinementSettings settings;
+    settings.score_only = true;
+    settings.gpu = false;
+    settings.nthreads = 2;
+    Logger logger("RefineOnlyTest");
+    data.wavelength_A = 0.0251;
+    const RefineOnlyResult xray = RunRefineOnly(data, st, 0, settings, logger);
+    UseElectronFormFactors(true);
+    const RefineOnlyResult electron = RunRefineOnly(data, st, 0, settings, logger);
+    UseElectronFormFactors(false);
+    REQUIRE(electron.refinement.ok);
+    REQUIRE(xray.refinement.ok);
+    CHECK(electron.refinement.score.r_work < 0.03);
+    CHECK(xray.refinement.score.r_work > 2 * electron.refinement.score.r_work);
 }
 
 TEST_CASE("RunRefineOnly takes the worst-fit free-flag class where the model file gives no count", "[refine_only]") {

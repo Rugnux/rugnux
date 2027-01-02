@@ -128,6 +128,8 @@ Given a model (`rugnux --model model.pdb`), the model is placed as a rigid body 
 
 The model electron density is sampled on a grid (IT92 X-ray form factors, with GEMMI's Gaussian blur for the grid spacing) and Fourier-transformed to structure factors $F_\mathrm{calc}(hkl)$ up to the data resolution.
 
+**Electron data** (`rugnux --electron`, or an input whose source is an electron one: stated by the file, or told by a wavelength below 0.06 Å; in `--mode refine` the option alone) take the electron scattering factors instead, everywhere the model is computed from - molecular replacement, validation, refinement and the maps: the five-Gaussian parameterisation of the neutral atoms' elastic scattering factors in International Tables for Crystallography vol. C, table 4.3.2.2 (Peng, Ren, Dudarev & Whelan, 1996), as GEMMI tabulates it. There are no ions in that table, so every atom scatters as the neutral atom whatever its charge. The table is held on the scale at which a water molecule scatters at $s = 0$ as its ten electrons - one factor over all elements, which the model's overall scale (§14.2) takes up - so that the bulk solvent's $k_\mathrm{sol}$ keeps its X-ray range. Nothing else changes: the bulk solvent is the same flat mask, and scattering is kinematic.
+
 ### 14.2 Bulk solvent and scaling
 
 A flat bulk-solvent mask around the model (the REFMAC radii, on the density's grid, or on one of its own at 0.75 Å where that grid is too coarse for the mask's 0.8 Å shrink to act) is transformed to $F_\mathrm{mask}$, and the model is scaled to the observed amplitudes by an overall least-squares fit of a scale $k$, an anisotropic $B$, and the flat-solvent parameters $k_\mathrm{sol}, B_\mathrm{sol}$:

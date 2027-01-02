@@ -231,8 +231,6 @@ void DectrisSimplonClient::InitializeDetector(DetectorSetup& setup) {
                               "Initialize unsuccessful");
 
     SetConfig(SimplonModule::Detector, "roi_mode", setup.GetDECTRISROI());
-    // The detector keeps the compression it was last given, and not all of its choices can be read here
-    SetConfig(SimplonModule::Detector, "compression", "bslz4");
     // Configure streaming, disable file writer and monitor
     SetConfig(SimplonModule::Stream, "format", "cbor");
     SetConfig(SimplonModule::Stream, "mode", "enabled");
@@ -282,6 +280,34 @@ void DectrisSimplonClient::PrepareAcquisition(const DiffractionExperiment& exper
     SetConfigIfDifferent(SimplonModule::Detector, "frame_time", std::chrono::duration<float>(experiment.GetFrameTime()).count(), 1e-9);
     SetConfigIfDifferent(SimplonModule::Detector, "nimages", experiment.GetFrameNumPerTrigger());
     SetConfigIfDifferent(SimplonModule::Detector, "ntrigger", experiment.GetNumTriggers());
+}
+
+bool DectrisSimplonClient::SetCompression(CompressionAlgorithm algorithm) {
+    auto offered = GetDetCfg("compression").allowed_values;
+    auto offers = [&offered](const std::string &name) {
+        return std::find(offered.begin(), offered.end(), name) != offered.end();
+    };
+
+    // The detector's name of the compression: SIMPLON 1.8.0 has bitshuffle/Zstandard as experimental-bszstd
+    std::string compression;
+    switch (algorithm) {
+        case CompressionAlgorithm::BSHUF_LZ4:
+            compression = "bslz4";
+            break;
+        case CompressionAlgorithm::BSHUF_ZSTD:
+            compression = offers("bszstd") ? "bszstd" : "experimental-bszstd";
+            break;
+        case CompressionAlgorithm::NO_COMPRESSION:
+            compression = "none";
+            break;
+        default: // the detector has no other
+            break;
+    }
+
+    // Every detector has bslz4
+    const bool sends_it = (compression == "bslz4") || offers(compression);
+    SetConfig(SimplonModule::Detector, "compression", sends_it ? compression : "bslz4");
+    return sends_it;
 }
 
 void DectrisSimplonClient::ConfigureDetector(const DiffractionExperiment &experiment) {

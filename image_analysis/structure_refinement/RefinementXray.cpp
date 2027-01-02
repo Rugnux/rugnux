@@ -17,7 +17,6 @@
 
 
 #include "gemmi/dencalc.hpp"
-#include "gemmi/it92.hpp"
 #include "gemmi/math.hpp"
 #include "gemmi/twin.hpp"
 
@@ -36,7 +35,7 @@
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // The free reflections a likelihood bin is fitted on, at least.
 constexpr size_t FREE_PER_BIN = 100;

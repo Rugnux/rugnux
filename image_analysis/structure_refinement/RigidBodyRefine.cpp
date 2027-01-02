@@ -17,7 +17,6 @@
 #include <ceres/rotation.h>
 
 #include "gemmi/dencalc.hpp"   // DensityCalculator
-#include "gemmi/it92.hpp"      // IT92 x-ray form factors
 #include "gemmi/scaling.hpp"   // Scaling (bulk solvent + anisotropic B)
 
 #include "ModelFFT.h"               // MapToFPhi
@@ -32,7 +31,7 @@
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // The ladder the placement is walked down. It starts coarse because the model arrives already placed
 // but out by a cell's worth of non-isomorphism: at 6 A a few hundred reflections see the body as a

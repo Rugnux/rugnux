@@ -4355,6 +4355,8 @@ Detector must be in `Idle` state.
 Default behavior is for the call to block until detector is ready to accept soft/TTL triggers.
 However, this behavior can be changed by settings `async_start` to true in the request body, 
 in which case the call will return immediately and one needs to use `/wait_until_running` to ensure detector is ready to run.
+A blocking call that is answered with 200 means that the detector takes a trigger. If the data collection is cancelled
+(`/cancel`) before the call is answered, the answer is an error (500, `Start cancelled`) and the detector is not to be triggered.
 Optional `tokens` protect the dataset: while set, its statistics, buffered images and plots
 require `Authorization: Bearer <token>`.
 
@@ -4751,13 +4753,14 @@ No authorization required
 ### HTTP request headers
 
  - **Content-Type**: Not defined
- - **Accept**: Not defined
+ - **Accept**: application/json
 
 ### HTTP response details
 
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 **200** | Trigger sent |  -  |
+**500** | Error within Jungfraujoch code - see output message. |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 

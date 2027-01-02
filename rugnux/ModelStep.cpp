@@ -17,6 +17,7 @@
 #include "../image_analysis/scale_merge/ReindexAmbiguity.h"
 #include "../image_analysis/scale_merge/RfreeFlags.h"
 #include "../image_analysis/structure_refinement/DifferenceMap.h"
+#include "../image_analysis/structure_refinement/ModelGrid.h"   // ElectronFormFactors
 #include "ResultReport.h"   // TwinningVerdictKey
 
 namespace {
@@ -28,6 +29,7 @@ namespace {
 ModelRecord RugnuxModelRecord(bool electrons, bool by_mr) {
     ModelRecord record;
     record.experiments.emplace_back().method = ExperimentMethod(electrons);
+    record.scat_source = ScatteringFactorSource(ElectronFormFactors());
     record.software.push_back(RugnuxAs(gemmi::SoftwareItem::DataReduction));
     record.software.push_back(RugnuxAs(gemmi::SoftwareItem::DataScaling));
     if (by_mr)

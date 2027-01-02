@@ -16,9 +16,10 @@
 
 #include "gemmi/solmask.hpp"   // SolventMasker
 
+#include <atomic>
+
 #include "../../common/ParallelFor.h"
 #ifdef __APPLE__
-#include <atomic>
 
 #include "../../common/JFJochException.h"
 #include "../../common/Logger.h"
@@ -28,7 +29,9 @@
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+std::atomic<bool> electron_form_factors{false};
+
+using Table = FormFactors<float>;
 
 // The box of grid points gemmi's Grid::use_points_in_box<true>() walks around one atom.
 struct AtomBox {
@@ -406,6 +409,14 @@ bool PutDensityOnGridMetal(gemmi::Grid<float> &grid, const std::vector<DensityBo
 // walks the points by index and takes the orbit of every point it has not visited yet, so it reduces
 // each orbit into the orbit's lowest index - the point none of whose mates has a lower one. They depend
 // on the grid's size and space group only, so a zone finds them once for all its evaluations.
+void UseElectronFormFactors(bool electrons) {
+    electron_form_factors = electrons;
+}
+
+bool ElectronFormFactors() {
+    return electron_form_factors;
+}
+
 std::vector<size_t> OrbitLeaders(const gemmi::Grid<float> &grid, size_t nthreads) {
     const std::vector<gemmi::GridOp> ops = grid.get_scaled_ops_except_id();
     if (ops.empty())

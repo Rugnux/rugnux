@@ -24,7 +24,7 @@
 //
 // FAST calls never wait for a slow one and make at most one request, on another connection:
 //   GetState, GetStatus    no request: the snapshot (below)
-//   Stop                   disarm; fails after 2 s without an answer
+//   Stop                   disarm; fails after 5 s without an answer
 //   GetErrorDescription    the detector's list of errors; 1 s
 //   Trigger                answered at once with an external trigger (refused); see below for the internal one
 //
@@ -58,7 +58,7 @@
 //   ready, acquire               left armed by someone: disarmed, then as idle
 //   na, error                    the initialize command, then as idle
 //   initialize, configure, test  fails, "Detector busy"
-//   idle                         stream and compression settings written, geometry and version read
+//   idle                         stream settings written, geometry and version read
 // So a detector that was switched off, restarted or left armed needs only a new Initialize.
 class DectrisDetectorWrapper : public DetectorWrapper {
     constexpr static std::chrono::milliseconds STATUS_PERIOD{1000};

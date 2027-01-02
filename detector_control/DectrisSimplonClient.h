@@ -32,7 +32,7 @@ struct SimplonDeadlines {
     // State and error list: 0.5 ms; waits for a configuration write to end (0.25 s for the threshold)
     std::chrono::milliseconds status{1000};
     // Disarm and cancel: 2 to 8 ms, 110 ms in the middle of a series
-    std::chrono::milliseconds stop{2000};
+    std::chrono::milliseconds stop{5000};
     // 1 ms for a number, 50 ms for the pixel mask
     std::chrono::milliseconds config_read{std::chrono::seconds(30)};
     // 20 ms; 0.25 s for the threshold and the photon energy
@@ -92,6 +92,8 @@ public:
     void ReadDetectorConfig(DetectorSetup &setup);
     void ConfigureDetector(const DiffractionExperiment& experiment);
     void PrepareAcquisition(const DiffractionExperiment& experiment); // the settings of one collection
+    // The compression of the images; false if the detector does not offer it and sends bslz4 instead
+    bool SetCompression(CompressionAlgorithm algorithm);
     void Arm();
     void InitializeDetector(DetectorSetup& setup);
     std::string GetSoftwareVersion();

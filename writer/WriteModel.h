@@ -48,7 +48,19 @@ struct ModelRecord : gemmi::Metadata {
         double fraction = 0;
     };
     std::vector<TwinDomain> twin;
+    // The table the atoms scattered with in what the programs computed from the model (ScatteringFactorSource), as
+    // _atom_type.scat_source; empty: not stated.
+    std::string scat_source;
 };
+
+// The atoms' scattering factors in rugnux (FormFactors, image_analysis/structure_refinement/ModelGrid.h), as a
+// model file names their source: the X-ray table's, or the electron table's.
+std::string ScatteringFactorSource(bool electrons);
+// `source` (ModelRecord::scat_source) in the mmCIF block of a model: of every atom type of its _atom_type loop, and
+// as the one item where the block has none (the record sent to the writer). Nothing where empty.
+void AddScatteringSource(gemmi::cif::Block &block, const std::string &source);
+// And read back from such a block.
+std::string ScatteringSource(gemmi::cif::Block &block);
 
 // `twin` (ModelRecord) in the mmCIF block of a model, where depositions carry it: the domains as
 // _pdbx_reflns_twin, and _refine.details saying what that makes of the R factors beside it. Nothing where empty.

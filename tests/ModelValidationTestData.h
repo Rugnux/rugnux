@@ -169,9 +169,9 @@ namespace {
     }
 
     // The zone's density calculator, as the rigid body sets it up for `model`.
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> ZoneDensity(const gemmi::Structure &st,
+    ModelDensityCalculator ZoneDensity(const gemmi::Structure &st,
                                                                     const gemmi::Model &model, double d_min) {
-        gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+        ModelDensityCalculator dc;
         dc.d_min = d_min;
         dc.rate = 1.5;
         dc.grid.unit_cell = st.cell;

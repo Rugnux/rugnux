@@ -27,7 +27,6 @@
 #include <ceres/rotation.h>
 
 #include "gemmi/fourier.hpp"   // get_size_for_hkl, get_f_phi_on_grid
-#include "gemmi/it92.hpp"
 #include "gemmi/modify.hpp"    // remove_hydrogens
 #include "gemmi/scaling.hpp"
 #include "gemmi/stats.hpp"     // calculate_data_statistics

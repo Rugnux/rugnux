@@ -12,6 +12,7 @@
 #include "../writer/FileWriter.h"
 #include "../writer/WriteModel.h"
 #include "../writer/WriteRugnuxFiles.h"
+#include "../image_analysis/structure_refinement/ModelGrid.h"   // ElectronFormFactors
 
 namespace {
 
@@ -248,6 +249,7 @@ void WriteRefinedModel(const RefinementResult &rf, const std::string &method, co
     ModelRecord placed_elsewhere;
     if (!method.empty())
         placed_elsewhere.experiments.emplace_back().method = method;
+    placed_elsewhere.scat_source = ScatteringFactorSource(ElectronFormFactors());
     WritePlacedModel(*rf.model, cell, space_group, prefix + "_refined", logger,
                      RugnuxModelRecord(placed_elsewhere, rf));
     WriteModelMaps(*rf.maps, prefix + "_refined", logger);

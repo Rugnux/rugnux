@@ -225,6 +225,25 @@ std::string ExperimentMethod(bool electrons) {
     return electrons ? "ELECTRON CRYSTALLOGRAPHY" : "X-RAY DIFFRACTION";
 }
 
+std::string ScatteringFactorSource(bool electrons) {
+    return electrons ? "International Tables for Crystallography Vol. C, Table 4.3.2.2 (electrons, neutral atoms)"
+                     : "International Tables for Crystallography Vol. C, Table 6.1.1.4";
+}
+
+void AddScatteringSource(gemmi::cif::Block &block, const std::string &source) {
+    if (source.empty())
+        return;
+    if (gemmi::cif::Loop *types = block.find_loop("_atom_type.symbol").get_loop())
+        types->add_columns({"_atom_type.scat_source"}, gemmi::cif::quote(source));
+    else
+        block.set_pair("_atom_type.scat_source", gemmi::cif::quote(source));
+}
+
+std::string ScatteringSource(gemmi::cif::Block &block) {
+    gemmi::cif::Column source = block.find_values("_atom_type.scat_source");
+    return source.length() > 0 ? source.str(0) : "";
+}
+
 void AddTwinDomains(gemmi::cif::Block &block, const std::vector<ModelRecord::TwinDomain> &twin) {
     if (twin.empty())
         return;
@@ -249,9 +268,11 @@ std::vector<ModelRecord::TwinDomain> TwinDomains(gemmi::cif::Block &block) {
 
 namespace {
 
-// The mmCIF document of a model as LabelledModel left it, with the record's twin domains.
+// The mmCIF document of a model as LabelledModel left it, with the record's source of the scattering factors and
+// twin domains.
 gemmi::cif::Document ModelDocument(const gemmi::Structure &st, const ModelRecord &record) {
     gemmi::cif::Document doc = gemmi::make_mmcif_document(st);
+    AddScatteringSource(doc.blocks[0], record.scat_source);
     AddTwinDomains(doc.blocks[0], record.twin);
     return doc;
 }

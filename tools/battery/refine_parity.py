@@ -47,7 +47,7 @@ def run_refmac(workdir, model, mtz, d_min, extra):
     keywords += "".join(line + "\n" for line in extra) + "end\n"
     log = os.path.join(workdir, "refmac.log")
     with open(log, "w") as fh:
-        subprocess.run(["nice", "refmac5", "hklin", mtz, "xyzin", model,
+        subprocess.run(["nice", "refmacat", "hklin", mtz, "xyzin", model,
                         "hklout", os.path.join(workdir, "refmac.mtz"), "xyzout", os.path.join(workdir, "refmac.pdb")],
                        input=keywords.encode(), stdout=fh, stderr=subprocess.STDOUT, cwd=workdir, env=ccp4_env())
     return parse_refmac(open(log, errors="replace").read())

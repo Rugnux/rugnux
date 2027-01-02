@@ -57,7 +57,7 @@ namespace {
 
     void check_same_grid(const gemmi::UnitCell &cell, const char *group, double d_min) {
         const gemmi::Structure st = random_crystal(cell, group);
-        gemmi::DensityCalculator<gemmi::IT92<float>, float> cpu, gpu;
+        ModelDensityCalculator cpu, gpu;
         for (auto *dc : {&cpu, &gpu}) {
             dc->d_min = d_min;
             dc->rate = 1.5;

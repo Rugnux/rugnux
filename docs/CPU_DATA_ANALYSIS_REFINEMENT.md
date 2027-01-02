@@ -88,7 +88,9 @@ $$
 with the atoms' $F_\mathrm{calc}$ computed with the dictionary's riding hydrogens included (§15.4), from the IT92
 form factors: a single-atom ion (a metal or a halide the dictionary describes) as the ion its dictionary charge
 makes it - Mg²⁺ and Na⁺ 10 electrons, K⁺, Ca²⁺ and Cl⁻ 18 - every other atom as the neutral atom, whatever formal
-charge the file gives it (a carboxylate's O⁻, a lysine's N⁺); the refined model is written with those charges. The
+charge the file gives it (a carboxylate's O⁻, a lysine's N⁺); the refined model is written with those charges. On
+electron data the atoms scatter with the electron table instead (§14.1: International Tables vol. C, table 4.3.2.2),
+which has neutral atoms only, so there an ion too scatters as the neutral atom. The
 scale, the anisotropic B, the bulk solvent and the likelihood's parameters are fitted at the start of each
 **macro-cycle** (§15.3) and held fixed while the minimiser runs; the mask is drawn for the model as it is
 at that point.
@@ -855,6 +857,7 @@ rebuilding is outside it. Within that scope, these are its present limits:
 
 ## References
 
+- L. M. Peng, G. Ren, S. L. Dudarev & M. J. Whelan, "Robust parameterization of elastic and absorptive electron atomic scattering factors", *Acta Cryst.* **A52** (1996), 257-276 (the atoms' scattering factors on electron data, §14.1, §15.2).
 - R. C. Agarwal, "A new least-squares refinement technique based on the fast Fourier transform algorithm", *Acta Cryst.* **A34** (1978), 791-809 (the gradient by the FFT method, §15.2).
 - L. Piela, J. Kostrowicki & H. A. Scheraga, "On the multiple-minima problem in the conformational analysis of molecules: deformation of the potential energy hypersurface by the diffusion equation method", *J. Phys. Chem.* **93** (1989), 3339-3346, and A. Jack & M. Levitt, "Refinement of large structures by simultaneous minimization of energy and R factor", *Acta Cryst.* **A34** (1978), 931-935 (the members refined on blurred data, §15.7).
 - J. Praznikar, P. V. Afonine, G. Guncar, P. D. Adams & D. Turk, "Averaged kick maps: less noise, more signal... and probably less bias", *Acta Cryst.* **D65** (2009), 921-931, and J. C. Nwachukwu, M. R. Southern, J. R. Kiefer, P. V. Afonine, P. D. Adams, T. C. Terwilliger & K. W. Nettles, "Improved crystallographic structures using extensive combinatorial refinement", *Structure* **21** (2013), 1923-1930 (the kicked members, their averaged map and the crossover residue by residue, §15.7).

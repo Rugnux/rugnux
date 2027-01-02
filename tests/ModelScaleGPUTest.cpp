@@ -138,7 +138,7 @@ gemmi::Scaling<float> ModelPoints(const char *cryst, double zone) {
         hkl.push_back(hv.hkl);
     const SymmetryComposition composition(grid, zone, hkl);
 
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+    ModelDensityCalculator dc;
     dc.d_min = zone;
     dc.rate = 1.5;
     dc.grid.unit_cell = st.cell;

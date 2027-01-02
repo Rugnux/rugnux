@@ -11,7 +11,6 @@
 #include <optional>
 
 #include "gemmi/dencalc.hpp"
-#include "gemmi/it92.hpp"
 #include "gemmi/solmask.hpp"   // SolventMasker, refmac_radius_for_bulk_solvent
 
 #include "../../common/ParallelFor.h"
@@ -20,7 +19,7 @@
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // One atom's density as the gather takes it, anisotropic with U (as PutModelDensityOnGrid() grids it), with `blur`.
 ModelDensityAtom AnisoDensityAtom(const gemmi::Atom &atom, const gemmi::SMat33<float> &u,

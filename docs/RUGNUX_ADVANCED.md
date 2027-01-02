@@ -241,11 +241,16 @@ experiment — a beamline, a resolution, a temperature — as readily as its mol
 In their place the files state what rugnux did, and nothing it did not compute:
 
 - The experiment's method, `_exptl.method` and EXPDTA, from the run and not from the input model:
-  `X-RAY DIFFRACTION`, or `ELECTRON CRYSTALLOGRAPHY` where the run's source is an electron one (stated by the
-  input, or told by a wavelength below 0.06 Å). `_refine.pdbx_refine_id` of a refined model is the same. In
-  `--mode refine` the method is told the same way by the wavelength the reflection file states; where it
-  states none, no method is written, and the refinement stands under `X-RAY DIFFRACTION`, whose scattering
-  factors it uses (as it does on electron data).
+  `X-RAY DIFFRACTION`, or `ELECTRON CRYSTALLOGRAPHY` where the run's source is an electron one (`--electron`,
+  or stated by the input, or told by a wavelength below 0.06 Å). `_refine.pdbx_refine_id` of a refined model is
+  the same. In `--mode refine` the method is `ELECTRON CRYSTALLOGRAPHY` with `--electron` and `X-RAY DIFFRACTION`
+  without; without it and where the reflection file states no wavelength, no method is written, and the
+  refinement stands under `X-RAY DIFFRACTION`, whose scattering factors it uses.
+- The source of the atoms' scattering factors, `_atom_type.scat_source` (mmCIF only; the PDB format has no
+  record for it): the X-ray table of International Tables vol. C (6.1.1.4), or on electron data the electron
+  table (4.3.2.2, neutral atoms) - the factors everything computed from the model was computed with. rugnux takes
+  the electron table on electron data (`--electron`, or an input that is of an electron source); a model the
+  broker's live processing writes always states the X-ray table, which is what it uses.
 - `_software`: Rugnux with its version, once for each of its roles — `data reduction` and `data scaling`
   where the run processed the data, `phasing` where molecular replacement placed the model
   (`MODEL_PLACEMENT= MR`; a model placed as given, by its rigid body, brought its phases with it), and

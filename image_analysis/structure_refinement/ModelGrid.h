@@ -1,15 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Filip Leonarski, Paul Scherrer Institute <filip.leonarski@psi.ch>
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: GPL-3.0-only AND MPL-2.0
+
+// FormFactorCoef::calculate_sf follows GEMMI's formfact.hpp (https://github.com/project-gemmi/gemmi/blob/master/include/gemmi/formfact.hpp)
+// (c) Global Phasing Ltd., Mozilla Public License Version 2.0
 
 #pragma once
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <iterator>
 #include <utility>
 #include <vector>
 
+#include "gemmi/c4322.hpp"     // electron form factors
 #include "gemmi/dencalc.hpp"   // DensityCalculator
 #include "gemmi/grid.hpp"
 #include "gemmi/it92.hpp"      // IT92 x-ray form factors
@@ -26,17 +31,104 @@
 // (empty in P1). Both functions below take them, for a grid of the same size.
 std::vector<size_t> OrbitLeaders(const gemmi::Grid<float> &grid, size_t nthreads);
 
-// The IT92 coefficients of an atom of element `el` and charge `charge`: the ion's where IT92 tabulates that ion
-// (Mg2+, Na1+, Cl1- ...), the neutral atom's otherwise. gemmi's own lookup, IT92::get(), takes the neutral atom
-// whatever the charge unless its global ignore_charge is turned off; this one does not depend on it.
+// An atom's scattering factor as a sum of five Gaussians, sum a_i exp(-b_i stol2), whatever the radiation: the X-ray
+// table's four and its constant (a fifth with b = 0), the electron table's five. gemmi's coefficients, so that its
+// density and gradient code takes them; on X-ray data the numbers are those of gemmi::IT92 to the bit.
 template <class Real>
-const typename gemmi::IT92<Real>::Coef &IonFormFactor(gemmi::El el, signed char charge) {
-    using T = gemmi::IT92<Real>;
-    if (charge != 0)
-        for (size_t i = 0; i < std::size(T::ion_list); i++)
-            if (T::ion_list[i] == std::pair<gemmi::El, signed char>(el, charge))
-                return T::data[99 + i];
-    return T::get(el, 0);
+struct FormFactorCoef : gemmi::GaussianCoef<5, 0, Real> {
+    // argument: (sin(theta)/lambda)^2. The fifth term first, as gemmi's IT92 coefficients add their constant.
+    Real calculate_sf(Real stol2) const {
+        Real sf = this->a(4) * std::exp(-this->b(4) * stol2);
+        for (int i = 0; i < 4; ++i)
+            sf += this->a(i) * std::exp(-this->b(i) * stol2);
+        return sf;
+    }
+};
+
+// Which scattering factors the model's atoms are given: X-ray ones unless told the data were measured with electrons.
+// One choice for the process, as gemmi's own tables are switched: a run's data are of one kind, and everything that
+// computes from the model - structure factors, gradients, maps, the molecular replacement - has to take the same
+// table. The program sets it once, before anything is computed from a model (rugnux: --electron, or the input's
+// own electron source; jfjoch_broker: the source of the instrument, at the start of each collection); nothing in the
+// library changes it.
+void UseElectronFormFactors(bool electrons);
+bool ElectronFormFactors();
+
+// The table the model's atoms scatter with, as gemmi::DensityCalculator takes one.
+//  - X-rays: International Tables for Crystallography vol. C (1992), table 6.1.1.4 (gemmi::IT92), with its ions.
+//  - electrons: the neutral atoms' elastic scattering factors of International Tables for Crystallography vol. C,
+//    table 4.3.2.2 (gemmi::C4322), whatever the atom's charge. They are held on the scale at which a water molecule
+//    scatters at s = 0 as its ten electrons: one factor over the whole table, which the model's overall scale takes
+//    up, and which leaves the bulk solvent's density (k_sol) and the cutoff of an atom's density in the units the
+//    X-ray table gives them.
+// Peng, Ren, Dudarev & Whelan (1996) Acta Cryst. A52, 257-276
+template <class Real>
+struct FormFactors {
+    using Coef = FormFactorCoef<Real>;
+
+    // The neutral atom's, as gemmi's IT92::get() gives by default.
+    static const Coef &get(gemmi::El el, signed char /*charge*/ = 0, int /*serial*/ = 0) {
+        if (ElectronFormFactors())
+            return Electron()[&gemmi::C4322<Real>::get(el) - gemmi::C4322<Real>::data];
+        return Xray()[&gemmi::IT92<Real>::get(el, 0) - gemmi::IT92<Real>::data];
+    }
+
+    // The ion's where the X-ray table has that ion (Mg2+, Na1+, Cl1- ...), the neutral atom's otherwise. gemmi's own
+    // lookup takes the neutral atom whatever the charge unless its global ignore_charge is turned off; this one does
+    // not depend on it.
+    static const Coef &ion(gemmi::El el, signed char charge) {
+        using T = gemmi::IT92<Real>;
+        if (charge != 0 && !ElectronFormFactors())
+            for (size_t i = 0; i < std::size(T::ion_list); i++)
+                if (T::ion_list[i] == std::pair<gemmi::El, signed char>(el, charge))
+                    return Xray()[99 + i];
+        return get(el);
+    }
+
+private:
+    static const std::vector<Coef> &Xray() {
+        static const std::vector<Coef> table = [] {
+            std::vector<Coef> t;
+            for (const auto &x : gemmi::IT92<Real>::data) {
+                Coef c;
+                for (int i = 0; i < 4; i++) {
+                    c.coefs[i] = x.a(i);
+                    c.coefs[5 + i] = x.b(i);
+                }
+                c.coefs[4] = x.c();
+                c.coefs[9] = 0;
+                t.push_back(c);
+            }
+            return t;
+        }();
+        return table;
+    }
+
+    static const std::vector<Coef> &Electron() {
+        static const std::vector<Coef> table = [] {
+            const auto &o = gemmi::C4322<Real>::get(gemmi::El::O), &h = gemmi::C4322<Real>::get(gemmi::El::H);
+            const Real water = 10 / (o.calculate_sf(0) + 2 * h.calculate_sf(0));
+            std::vector<Coef> t;
+            for (const auto &e : gemmi::C4322<Real>::data) {
+                Coef c;
+                for (int i = 0; i < 5; i++) {
+                    c.coefs[i] = water * e.a(i);
+                    c.coefs[5 + i] = e.b(i);
+                }
+                t.push_back(c);
+            }
+            return t;
+        }();
+        return table;
+    }
+};
+
+// The model's density on a grid, as gemmi computes it, with the atoms' scattering factors from FormFactors.
+using ModelDensityCalculator = gemmi::DensityCalculator<FormFactors<float>, float>;
+
+template <class Real>
+const FormFactorCoef<Real> &IonFormFactor(gemmi::El el, signed char charge) {
+    return FormFactors<Real>::ion(el, charge);
 }
 
 // The B an anisotropic atom's density is cut at the radius of: its largest eigenvalue (of 8 pi^2 U plus the blur), so
@@ -53,7 +145,7 @@ Real AnisoRadiusB(const gemmi::SMat33<Real> &aniso_b) {
 // Apple GPU puts the density on the grid (ModelDensityMetal.h), to the same bits; `gpu` false keeps it on the
 // CPU. `ion_charges`: each atom scatters as the ion its charge makes it (IonFormFactor), not as gemmi's
 // put_model_density_on_grid() takes it, neutral.
-void PutModelDensityOnGrid(gemmi::DensityCalculator<gemmi::IT92<float>, float> &dc, const gemmi::Model &model,
+void PutModelDensityOnGrid(ModelDensityCalculator &dc, const gemmi::Model &model,
                            const std::vector<size_t> &orbit_leaders, size_t nthreads, bool gpu = true,
                            bool ion_charges = false);
 

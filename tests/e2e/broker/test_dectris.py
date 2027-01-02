@@ -123,6 +123,23 @@ def test_without_spot_finding(broker, detector):
     assert [image.spots for image in broker.api.result_scan_get().images] == [None, None]
 
 
+@pytest.mark.parametrize("compression, told", [("bslz4", "bslz4"), ("bszstd", "experimental-bszstd"), ("none", "none"),
+                                                ("bszstd_rle", "bslz4")])  # no detector has the last one
+def test_detector_is_told_the_compression(broker, detector, compression, told):
+    """The file has the compression the images came with, here bitshuffle/LZ4 whatever the detector was told."""
+    broker.initialize()
+    images = images_with_spots(2)
+    broker.api.start_post(dataset(file_prefix="run", images_per_trigger=2, image_time_us=1000, compression=compression))
+    assert detector.setting("compression") == told
+    detector.send(images)
+    broker.api.wait_till_done_post(timeout=30)
+    with h5py.File(broker.work / "run_data_000001.h5") as f:
+        data = f["/entry/data/data"]
+        bitshuffle = data.id.get_create_plist().get_filter(0)
+        assert (bitshuffle[0], bitshuffle[2][4]) == (32008, 2)  # 2: LZ4
+        np.testing.assert_array_equal(data[()], images)
+
+
 def test_dark_images_give_the_mask(broker, detector):
     """20 dark images; a pixel is bad if more than 5 of them have more than 3 counts."""
     broker.configure("dark_mask", number_of_frames=20, max_allowed_pixel_count=3, max_frames_with_signal=5)
@@ -318,9 +335,9 @@ def test_detector_that_stops_answering_in_a_series(broker, detector):
     try:
         start = time.monotonic()
         broker.api.cancel_post()
-        assert time.monotonic() - start < 5
-        assert broker.raw("POST", "/wait_till_done?timeout=20").status == 500
         assert time.monotonic() - start < 8
+        assert broker.raw("POST", "/wait_till_done?timeout=20").status == 500
+        assert time.monotonic() - start < 12
         assert broker.state() == "Error"
     finally:
         detector.process.send_signal(signal.SIGCONT)
@@ -408,7 +425,7 @@ def test_detector_that_stops_answering_before_the_start(broker, detector):
     try:
         start = time.monotonic()
         answer = broker.raw("POST", "/start", dataset(images_per_trigger=2, image_time_us=1000).to_dict())
-        assert time.monotonic() - start < 5
+        assert time.monotonic() - start < 10
         assert answer.status == 500 and "not connected" in answer.json()["msg"]
         assert broker.state() == "Error"
     finally:

@@ -3301,6 +3301,15 @@ export type postTriggerData = {
     url: '/trigger';
 };
 
+export type postTriggerErrors = {
+    /**
+     * Error within Jungfraujoch code - see output message.
+     */
+    500: error_message;
+};
+
+export type postTriggerError = postTriggerErrors[keyof postTriggerErrors];
+
 export type postTriggerResponses = {
     /**
      * Trigger sent

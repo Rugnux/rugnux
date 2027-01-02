@@ -4,6 +4,7 @@
 #include "JFJochServices.h"
 
 #include "../common/JFJochException.h"
+#include "../image_analysis/structure_refinement/ModelGrid.h"
 #include "../image_analysis/structure_refinement/ModelValidation.h"
 #include "../detector_control/SLSDetectorLoader.h"
 #include "../detector_control/DectrisDetectorWrapper.h"
@@ -30,6 +31,9 @@ void JFJochServices::Start(const DiffractionExperiment& experiment,
 
     cannot_stop_detector = false;
     cancel_requested = false;
+
+    // What the atoms of a model scatter with in this collection, for the model step of Rugnux Live
+    UseElectronFormFactors(experiment.IsElectronSource());
 
     if (receiver == nullptr) {
         logger.Debug("   Done!");

@@ -1441,7 +1441,7 @@ TEST_CASE("ModelValidation_ParallelGriddingMatchesGemmi", "[ModelValidation]") {
         };
         // 1.5 A: a 0.5 A grid, where the mask's 0.8 A shrink reaches both of its rings of neighbours
         for (double d_min : {6.0, 3.5, 1.5}) {
-            gemmi::DensityCalculator<gemmi::IT92<float>, float> gemmi_dc;
+            ModelDensityCalculator gemmi_dc;
             gemmi_dc.d_min = d_min;
             gemmi_dc.rate = 1.5;
             gemmi_dc.grid.unit_cell = st.cell;
@@ -1459,7 +1459,7 @@ TEST_CASE("ModelValidation_ParallelGriddingMatchesGemmi", "[ModelValidation]") {
             for (size_t nthreads : {1, 4}) {
                 const std::vector<size_t> leaders = OrbitLeaders(gemmi_mask, nthreads);
 
-                gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+                ModelDensityCalculator dc;
                 dc.d_min = d_min;
                 dc.rate = 1.5;
                 dc.grid.unit_cell = st.cell;
@@ -1499,7 +1499,7 @@ TEST_CASE("ModelValidation_GriddingAnAtomWhoseRadiusStartsAtTheCutoff", "[ModelV
                 a.b_iso = 277.64563f;
             }
 
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+    ModelDensityCalculator dc;
     dc.d_min = 3.5;
     dc.rate = 1.5;
     dc.grid.unit_cell = st.cell;
@@ -1511,7 +1511,7 @@ TEST_CASE("ModelValidation_GriddingAnAtomWhoseRadiusStartsAtTheCutoff", "[ModelV
     CHECK(radius == gemmi::it92_radius_approx(277.64563f));
     CHECK(precal.calculate(radius * radius) == dc.cutoff);
 
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> gemmi_dc = dc;
+    ModelDensityCalculator gemmi_dc = dc;
     gemmi_dc.put_model_density_on_grid(st.models[0]);
     PutModelDensityOnGrid(dc, st.models[0], {}, 4);
     REQUIRE(dc.grid.data.size() == gemmi_dc.grid.data.size());
@@ -1566,7 +1566,7 @@ TEST_CASE("ModelValidation_RigidBodyTranslationDerivativeIsExact", "[ModelValida
     for (const char *cryst : kRigidBodyCrysts) {
         const gemmi::Structure st = AnisoCluster(cryst);
         const double d_min = 3.5;
-        const gemmi::DensityCalculator<gemmi::IT92<float>, float> zone = ZoneDensity(st, st.models[0], d_min);
+        const ModelDensityCalculator zone = ZoneDensity(st, st.models[0], d_min);
         gemmi::Grid<float> grid;
         grid.unit_cell = zone.grid.unit_cell;
         grid.spacegroup = zone.grid.spacegroup;

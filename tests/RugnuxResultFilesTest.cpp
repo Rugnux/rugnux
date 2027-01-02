@@ -24,6 +24,7 @@
 #include <gemmi/to_pdb.hpp>
 #include <nlohmann/json.hpp>
 
+#include "../image_analysis/structure_refinement/ModelGrid.h"   // UseElectronFormFactors
 #include "../common/Definitions.h"
 #include "../common/DiffractionExperiment.h"
 #include "../common/GitInfo.h"
@@ -759,8 +760,11 @@ TEST_CASE("RugnuxResultFiles: a model file states the experiment's method, a pla
         rf.twinned = *run.twin_law != 0;
         rf.twin_law = run.twin_law;
         rf.twin_domain_fractions = run.twin_fractions;
+        // the record names the table the process computes with
+        UseElectronFormFactors(run.electrons);
         const ModelRecord placed_record = RugnuxModelRecord(run.electrons, run.by_mr);
         const ModelRecord refined_record = RugnuxModelRecord(placed_record, rf);
+        UseElectronFormFactors(false);
         const std::string method = run.electrons ? "ELECTRON CRYSTALLOGRAPHY" : "X-RAY DIFFRACTION";
 
         // as rugnux writes them, and as jfjoch_writer does from the END block
@@ -796,6 +800,10 @@ TEST_CASE("RugnuxResultFiles: a model file states the experiment's method, a pla
                 if (cif) {
                     REQUIRE(back.meta.refinement.size() == 1);
                     CHECK(back.meta.refinement[0].id == method);
+                    // the table the atoms scattered with: the electron one on electron data
+                    CHECK(text.find("_atom_type.scat_source") != std::string::npos);
+                    CHECK((text.find("Table 4.3.2.2 (electrons") != std::string::npos) == run.electrons);
+                    CHECK((text.find("Table 6.1.1.4") != std::string::npos) == !run.electrons);
                 }
                 CHECK(text.find("_reflns.") == std::string::npos);
 

@@ -757,6 +757,10 @@ set (`refmac_reason` says why). The runner records `refmac_rfree`, `refmac_rwork
 (setting, reindexing operators of both data sets, what the depositor's amplitudes were made from).
 A `--model-check` run records the REFMAC version in its manifest (`refmac`), as does every recheck,
 and the report lists it.
+REFMAC is run through `refmacat`, which reads the model with gemmi: `refmac5` itself stops on an mmCIF
+model with anisotropic atoms and atom numbers above 9999. Its R-factors differ from those of `refmac5`
+on the same input by up to 0.003, so runs checked with one are not compared with runs checked with the
+other: recheck the baseline.
 
 ### Rechecking an existing run
 

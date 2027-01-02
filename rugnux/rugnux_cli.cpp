@@ -96,6 +96,7 @@
 #include "Rugnux.h"
 #include "StillsLiveMerge.h"
 #include "RugnuxDefaults.h"
+#include "../image_analysis/structure_refinement/ModelGrid.h"   // UseElectronFormFactors
 #include "../image_analysis/structure_refinement/ModelValidation.h"
 #include "../image_analysis/structure_refinement/MonomerLibrary.h"
 #include "../writer/RugnuxReflectionFile.h"
@@ -339,6 +340,7 @@ enum {
     OPT_BEAM_Y,
     OPT_DETECTOR_DISTANCE,
     OPT_WAVELENGTH,
+    OPT_ELECTRON,
     OPT_PIXEL_SIZE,
     OPT_GAIN,
     OPT_SATURATION,
@@ -431,6 +433,7 @@ static option long_options[] = {
     {"beam-y", required_argument, nullptr, OPT_BEAM_Y},
     {"detector-distance", required_argument, nullptr, OPT_DETECTOR_DISTANCE},
     {"wavelength", required_argument, nullptr, OPT_WAVELENGTH},
+    {"electron", no_argument, nullptr, OPT_ELECTRON},
     {"pixel-size", required_argument, nullptr, OPT_PIXEL_SIZE},
     {"gain", required_argument, nullptr, OPT_GAIN},
     {"saturation", required_argument, nullptr, OPT_SATURATION},
@@ -1137,6 +1140,7 @@ struct RugnuxCli {
     std::vector<std::string> restraint_files;   // --restraints and the restraint files among the inputs
     RestraintDictionary restraints;             // read from them, over the embedded dictionary
     bool refine_score_only = false;  // --refine-score-only
+    bool electron = false;           // --electron
     double refine_d_min = 0;         // --refine-d-min
     // --export-unmerged / --no-export-unmerged; not given: on for a rotation run, off for stills
     std::optional<bool> export_unmerged;
@@ -2016,6 +2020,7 @@ int RugnuxCli::Parse(int argc, char **argv) {
             wavelength_A = w;
             break;
         }
+        case OPT_ELECTRON: electron = true; break;
         case OPT_ROT1: rot1_rad = parse_float_arg(optarg, "--rot1", logger); break;
         case OPT_ROT2: rot2_rad = parse_float_arg(optarg, "--rot2", logger); break;
         case OPT_ROT3: rot3_rad = parse_float_arg(optarg, "--rot3", logger); break;
@@ -2311,6 +2316,8 @@ int RugnuxInputRun::PrepareRugnuxInput() {
         settings.score_only = refine_score_only;
         settings.solvent = refine_solvent;
         settings.dictionary = restraints;
+        // a reflection file does not say what it was measured with: the atoms scatter X-rays unless --electron
+        UseElectronFormFactors(electron);
         const RefineOnlyResult refined = RunRefineOnly(std::move(data), model->structure, refine_d_min, settings,
                                                        logger);
         if (!refined.refinement.ok)
@@ -3801,6 +3808,10 @@ int RugnuxInputRun::PrepareRugnuxInput() {
     if (detector_distance_mm) experiment.DetectorDistance_mm(detector_distance_mm.value());
     if (wavelength_A && mode != RugnuxMode::Scale)
         experiment.IncidentWavelength_A(wavelength_A.value(), experiment.IsElectronSource());
+    if (electron)
+        experiment.IncidentWavelength_A(experiment.GetWavelength_A(), true);
+    // The table the model's atoms scatter with, set here once for the run, before anything is computed from a model
+    UseElectronFormFactors(experiment.IsElectronSource());
     if (pixel_size_um) experiment.Detector().PixelSize_um(pixel_size_um.value());
     if (saturation_value) experiment.Detector().SaturationLimit(static_cast<int64_t>(std::ceil(saturation_value.value())));
     if (rot1_rad) experiment.PoniRot1_rad(rot1_rad.value());

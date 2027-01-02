@@ -61,7 +61,7 @@ namespace {
 
     void check_same_grid(const gemmi::UnitCell &cell, const char *group, double d_min) {
         const gemmi::Structure st = random_crystal(cell, group);
-        gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+        ModelDensityCalculator dc;
         dc.d_min = d_min;
         dc.rate = 1.5;
         dc.set_grid_cell_and_spacegroup(st);
@@ -105,6 +105,13 @@ namespace {
         REQUIRE(cudaStreamSynchronize(stream) == cudaSuccess);
         CHECK_PARITY("Model density", "grid points that differ in any bit", DifferingBits(cpu.data, gpu), 0);
     }
+}
+
+// And with the electron table's five Gaussians, which the gather takes as it takes the X-ray table's four and constant.
+TEST_CASE("ModelDensityGPU_ElectronFormFactors", "[gpu][ModelDensity]") {
+    UseElectronFormFactors(true);
+    check_same_grid(gemmi::UnitCell(61, 68, 77, 81, 96, 107), "P 1", 2.0);
+    UseElectronFormFactors(false);
 }
 
 TEST_CASE("ModelDensityGPU_BitIdenticalToCPU", "[gpu][ModelDensity]") {

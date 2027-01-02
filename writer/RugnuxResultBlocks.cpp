@@ -59,6 +59,7 @@ PlacedModelMessage PlacedModelFromStructure(const gemmi::Structure &st, const Un
     std::ostringstream os;
     gemmi::cif::Block block = gemmi::make_mmcif_block(molecule, groups);
     AddTwinDomains(block, record.twin);
+    AddScatteringSource(block, record.scat_source);
     gemmi::cif::write_cif_block_to_stream(os, block);
     p.metadata_mmcif = os.str();
     return p;

@@ -69,8 +69,8 @@ struct FieldStates {
     size_t Combos() const { return combo_start.size() - 1; }
 };
 
-// The IT92 form factor of an element: c + sum a_i exp(-b_i stol2), as a0..a3 b0..b3 c.
-using FormFactor = std::array<float, 9>;
+// The form factor of an element (FormFactors, ModelGrid.h): sum a_i exp(-b_i stol2), as a0..a4 b0..b4.
+using FormFactor = std::array<float, 10>;
 // Per element and row (e * rows + m) its form factor, as every evaluator takes it.
 std::vector<float> FieldFormFactorTable(const FieldReflections &refl, const std::vector<FormFactor> &elements);
 // The terms of -ln L over the working reflections that no state changes: the sum of ln(var), halved for a centric one,

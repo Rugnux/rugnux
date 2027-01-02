@@ -974,6 +974,48 @@ TEST_CASE("JFJochStateMachine_CancelWhileStartIsPrepared") {
     REQUIRE(state_machine.GetMeasurementStatistics()->cancelled);
 }
 
+// A start that returns without an error says that the detector takes a trigger. One that was
+// cancelled before it returned says so, and the collection ends as any cancelled one.
+TEST_CASE("JFJochStateMachine_CancelledStartIsAnError") {
+    Logger logger("JFJochStateMachine_CancelledStartIsAnError");
+
+    DiffractionExperiment experiment(DetJF(2));
+    experiment.Conversion().PedestalG0Frames(0).NumTriggers(1).UseInternalPacketGenerator(true)
+            .ImagesPerTrigger(8).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    for (int i = 0; i < experiment.GetDataStreamsNum(); i++)
+        aq_devices.Add(std::make_unique<MockAcquisitionDevice>(i, 64));
+
+    PreflightGatedPusher pusher;
+    pusher.images_released = true;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(2));
+    state_machine.DebugOnly_SetState(JFJochState::Idle);
+
+    DatasetSettings setup;
+    setup.ImagesPerTrigger(8).NumTriggers(1).FilePrefix("cancelled_start");
+
+    auto start = std::async(std::launch::async, [&] { state_machine.Start(setup, false); });
+    for (int i = 0; i < 400 && !pusher.in_preflight; i++)
+        std::this_thread::sleep_for(25ms);
+    REQUIRE(pusher.in_preflight);
+
+    state_machine.Cancel();
+    pusher.preflight_released = true;
+    REQUIRE_THROWS_WITH(start.get(), Catch::Matchers::ContainsSubstring("Start cancelled"));
+
+    REQUIRE_NOTHROW(state_machine.WaitTillMeasurementDone(30s));
+    auto status = state_machine.GetStatus();
+    REQUIRE(status.state == JFJochState::Idle);
+    REQUIRE_THAT(status.message.value_or(""), Catch::Matchers::ContainsSubstring("cancelled"));
+}
+
 // A cancel supersedes the failure of the start before it: the next wait reports the state the
 // cancel left, not that failure once more.
 TEST_CASE("JFJochStateMachine_CancelSupersedesStartFailure") {

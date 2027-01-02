@@ -309,14 +309,61 @@ TEST_CASE("DectrisSimplonClient_CountingMode", "[detector]") {
     }
 }
 
+// The detector sends the compression of the collection if it offers it, and bslz4 if not
+TEST_CASE("DectrisSimplonClient_Compression", "[detector]") {
+    auto config = SimplonDetectorConfig(); // left with a compression the receiver does not read
+
+    SECTION("bitshuffle/LZ4") {
+        FakeDetector detector(config);
+        DectrisSimplonClient client("127.0.0.1", detector.port);
+        CHECK(client.SetCompression(CompressionAlgorithm::BSHUF_LZ4));
+        CHECK(detector.Written("compression") == "bslz4");
+    }
+    SECTION("No compression") {
+        FakeDetector detector(config);
+        DectrisSimplonClient client("127.0.0.1", detector.port);
+        CHECK(client.SetCompression(CompressionAlgorithm::NO_COMPRESSION));
+        CHECK(detector.Written("compression") == "none");
+    }
+    SECTION("bitshuffle/Zstandard, not offered") {
+        FakeDetector detector(config);
+        DectrisSimplonClient client("127.0.0.1", detector.port);
+        CHECK_FALSE(client.SetCompression(CompressionAlgorithm::BSHUF_ZSTD));
+        CHECK(detector.Written("compression") == "bslz4");
+    }
+    SECTION("bitshuffle/Zstandard, offered as experimental") {
+        config["compression"]["allowed_values"] = {"lz4", "bslz4", "none", "experimental-trpx", "experimental-bszstd"};
+        FakeDetector detector(config);
+        DectrisSimplonClient client("127.0.0.1", detector.port);
+        CHECK(client.SetCompression(CompressionAlgorithm::BSHUF_ZSTD));
+        CHECK(detector.Written("compression") == "experimental-bszstd");
+        // The detector has no Zstandard with run-length encoding
+        CHECK_FALSE(client.SetCompression(CompressionAlgorithm::BSHUF_ZSTD_RLE));
+        CHECK(detector.Written("compression") == "bslz4");
+    }
+    SECTION("bitshuffle/Zstandard, offered") {
+        config["compression"]["allowed_values"] = {"lz4", "bslz4", "none", "bszstd", "experimental-bszstd"};
+        FakeDetector detector(config);
+        DectrisSimplonClient client("127.0.0.1", detector.port);
+        CHECK(client.SetCompression(CompressionAlgorithm::BSHUF_ZSTD));
+        CHECK(detector.Written("compression") == "bszstd");
+    }
+    SECTION("A detector that does not say what it offers") {
+        config["compression"].erase("allowed_values");
+        FakeDetector detector(config);
+        DectrisSimplonClient client("127.0.0.1", detector.port);
+        CHECK(client.SetCompression(CompressionAlgorithm::BSHUF_LZ4));
+        CHECK_FALSE(client.SetCompression(CompressionAlgorithm::NO_COMPRESSION));
+        CHECK(detector.Written("compression") == "bslz4");
+    }
+}
+
 TEST_CASE("DectrisSimplonClient_Initialize", "[detector]") {
-    // The detector was left with a stream compression the receiver does not read
     FakeDetector detector(SimplonDetectorConfig());
     DectrisSimplonClient client("127.0.0.1", detector.port);
     DetectorSetup setup = DetDECTRIS(1, 1, "Test", "127.0.0.1");
     REQUIRE_NOTHROW(client.InitializeDetector(setup));
 
-    CHECK(detector.Written("compression") == "bslz4");
     CHECK(detector.Written("stream/format") == "cbor");
     CHECK(detector.Written("stream/mode") == "enabled");
     CHECK(detector.Written("filewriter/mode") == "disabled");
@@ -445,6 +492,7 @@ TEST_CASE("DectrisDetectorWrapper_Series", "[detector]") {
         REQUIRE_NOTHROW(wrapper.Configure(experiment));
         REQUIRE_NOTHROW(wrapper.Start(experiment));
         CHECK(wrapper.GetState() == DetectorState::BUSY); // at once: Start has read the state
+        CHECK(detector.Written("compression") == "bslz4");
         REQUIRE_THROWS(wrapper.Trigger());
         CHECK(WaitForState(wrapper, DetectorState::IDLE, 1s));
         REQUIRE_NOTHROW(wrapper.Stop());
@@ -579,7 +627,7 @@ TEST_CASE("DectrisDetectorWrapper_DetectorDoesNotAnswer", "[detector]") {
     SimplonDeadlines deadlines;
     deadlines.config_read = deadlines.config_write = deadlines.arm = deadlines.initialize = 1500ms;
     DectrisDetectorWrapper wrapper(detector.port, deadlines);
-    auto experiment = DectrisExperiment(DetectorTiming::Auto, 500);
+    auto experiment = DectrisExperiment(DetectorTiming::Auto, 1500);
     REQUIRE_NOTHROW(wrapper.Initialize(experiment, {}));
     REQUIRE_NOTHROW(wrapper.Configure(experiment));
 
@@ -601,7 +649,7 @@ TEST_CASE("DectrisDetectorWrapper_DetectorDoesNotAnswer", "[detector]") {
         CHECK(TimeOf([&] { CHECK(wrapper.GetState() == DetectorState::IDLE); }) < 20ms);
         CHECK(TimeOf([&] { wrapper.GetErrorDescription(); }) < 1200ms);
         CHECK(wrapper.GetState() == DetectorState::IDLE);
-        CHECK(TimeOf([&] { CHECK_THROWS(wrapper.Stop()); }) < 2200ms);
+        CHECK(TimeOf([&] { CHECK_THROWS(wrapper.Stop()); }) < 5200ms);
 
         // After 3 s the state says so, and a slow call fails with the first read of the state
         CHECK(WaitForState(wrapper, DetectorState::NOT_CONNECTED, 3500ms - Since(start)));
@@ -636,7 +684,7 @@ TEST_CASE("DectrisDetectorWrapper_DetectorDoesNotAnswer", "[detector]") {
         detector.Set([&] { detector.answers = false; });
 
         SECTION("Stop gives up the trigger with the disarm, and is repeated when the detector answers again") {
-            CHECK(TimeOf([&] { CHECK_THROWS(wrapper.Stop()); trigger.join(); }) < 2200ms);
+            CHECK(TimeOf([&] { CHECK_THROWS(wrapper.Stop()); trigger.join(); }) < 5200ms);
             CHECK(trigger_error != "");
             detector.Set([&] { detector.answers = true; });
             CHECK(detector.Armed());

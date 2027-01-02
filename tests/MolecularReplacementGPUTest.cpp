@@ -66,7 +66,7 @@ TEST_CASE("MolecularReplacement_GPUMatchesCPU", "[gpu][MolecularReplacement]") {
     }
     CHECK(MolecularReplacementGPU::TransformBytes(ft, true) > MolecularReplacementGPU::TransformBytes(ft, false));
     // The molecular transform's FFT.
-    gemmi::DensityCalculator<gemmi::IT92<float>, float> dc;
+    ModelDensityCalculator dc;
     dc.d_min = 4.0;
     dc.rate = 1.5;
     gemmi::Structure st = PlaceSearchModel(model, truth, t, cell, gemmi::get_spacegroup_p1());

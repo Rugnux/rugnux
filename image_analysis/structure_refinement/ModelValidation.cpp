@@ -29,7 +29,6 @@
 #include <gemmi/polyheur.hpp>   // setup_entities
 #include <gemmi/blob.hpp>       // find_blobs_by_flood_fill (the anomalous peaks)
 #include <gemmi/neighbor.hpp>   // NeighborSearch
-#include <gemmi/it92.hpp>      // IT92 x-ray form factors
 #include <gemmi/dencalc.hpp>   // DensityCalculator
 #include <gemmi/fourier.hpp>   // get_size_for_hkl, get_f_phi_on_grid (the maps)
 #include <gemmi/solmask.hpp>   // SolventMasker
@@ -103,7 +102,7 @@ std::vector<float> AnomalousDifferenceWeights(const std::vector<double> &inv_d2,
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // Stable key for a Miller index reduced into the ASU (indices are small, well within +/-512).
 long hkl_key(const gemmi::Miller &h) {

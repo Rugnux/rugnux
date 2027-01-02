@@ -3648,6 +3648,8 @@ paths:
         Default behavior is for the call to block until detector is ready to accept soft/TTL triggers.
         However, this behavior can be changed by settings `async_start` to true in the request body, 
         in which case the call will return immediately and one needs to use `/wait_until_running` to ensure detector is ready to run.
+        A blocking call that is answered with 200 means that the detector takes a trigger. If the data collection is cancelled
+        (`/cancel`) before the call is answered, the answer is an error (500, `Start cancelled`) and the detector is not to be triggered.
         Optional `tokens` protect the dataset: while set, its statistics, buffered images and plots
         require `Authorization: Bearer <token>`.
       requestBody:
@@ -3770,6 +3772,12 @@ paths:
       responses:
         "200":
           description: Trigger sent
+        "500":
+          description: Error within Jungfraujoch code - see output message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error_message'
 
   /cancel:
     post:

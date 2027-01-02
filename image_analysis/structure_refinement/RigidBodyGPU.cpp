@@ -11,7 +11,6 @@
 
 #include "gemmi/dencalc.hpp"   // DensityCalculator
 #include "gemmi/calculate.hpp"  // count_atom_sites
-#include "gemmi/it92.hpp"      // IT92 x-ray form factors
 #include "gemmi/scaling.hpp"   // Scaling
 
 #include "ModelScaling.h"           // FitModelScale
@@ -23,7 +22,7 @@
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // What a zone needs of the model, the cell and the group: the grid, each atom's density and mask
 // radius, the images and the scale's constraints. The same for every fit of a validation.

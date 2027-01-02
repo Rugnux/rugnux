@@ -676,7 +676,8 @@ std::vector<MergedOutput> MergeStillsGroups(const DiffractionExperiment &experim
 
 // What rugnux states of its own work in a model file it writes (ModelRecord, writer/WriteModel.h); nothing rugnux
 // does not compute is in it. Of a model placed against data this run processed: the method of the experiment
-// (`electrons`: DiffractionExperiment::IsElectronSource), and itself as the software of the data reduction and the
+// (`electrons`: DiffractionExperiment::IsElectronSource), the table its atoms scatter with in this process
+// (ElectronFormFactors), and itself as the software of the data reduction and the
 // scaling - and of the phasing where molecular replacement placed the model (`by_mr`, MODEL_PLACEMENT= MR): a model
 // placed as given, by its rigid body, brought phases found elsewhere.
 ModelRecord RugnuxModelRecord(bool electrons, bool by_mr);

@@ -13,7 +13,6 @@
 #include <gemmi/assembly.hpp>   // expand_ncs
 #include <gemmi/polyheur.hpp>   // setup_entities
 #include <gemmi/modify.hpp>     // transform_pos_and_adp
-#include <gemmi/it92.hpp>       // IT92 x-ray form factors
 #include <gemmi/dencalc.hpp>    // DensityCalculator
 #include <gemmi/scaling.hpp>    // Scaling
 
@@ -46,7 +45,7 @@ void RefractionalizeInto(gemmi::Structure &st, const gemmi::UnitCell &target) {
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // Two candidates that differ by a rotation the model's own group already has describe the same
 // structure, so only one of each class is worth scoring. On a holohedral cell that collapses two

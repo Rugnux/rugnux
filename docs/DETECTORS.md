@@ -29,3 +29,9 @@ Jungfraujoch can be used with DECTRIS detectors, as a data analysis tool.
 In this solution Jungfraujoch controls the Detector Control Unit (DCU) of the detector, and handles the output data stream of the DCU.
 This mode, called "lite" mode, doesn't use FPGA boards, but mostly CPUs and GPUs for indexing.
 The mode is currently experimental and intended for low data rates (100 Hz). 
+
+The detector compresses the images, and Jungfraujoch writes them as they come. At the start of each collection
+the detector is told the `compression` of the dataset settings: `bslz4`, `none`, or `bszstd` on a detector that
+offers bitshuffle/Zstandard (SIMPLON 1.8.0 has it as `experimental-bszstd`). Where the detector does not offer the
+compression asked for, and for `bszstd_rle` and `bszstd_rlehuf`, which no detector has, it sends `bslz4`; the
+collection goes on with a warning in the log of `jfjoch_broker`.

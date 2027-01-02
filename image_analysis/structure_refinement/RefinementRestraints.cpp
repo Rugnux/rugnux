@@ -704,9 +704,23 @@ RefinementTopology BuildRefinementTopology(gemmi::Structure &st, bool hydrogens,
     out.sugar_links = AddSugarLinks(st, monlib);
     gemmi::Logger quiet;   // missing atoms and unknown residues are what the fixed residues report
     quiet.threshold = 0;
-    out.topo = gemmi::prepare_topology(st, monlib, 0,
-                                       hydrogens ? gemmi::HydrogenChange::ReAddButWater : gemmi::HydrogenChange::NoChange,
-                                       /*reorder=*/false, quiet, /*ignore_unknown_links=*/true, /*use_cispeps=*/true);
+    auto prepare = [&](gemmi::HydrogenChange h) {
+        return gemmi::prepare_topology(st, monlib, 0, h, /*reorder=*/false, quiet, /*ignore_unknown_links=*/true,
+                                       /*use_cispeps=*/true);
+    };
+    out.topo = prepare(hydrogens ? gemmi::HydrogenChange::ReAddButWater : gemmi::HydrogenChange::NoChange);
+    if (hydrogens) {
+        // A hydrogen gemmi could not place (on a metal's donor atom, whose link carries no angle) has no position:
+        // the model goes on without it, under a topology made again of the atoms that are left.
+        size_t unplaced = 0;
+        for (gemmi::Chain &ch : model.chains)
+            for (gemmi::Residue &r : ch.residues)
+                unplaced += std::erase_if(r.atoms, [](const gemmi::Atom &a) {
+                    return a.is_hydrogen() && a.calc_flag == gemmi::CalcFlag::Dummy;
+                });
+        if (unplaced > 0)
+            out.topo = prepare(gemmi::HydrogenChange::NoChange);
+    }
     for (size_t i = 0; i < link_ids.size(); i++)
         st.connections[i].link_id = link_ids[i];
     gemmi::Topo *topo = out.topo.get();
@@ -746,16 +760,12 @@ RefinementTopology BuildRefinementTopology(gemmi::Structure &st, bool hydrogens,
         for (int k = 0; k < 2; k++)
             if (b.atoms[k]->is_hydrogen() && !b.atoms[1 - k]->is_hydrogen())
                 out.rider_parent[index.at(b.atoms[k])] = index.at(b.atoms[1 - k]);
-    // A hydrogen gemmi could not place, or with no parent, scatters nothing.
+    // A hydrogen with no parent scatters nothing.
     for (gemmi::Chain &ch : model.chains)
         for (gemmi::Residue &r : ch.residues)
             for (gemmi::Atom &a : r.atoms)
-                if (a.is_hydrogen() && (out.rider_parent[index.at(&a)] < 0 || !std::isfinite(a.pos.x))) {
+                if (a.is_hydrogen() && out.rider_parent[index.at(&a)] < 0)
                     a.occ = 0;
-                    out.rider_parent[index.at(&a)] = -1;
-                    if (!std::isfinite(a.pos.x))
-                        a.pos = r.atoms.front().pos;
-                }
 
     // A residue is refined where the dictionary describes it and every one of its atoms.
     std::set<std::string> fixed_names;

@@ -36,6 +36,22 @@ static bool IsActive(SimplonState state) {
     return (state != SimplonState::Idle) && (state != SimplonState::Na) && (state != SimplonState::Error);
 }
 
+// As in the dataset settings
+static std::string CompressionName(CompressionAlgorithm algorithm) {
+    switch (algorithm) {
+        case CompressionAlgorithm::BSHUF_LZ4:
+            return "bslz4";
+        case CompressionAlgorithm::BSHUF_ZSTD:
+            return "bszstd";
+        case CompressionAlgorithm::BSHUF_ZSTD_RLE:
+            return "bszstd_rle";
+        case CompressionAlgorithm::BSHUF_ZSTD_RLE_HUFF:
+            return "bszstd_rlehuf";
+        default:
+            return "none";
+    }
+}
+
 void DectrisDetectorWrapper::StatusThread(std::stop_token stop) {
     std::mutex sleep_mutex;
     std::condition_variable_any sleep;
@@ -240,6 +256,9 @@ void DectrisDetectorWrapper::Start(const DiffractionExperiment &experiment) {
     ReadStateIdle();
     auto client = simplon.load();
     client->PrepareAcquisition(experiment);
+    if (!client->SetCompression(experiment.GetCompressionAlgorithm()))
+        logger.Warning("Detector does not offer the compression of this collection ({}): it sends bslz4",
+                       CompressionName(experiment.GetCompressionAlgorithm()));
     series_time = std::chrono::duration_cast<std::chrono::milliseconds>(
         experiment.GetFrameTime() * experiment.GetFrameNumPerTrigger());
 

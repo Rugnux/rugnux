@@ -4,6 +4,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "RefinementTestData.h"
+#include "../image_analysis/structure_refinement/ModelFFT.h"   // MapToFPhi
 
 // The draws are pinned to values computed apart from the C++ standard library (Python's random module on a
 // MT19937 seeded as std::mt19937 seeds it), so every library (libstdc++, libc++, MSVC) draws the same numbers.
@@ -494,6 +495,42 @@ TEST_CASE("RefinementRestraints_metal_links_outer_sphere", "[Refinement]") {
         for (const RestraintRecord &r : contacts.records)
             found += (r.atom[0] == mg && r.atom[1] == outer) || (r.atom[0] == outer && r.atom[1] == mg);
         CHECK(found == 1);
+    }
+}
+
+// A serine whose hydroxyl oxygen binds a magnesium (a LINK record): the hydroxyl hydrogen, which has no place
+// beside the metal, is left out, and every hydrogen there is sits on its residue. Without the record it is there.
+TEST_CASE("RefinementRestraints_hydrogens_on_metal_donor", "[Refinement]") {
+    const gemmi::UnitCell cell(40, 40, 40, 90, 90, 90);
+    for (const bool linked : {false, true}) {
+        gemmi::Structure st = residue_crystal({"SER", "MG"}, cell, "P 1", 5);
+        std::vector<gemmi::Residue> &res = st.models[0].chains[0].residues;
+        const gemmi::Position og = res[0].find_atom("OG", '*')->pos;
+        res[1].atoms[0].pos = og + gemmi::Position((og - res[0].find_atom("CB", '*')->pos).normalized() * 2.1);
+        if (linked) {
+            gemmi::Connection c;
+            c.type = gemmi::Connection::MetalC;
+            c.asu = gemmi::Asu::Same;
+            c.partner1 = gemmi::AtomAddress("A", res[0].seqid, "SER", "OG");
+            c.partner2 = gemmi::AtomAddress("A", res[1].seqid, "MG", "MG");
+            st.connections.push_back(c);
+        }
+        RefinementTopology topo = BuildRefinementTopology(st, true);
+        PlaceRidingHydrogens(topo);
+        CHECK(topo.metal_links == (linked ? 1 : 0));
+        const gemmi::Residue &ser = st.models[0].chains[0].residues[0];
+        CHECK((ser.find_atom("HG", '*') == nullptr) == linked);
+        int hydrogens = 0;
+        for (const gemmi::Atom &h : ser.atoms)
+            if (h.is_hydrogen()) {
+                hydrogens++;
+                double nearest = 1e9;
+                for (const gemmi::Atom &a : ser.atoms)
+                    if (!a.is_hydrogen())
+                        nearest = std::min(nearest, h.pos.dist(a.pos));
+                CHECK(nearest < 1.2);
+            }
+        CHECK(hydrogens >= 4);
     }
 }
 
@@ -1172,6 +1209,76 @@ TEST_CASE("Refinement_special_position", "[Refinement]") {
     CHECK(k.pos.z == Catch::Approx(20).margin(0.15));
     CHECK(k.occ == 0.25f);
     CHECK(r.r_free < 0.6 * r.r_free_start);
+}
+
+// The atoms scatter with the X-ray table - gemmi's IT92, to the bit - unless the data are electron data, and then with
+// the electron table (International Tables vol. C, table 4.3.2.2) as neutral atoms, on the scale of a water's ten
+// electrons. One atom's structure factors, through the density on the grid, are its form factor under its B.
+TEST_CASE("Refinement_form_factors_by_radiation", "[Refinement]") {
+    REQUIRE_FALSE(ElectronFormFactors());
+    const float stol2 = 0.04f;   // 2.5 A
+    for (gemmi::El el : {gemmi::El::H, gemmi::El::C, gemmi::El::N, gemmi::El::O, gemmi::El::S, gemmi::El::Fe}) {
+        const auto &ours = FormFactors<float>::get(el);
+        const auto &it92 = gemmi::IT92<float>::get(el, 0);
+        CHECK(ours.calculate_sf(stol2) == it92.calculate_sf(stol2));
+        const auto a = ours.precalculate_density_iso(25.0f), b = it92.precalculate_density_iso(25.0f);
+        for (int k = 0; k < 5; k++) {
+            CHECK(a.a[k] == b.a[k]);
+            CHECK(a.b[k] == b.b[k]);
+        }
+    }
+    CHECK(FormFactors<double>::get(gemmi::El::C).calculate_sf(0.04) == gemmi::IT92<double>::get(gemmi::El::C, 0).calculate_sf(0.04));
+
+    gemmi::Structure st;
+    st.cell = gemmi::UnitCell(20, 22, 24, 90, 90, 90);
+    st.spacegroup_hm = "P 1";
+    st.setup_cell_images();
+    st.models.emplace_back(1);
+    st.models[0].chains.emplace_back("A");
+    gemmi::Residue res;
+    gemmi::Atom atom;
+    atom.element = gemmi::El::C;
+    atom.pos = gemmi::Position(3, 4, 5);
+    atom.b_iso = 20;
+    atom.occ = 1;
+    res.atoms.push_back(atom);
+    st.models[0].chains[0].residues.push_back(res);
+    auto check_single_atom = [&] {
+        ModelDensityCalculator dc;
+        dc.d_min = 2.0;
+        dc.rate = 1.5;
+        dc.set_grid_cell_and_spacegroup(st);
+        dc.set_refmac_compatible_blur(st.models[0]);
+        PutModelDensityOnGrid(dc, st.models[0], {}, 1, false);
+        const auto fcalc = MapToFPhi(dc.grid).prepare_asu_data(dc.d_min, dc.blur, false, false, false);
+        REQUIRE(fcalc.v.size() > 100);
+        const auto &coef = FormFactors<double>::get(gemmi::El::C);
+        double worst = 0;
+        for (const auto &hv : fcalc.v) {
+            const double s2 = st.cell.calculate_stol_sq(hv.hkl);
+            const double f = coef.calculate_sf(s2) * std::exp(-atom.b_iso * s2);
+            worst = std::max(worst, std::abs(std::abs(hv.value) / f - 1.0));
+        }
+        CHECK(worst < 0.01);
+    };
+    check_single_atom();
+
+    UseElectronFormFactors(true);
+    // carbon's row of the table, and a water's at s = 0
+    const double a[5] = {0.0893, 0.2563, 0.7570, 1.0487, 0.3575}, b[5] = {0.2465, 1.7100, 6.4094, 18.6113, 50.2523};
+    const double water = 1.9834 + 2 * 0.5288;
+    double carbon = 0;
+    for (int i = 0; i < 5; i++)
+        carbon += a[i] * std::exp(-b[i] * 0.04);
+    CHECK(FormFactors<double>::get(gemmi::El::C).calculate_sf(0.04) == Catch::Approx(10.0 / water * carbon).epsilon(1e-9));
+    CHECK(FormFactors<float>::get(gemmi::El::C).calculate_sf(stol2) == Catch::Approx(10.0 / water * carbon).epsilon(1e-5));
+    CHECK(FormFactors<double>::get(gemmi::El::O).calculate_sf(0.0) + 2 * FormFactors<double>::get(gemmi::El::H).calculate_sf(0.0)
+          == Catch::Approx(10.0).epsilon(1e-12));
+    // the electron table has neutral atoms only
+    CHECK(IonFormFactor<double>(gemmi::El::Mg, 2).calculate_sf(0.04) == FormFactors<double>::get(gemmi::El::Mg).calculate_sf(0.04));
+    check_single_atom();
+    UseElectronFormFactors(false);
+    CHECK(FormFactors<double>::get(gemmi::El::C).calculate_sf(0.0) == Catch::Approx(6.0).margin(0.01));
 }
 
 // Single-atom ions scatter as the ions they are (10 electrons for Mg2+, 18 for Cl-), every other atom as the

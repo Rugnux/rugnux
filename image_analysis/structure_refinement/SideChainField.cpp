@@ -11,11 +11,11 @@
 #include <set>
 
 #include <spdlog/fmt/fmt.h>
-#include <gemmi/it92.hpp>
 #include <gemmi/neighbor.hpp>
 
 #include "../../common/ParallelFor.h"
 #include "../bragg_integration/BraggExp.h"
+#include "ModelGrid.h"   // FormFactors
 #include "RefinementMath.h"
 #include "SideChainRotamers.h"
 
@@ -354,9 +354,10 @@ std::vector<float> FieldFormFactorTable(const FieldReflections &refl, const std:
     for (size_t e = 0; e < elements.size(); e++)
         for (size_t m = 0; m < rows; m++) {
             const FormFactor &ff = elements[e];
-            float f = ff[8];
+            // the fifth term first, as FormFactorCoef::calculate_sf adds them
+            float f = ff[4] * std::exp(-ff[9] * refl.stol2[m]);
             for (int i = 0; i < 4; i++)
-                f += ff[i] * std::exp(-ff[4 + i] * refl.stol2[m]);
+                f += ff[i] * std::exp(-ff[5 + i] * refl.stol2[m]);
             f0[e * rows + m] = f;
         }
     return f0;
@@ -371,9 +372,9 @@ double FieldLogVar(const FieldReflections &refl) {
 }
 
 FormFactor FieldFormFactor(gemmi::El el, const gemmi::SpaceGroup &sg) {
-    FormFactor f = gemmi::IT92<float>::get(el, 0).coefs;
+    FormFactor f = FormFactors<float>::get(el).coefs;
     const auto centring = static_cast<float>(sg.operations().cen_ops.size());
-    for (int i : {0, 1, 2, 3, 8})
+    for (int i = 0; i < 5; i++)
         f[i] *= centring;
     return f;
 }

@@ -18,7 +18,7 @@
 
 namespace {
 
-using Table = gemmi::IT92<float>;
+using Table = FormFactors<float>;
 
 // The density calculator model validation grids F_calc with: d_min, rate 1.5 and the blur gemmi's
 // set_refmac_compatible_blur() gives this model.

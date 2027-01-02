@@ -344,7 +344,7 @@ def run_refmac(workdir, tag, mtz, xyz, keywords):
     """REFMAC's R-work and R-free as it prints them, one per cycle."""
     log = os.path.join(workdir, tag + ".log")
     with open(log, "w") as fh:
-        subprocess.run(["refmac5", "hklin", mtz, "xyzin", xyz,
+        subprocess.run(["refmacat", "hklin", mtz, "xyzin", xyz,
                         "hklout", os.path.join(workdir, tag + "_out.mtz"),
                         "xyzout", os.path.join(workdir, tag + "_out.pdb")],
                        input=keywords.encode(), stdout=fh, stderr=subprocess.STDOUT,

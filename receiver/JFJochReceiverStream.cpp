@@ -28,8 +28,7 @@ void JFJochReceiverStream::ApplyStartMessage(DiffractionExperiment &experiment, 
     experiment.Detector().CountRateCorrectionLookupTable(msg.countrate_correction_lookup_table);
     experiment.Detector().FlatfieldApplied(msg.flatfield_enabled);
     experiment.Detector().VirtualPixelInterpolationApplied(msg.virtual_pixel_interpolation_enabled);
-    // The mask written with the data is ours, never uploaded to the detector
-    experiment.ApplyPixelMask(false);
+    experiment.ApplyPixelMask(msg.pixel_mask_enabled);
     // Images are forwarded byte-for-byte, so the stream decides both width and sign
     experiment.Detector().BitDepthImage(msg.bit_depth_image);
     experiment.PixelSigned(msg.pixel_signed);
