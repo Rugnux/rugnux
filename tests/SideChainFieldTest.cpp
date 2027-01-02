@@ -76,3 +76,65 @@ TEST_CASE("SideChainField_recovers_the_rotamer_the_data_hold", "[Refinement]") {
         CHECK(std::abs(std::remainder(chi - 180.0, 360.0)) < 1.0);
     CHECK(r.energy_after < r.energy_before);
 }
+
+namespace {
+
+// An evaluator that puts the first residue it is asked about in its first rotamer and prefers nothing after that.
+class FirstMoveEvaluator : public SideChainFieldEvaluator {
+public:
+    int calls = 0;
+    void SetTotal(const std::vector<std::complex<float>> &) override {}
+    std::vector<double> Evaluate(const FieldStates &states) override {
+        std::vector<double> energy(states.Combos(), 0.0);
+        if (calls++ == 0)
+            energy[1] = -1e6;
+        return energy;
+    }
+    void Move(const FieldStates &, int) override {}
+    std::vector<std::complex<float>> Contribution(const FieldStates &, int) override { return {}; }
+};
+
+}  // namespace
+
+TEST_CASE("SideChainField_revisits_every_residue_near_a_move", "[Refinement]") {
+    // Two lysines in a P1 box. The first is moved in the first sweep; the second has an atom 5.5 A from the first's
+    // side chain, closer than the 6 A within which a move has a residue visited again, so the second sweep visits
+    // both. The two atoms are placed with a whole cell of a neighbour search built for 5 A between them.
+    const double edge = 41.0, search_cell = edge / 8;
+    gemmi::Residue first = lysine(180, 180, 180, 180), second = lysine(180, 180, 180, 180);
+    second.seqid = gemmi::SeqId(2, ' ');
+    const SideChain sc = *MakeSideChain(first);
+    const std::vector<double> rotamer = SideChainRotamers("LYS", 4)[0];
+    const std::vector<gemmi::Position> turned = sc.Build(rotamer);
+    // the side chain's atom farthest along x, as given or as moved, and the second residue's atom least along x
+    gemmi::Position tip = sc.pos[0], low = sc.pos[0];
+    tip.x = -INFINITY;
+    for (size_t i = 0; i < sc.pos.size(); i++) {
+        if (sc.depth[i] >= 2)
+            for (const gemmi::Position &p : {sc.pos[i], turned[i]})
+                if (p.x > tip.x)
+                    tip = p;
+        if (sc.pos[i].x < low.x)
+            low = sc.pos[i];
+    }
+    const gemmi::Position to_edge(2 * search_cell - 0.1 - tip.x, 0, 0);
+    for (gemmi::Atom &a : first.atoms)
+        a.pos += to_edge;
+    for (gemmi::Atom &a : second.atoms)
+        a.pos += tip - low + gemmi::Position(5.5, 0, 0) + to_edge;
+
+    gemmi::Structure st = box(first, "P 1");
+    st.cell = gemmi::UnitCell(edge, edge, edge, 90, 90, 90);
+    st.setup_cell_images();
+    st.models[0].chains[0].residues.push_back(second);
+
+    FirstMoveEvaluator evaluator;
+    const SideChainFieldResult r = OptimiseSideChainField(st, std::vector<int>(18, 0), std::vector<char>(18, 1), {}, 1.0,
+                                                          1, evaluator);
+    REQUIRE(r.candidates == 2);
+    REQUIRE(r.moves.size() == 1);
+    REQUIRE(r.moves[0].name == "LYS A1");
+    REQUIRE(r.moves[0].chi_after == rotamer);
+    CHECK(r.sweeps == 2);
+    CHECK(evaluator.calls == 4);   // both residues in either sweep
+}

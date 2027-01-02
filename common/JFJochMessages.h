@@ -401,8 +401,10 @@ struct PlacedModelMessage {
     // in a block from before they were carried
     std::vector<std::string> subchain, entity_id;
     std::vector<int32_t> label_seq;
-    // The input model's metadata - entities, sequences, references, authors, software, secondary structure -
-    // as the mmCIF categories gemmi writes for them, without coordinates; empty where there is none
+    // What the model is besides its atoms - entities, sequences, references, links, secondary structure, TLS
+    // groups, classification - and what Rugnux states of its own work on it (its software roles, a refined model's
+    // refinement statistics), as the mmCIF categories gemmi writes for them, without coordinates; nothing of where
+    // the input model came from (SetModelRecord, writer/WriteModel.h); empty where there is none
     std::string metadata_mmcif;
 };
 

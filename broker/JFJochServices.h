@@ -3,7 +3,9 @@
 
 #pragma once
 
-#include <shared_mutex>
+#include <atomic>
+#include <functional>
+#include <memory>
 #include "../common/DiffractionExperiment.h"
 #include "../jungfrau/JFCalibration.h"
 #include "../common/Logger.h"
@@ -27,16 +29,28 @@ struct RugnuxLiveSettings {
 };
 
 class JFJochServices {
-    mutable std::shared_timed_mutex detector_mutex;
-
     JFJochReceiverService *receiver = nullptr;
-    std::unique_ptr<DetectorWrapper> detector;
+
+    // The wrapper needs no lock (every method from any thread), so there is none here: whoever uses the
+    // detector takes a copy of the pointer and calls with that. The wrapper therefore lives until the
+    // last call on it has returned, also when On() or Off() has dropped it meanwhile.
+    std::atomic<std::shared_ptr<DetectorWrapper>> detector;
     std::shared_ptr<ZMQImagePuller> image_puller;
 
     std::atomic<bool> cannot_stop_detector = false;
+    std::atomic<bool> cancel_requested = false;
+    // Images the detector says it took, empty if it cannot say or cannot be asked
+    std::optional<uint64_t> CollectedImages(const DetectorWrapper &det) const;
 
     RugnuxLiveSettings rugnux;
     Logger &logger;
+
+    // Neither throws: what is wrong with the detector is returned (empty if nothing), so that the
+    // caller goes on to stop the receiver in every case
+    std::string WaitForDetectorIdle(const DetectorWrapper &det);
+    std::string StopDetector();
+
+    std::function<std::unique_ptr<DetectorWrapper>()> test_detector;
 public:
     explicit JFJochServices(Logger &in_logger);
     void On(DiffractionExperiment& experiment);
@@ -63,6 +77,8 @@ public:
 
     void SetSpotFindingSettings(const SpotFindingSettings &settings);
     JFJochServices& Receiver(JFJochReceiverService *input);
+    // For tests: On() takes its detector from here instead of making a SLS or DECTRIS one
+    JFJochServices& TestDetector(std::function<std::unique_ptr<DetectorWrapper>()> input);
 
     std::optional<DetectorStatus> GetDetectorStatus() const;
 

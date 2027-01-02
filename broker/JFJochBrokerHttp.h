@@ -97,8 +97,10 @@ class JFJochBrokerHttp {
     void start_post(const org::openapitools::server::model::Dataset_settings &datasetSettings,
                     httplib::Response &response);
     void status_get(httplib::Response &response);
-    void wait_till_done_post(const std::optional<int32_t> &timeout, httplib::Response &response);
-    void wait_until_running_post(const std::optional<int32_t> &timeout, httplib::Response &response);
+    void wait_till_done_post(const std::optional<int32_t> &timeout, const httplib::Request &request,
+                             httplib::Response &response);
+    void wait_until_running_post(const std::optional<int32_t> &timeout, const httplib::Request &request,
+                                 httplib::Response &response);
 
     void trigger_post(httplib::Response &response);
     void pedestal_post(httplib::Response &response);
@@ -227,6 +229,7 @@ public:
     JFJochServices &Services();
     JFJochBrokerHttp &FrontendDirectory(const std::string &directory);
     void attach(httplib::Server &server);
+    void Cancel(); // as /cancel
 
     ~JFJochBrokerHttp() = default;
 };

@@ -34,8 +34,10 @@ namespace {
 }
 
 RugnuxStructure::RugnuxStructure(std::shared_ptr<const gemmi::Structure> model, const UnitCell &cell,
-                                 const gemmi::SpaceGroup &space_group, std::optional<MtzTable> coefficients)
-    : model(std::move(model)), cell(cell), space_group(space_group), coefficients(std::move(coefficients)) {}
+                                 const gemmi::SpaceGroup &space_group, std::optional<MtzTable> coefficients,
+                                 gemmi::Metadata record)
+    : model(std::move(model)), cell(cell), space_group(space_group), record(std::move(record)),
+      coefficients(std::move(coefficients)) {}
 
 bool RugnuxStructure::HasMaps() const {
     return coefficients.has_value();
@@ -53,7 +55,7 @@ bool RugnuxStructure::HasAnomalousMap() const {
 std::string RugnuxStructure::ModelCif() const {
     std::unique_lock ul(structure_mutex);
     if (!model_cif)
-        model_cif = PlacedModelMmcif(*model, cell, space_group);
+        model_cif = PlacedModelMmcif(*model, cell, space_group, record);
     return *model_cif;
 }
 
@@ -121,10 +123,10 @@ void PublishStructures(RugnuxLiveStatus &status, const PlacedModelOutput &placed
         if (refined_maps)
             refined_coefficients = refined_maps->coefficients;
         refined_structure = std::make_shared<RugnuxStructure>(refined->model, refined->cell, refined->space_group,
-                                                              std::move(refined_coefficients));
+                                                              std::move(refined_coefficients), refined->record);
     }
     status.Structure(std::make_shared<RugnuxStructure>(placed.model, placed.cell, placed.space_group,
-                                                       std::move(coefficients)),
+                                                       std::move(coefficients), placed.record),
                      std::move(refined_structure));
 }
 

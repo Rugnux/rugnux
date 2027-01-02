@@ -530,7 +530,8 @@ std::vector<SolventSite> AnalyseSolventSites(const gemmi::Structure &st, double 
     gemmi::Model model = st.models[0];   // NeighborSearch takes it non-const
     gemmi::UnitCell cell = st.cell;
     cell.set_cell_images_from_spacegroup(st.find_spacegroup());
-    gemmi::NeighborSearch ns(model, cell, SEARCH_RADIUS);
+    // built with the farthest it is asked for: a site's neighbours out to SEARCH_RADIUS of where its density puts it
+    gemmi::NeighborSearch ns(model, cell, SEARCH_RADIUS + SOLVENT_PEAK_REACH);
     ns.populate(false);
     const gemmi::MonLib &monlib = EmbeddedMonomerLibrary();
 

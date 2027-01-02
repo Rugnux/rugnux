@@ -1038,6 +1038,56 @@ TEST_CASE("JFJochReceiverTest_Cancel", "[JFJochReceiver]") {
     REQUIRE(receiver_out.status.cancelled);
 }
 
+// 100 images asked for, the detector stopped after 50: the collection is judged by the 50 the detector says it took
+TEST_CASE("JFJochReceiverTest_Cancel_DetectorImages", "[JFJochReceiver]") {
+    DiffractionExperiment x(DetJF(2));
+    x.Raw();
+    x.PedestalG0Frames(0).NumTriggers(1).UseInternalPacketGenerator(false).ImagesPerTrigger(100)
+            .IncidentEnergy_keV(12.4);
+    PixelMask pixel_mask(x);
+
+    const bool lost = GENERATE(false, true);
+    const bool detector_says = GENERATE(true, false);
+
+    // Lost on the way: 4 frames of module 1, and frames 30 and 31 of both
+    AcquisitionDeviceGroup aq_devices;
+    auto test = std::make_unique<MockAcquisitionDevice>(0, 64);
+    for (int frame = 1; frame <= 50; frame++) {
+        if (lost && ((frame == 30) || (frame == 31)))
+            continue;
+        test->CreateJFPackets(x, frame, 1, 0, nullptr);
+        if (!lost || (frame < 20) || (frame > 23))
+            test->CreateJFPackets(x, frame, 1, 1, nullptr);
+    }
+    aq_devices.Add(std::move(test));
+
+    Logger logger("JFJochReceiverTest_Cancel_DetectorImages");
+    JFCalibration calib(x);
+    TestImagePusher pusher(0);
+    JFJochReceiverService service(aq_devices, logger, pusher);
+    service.NumThreads(4);
+
+    service.Start(x, pixel_mask, &calib);
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    if (detector_says)
+        service.SetDetectorImages(50);
+    service.CancelOnRequest();
+
+    auto output = service.Stop();
+    CHECK(output.status.cancelled);
+    CHECK(output.status.images_collected == (lost ? 48 : 50));
+    CHECK(output.status.images_taken == (detector_says ? std::optional<uint64_t>(50) : std::nullopt));
+    CHECK(service.GetStatus()->images_taken == output.status.images_taken);
+
+    const uint64_t frames = detector_says ? 50 : 100;
+    CHECK(output.expected_packets == std::vector<uint64_t>(2, frames * 512));
+    CHECK(output.received_packets == std::vector<uint64_t>{(lost ? 48 : 50) * 512, (lost ? 44 : 50) * 512});
+    if (detector_says && !lost)
+        CHECK(output.efficiency == 1.0f);
+    else
+        CHECK(output.efficiency == Catch::Approx((lost ? 92.0 : 100.0) / (2 * frames)));
+}
+
 TEST_CASE("JFJochReceiverTest_Pedestal_Cancel", "[JFJochReceiver]") {
     Logger logger("JFJochReceiverTest_Pedestal_Cancel");
 

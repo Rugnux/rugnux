@@ -3,6 +3,8 @@
 
 #include "JFJochReceiverStream.h"
 
+#include <algorithm>
+
 void JFJochReceiverStream::ApplyStartMessage(DiffractionExperiment &experiment, const StartMessage &msg) {
     // A PSI detector's images are what the experiment set the card up to produce: nothing to learn here.
     if (experiment.GetDetectorType() != DetectorType::DECTRIS)
@@ -241,20 +243,42 @@ void JFJochReceiverStream::Cancel(bool silent) {
     Cut("cancel");
 }
 
+// The detector was stopped before: its stream ends by itself, with every image it sent before. That end may be here
+// already. A collection that has all its images was not cancelled, only the analysis that goes on after them is cut.
+void JFJochReceiverStream::CancelOnRequest() {
+    if (images_collected < static_cast<size_t>(experiment.GetImageNum())) {
+        logger.Warning("Cancelling on request");
+        cancel_requested = true;
+    }
+    Cancel(true);
+    Cut("cancel");
+}
+
 void JFJochReceiverStream::AddToEndMessage(EndMessage &message) {
     if (!end_adu_histogram.empty())
         message.adu_histogram = end_adu_histogram;
 }
 
+// A detector that does not count its images (DECTRIS) numbers them: of a cancelled series those up to the last one
+// that came were taken, and the ones not among them are missing.
+std::optional<int64_t> JFJochReceiverStream::ImagesTakenIfKnown() const {
+    if (const auto taken = JFJochReceiver::ImagesTakenIfKnown())
+        return taken;
+    if (cancel_requested)
+        return max_image_number_received;
+    return {};
+}
+
 // The collection is counted in images, not frames. When the card sums frames, one image is many frames.
 int64_t JFJochReceiverStream::ExpectedImages() const {
-    return experiment.GetImageNum();
+    return ImagesTaken();
 }
 
 float JFJochReceiverStream::GetEfficiency() const {
+    // Where no image was taken, none is missing
     if (ExpectedImages() == 0)
-        return 0;
-    return static_cast<float>(collection_efficiency_sum / static_cast<double>(ExpectedImages()));
+        return (ImagesTakenIfKnown() == 0) ? 1 : 0;
+    return static_cast<float>(std::min(1.0, collection_efficiency_sum / static_cast<double>(ExpectedImages())));
 }
 
 float JFJochReceiverStream::GetProgress() const {

@@ -22,7 +22,7 @@ info:
     requirements on applications that merely interact with the API, regardless of whether they
     communicate through network calls or other mechanisms.
 
-  version: 1.0.2
+  version: 1.1.0-rc.1
   contact:
     name: Filip Leonarski (Paul Scherrer Institute)
     email: filip.leonarski@psi.ch

@@ -3,6 +3,7 @@
 
 #include "JFJochReceiver.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "../common/time_utc.h"
@@ -113,14 +114,22 @@ JFJochReceiverStatus JFJochReceiver::GetStatus() const {
     ret.roi_beam_sum = roi_beam_sum.Read();
 
     ret.compressed_size = compressed_size;
-    ret.max_receive_delay = max_delay;
-    ret.max_image_number_sent = max_image_number_sent;
+    {
+        std::unique_lock ul(max_delay_mutex);
+        ret.max_receive_delay = max_delay;
+    }
+    {
+        std::unique_lock ul(max_image_number_sent_mutex);
+        ret.max_image_number_sent = max_image_number_sent;
+    }
     ret.images_collected = images_collected;
     ret.images_sent = images_sent;
     ret.images_skipped = images_skipped;
     ret.images_dropped = GetImagesDropped();
     ret.images_written = image_pusher.GetImagesWritten();
-    ret.cancelled = cancelled;
+    ret.cancelled = cancelled || cancel_requested;
+    if (const auto taken = ImagesTakenIfKnown())
+        ret.images_taken = taken.value();
     ret.efficiency = GetEfficiency();
     return ret;
 }
@@ -336,6 +345,22 @@ JFJochReceiverOutput JFJochReceiver::GetFinalStatistics() const {
     ret.scan_result = scan_result.GetResult();
     ret.processing_time = plots.GetMeanProcessingTime();
     return ret;
+}
+
+std::optional<int64_t> JFJochReceiver::ImagesTakenIfKnown() const {
+    const int64_t taken = detector_images;
+    if (taken < 0)
+        return {};
+    return std::min(taken, experiment.GetImageNum());
+}
+
+int64_t JFJochReceiver::ImagesTaken() const {
+    return ImagesTakenIfKnown().value_or(experiment.GetImageNum());
+}
+
+void JFJochReceiver::SetDetectorImages(std::optional<uint64_t> images) {
+    if (images)
+        detector_images = static_cast<int64_t>(*images);
 }
 
 void JFJochReceiver::Cancel(bool silent) {

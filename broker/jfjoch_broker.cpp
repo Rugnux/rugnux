@@ -5,6 +5,7 @@
 #include <csignal>
 #include <fstream>
 #include <iostream>
+#include <thread>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -20,38 +21,15 @@
 #include "JFJochBrokerHttp.h"
 #include "JFJochBrokerParser.h"
 
-static httplib::Server *httpServer = nullptr;
-
-static void sigHandler [[noreturn]] (int sig) {
-    switch (sig) {
-        case SIGINT:
-        case SIGQUIT:
-        case SIGTERM:
-        case SIGHUP:
-        default:
-            if (httpServer)
-                httpServer->stop();
-            break;
-    }
-    std::exit(0);
-}
-
-static void setUpUnixSignals(std::vector<int> quitSignals) {
-    sigset_t blocking_mask;
-    sigemptyset(&blocking_mask);
-    for (auto sig : quitSignals)
-        sigaddset(&blocking_mask, sig);
-
-    struct sigaction sa;
-    sa.sa_handler = sigHandler;
-    sa.sa_mask = blocking_mask;
-    sa.sa_flags = 0;
-
-    for (auto sig : quitSignals)
-        sigaction(sig, &sa, nullptr);
-}
-
 int main(int argc, char **argv) {
+    // The signals that end the broker are not handled: they are blocked in every thread (all are made
+    // after this), and main takes them with sigwait() when everything runs
+    sigset_t end_signals;
+    sigemptyset(&end_signals);
+    for (int sig: {SIGQUIT, SIGINT, SIGTERM, SIGHUP})
+        sigaddset(&end_signals, sig);
+    pthread_sigmask(SIG_BLOCK, &end_signals, nullptr);
+
     RegisterHDF5Filter();
     print_license("jfjoch_broker");
 
@@ -130,11 +108,15 @@ int main(int argc, char **argv) {
     ParseRugnuxSettings(settings, broker.Services());
 
     httplib::Server server;
-    httpServer = &server;
     // Set here rather than through httplib's compile-time default.
     server.new_task_queue = [] { return new httplib::ThreadPool(16, 64); };
     // A connection keeps its thread between requests, as before cpp-httplib 0.73.0
     server.set_keep_alive_parking(false);
+    // One broker per port. httplib's own default is SO_REUSEPORT, and with it a second broker started on
+    // the port of a running one is given half of the connections, a cancel meant for the other among them.
+    server.set_socket_options([](socket_t sock) {
+        httplib::set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 1);
+    });
 
     server.Get("/", [](const httplib::Request &req, httplib::Response &res) {
         res.status = 302; // Found (temporary redirect)
@@ -143,16 +125,24 @@ int main(int argc, char **argv) {
     server.set_mount_point("/frontend", settings.getFrontendDirectory());
 
     signal(SIGPIPE, SIG_IGN);
-    std::vector<int> sigs{SIGQUIT, SIGINT, SIGTERM, SIGHUP};
-    setUpUnixSignals(sigs);
 
     broker.attach(server);
 
     logger.Info("Starting HTTP server on {}:{}", http.address, http.port);
-    if (!server.listen(http.address, http.port)) {
+    if (!server.bind_to_port(http.address, http.port)) {
         logger.Error("Failed to start HTTP server on {}:{}", http.address, http.port);
         return EXIT_FAILURE;
     }
+    std::thread http_thread([&] { server.listen_after_bind(); });
 
+    int sig;
+    sigwait(&end_signals, &sig);
+    logger.Info("Signal {}: ending", sig);
+    // No new request is taken, and a collection that is running is cancelled: the detector is stopped
+    // and the files are closed as after /cancel. The detector stays on. The broker is destroyed, on
+    // return, when the collection has ended.
+    server.stop();
+    broker.Cancel();
+    http_thread.join();
     return EXIT_SUCCESS;
 }

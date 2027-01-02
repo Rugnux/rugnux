@@ -54,6 +54,7 @@ protected:
     virtual void OnImage(uint32_t id, DataMessage &message, std::chrono::steady_clock::time_point received) = 0;
     virtual void FinishCollection();          // all images are in: end message, writer, status
     virtual int64_t ExpectedImages() const;
+    std::optional<int64_t> ImagesTakenIfKnown() const override;
     virtual void Cut(const std::string &reason) {}   // the analysis that goes on after the images, if there is one
 
     void AddToEndMessage(EndMessage &message) override;
@@ -76,6 +77,7 @@ public:
 
     void StopReceiver() override;
     void Cancel(bool silent) override;
+    void CancelOnRequest() override;
 
     float GetEfficiency() const override;
     float GetProgress() const override;

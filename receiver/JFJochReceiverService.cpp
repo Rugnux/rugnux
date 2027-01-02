@@ -262,6 +262,28 @@ void JFJochReceiverService::Cancel(bool silent) {
     }
 }
 
+void JFJochReceiverService::CancelOnRequest() {
+    std::unique_lock ul(state_mutex);
+    // A stream receiver may be through already: the detector that was stopped has ended its stream
+    if (receiver && ((state == ReceiverState::Running) || image_puller)) {
+        receiver->CancelOnRequest();
+        // What the cards have got still goes to the receiver
+        if (fpga_puller)
+            fpga_puller->DetectorFinished();
+    }
+}
+
+void JFJochReceiverService::SetDetectorImages(std::optional<uint64_t> images) {
+    std::unique_lock ul(state_mutex);
+    if (receiver)
+        receiver->SetDetectorImages(images);
+}
+
+void JFJochReceiverService::WaitTillDone() {
+    std::unique_lock ul(state_mutex);
+    measurement_done.wait(ul, [this] { return (state != ReceiverState::Running); });
+}
+
 JFJochReceiverOutput JFJochReceiverService::Stop() {
     std::unique_lock ul(state_mutex);
 
@@ -283,6 +305,8 @@ JFJochReceiverOutput JFJochReceiverService::Stop() {
         throw JFJochException(JFJochExceptionCategory::WrongReceiverState, "Receiver idle, cannot stop");
     }
     auto ret = receiver->GetFinalStatistics();
+    // What the receiver learned after it was through (the detector's image count, a cancel) is in the status as well
+    receiver_status.SetStatus(ret.status);
     if (!analysis_warning.empty())
         ret.analysis_warning = analysis_warning;
     return ret;

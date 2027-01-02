@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2025 Filip Leonarski, Paul Scherrer Institute <filip.leonarski@psi.ch>
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <algorithm>
 #include <base64/Base64.h>
 #include <httplib.h>
 
@@ -20,58 +21,64 @@ std::string to_string(SimplonState state) {
     }
 }
 
-DectrisSimplonClient::DectrisSimplonClient(const std::string &addr, uint16_t in_port)
-: hostname(addr), port(in_port),
-  cmd_http(std::make_unique<httplib::Client>(addr, in_port)),
-  status_http(std::make_unique<httplib::Client>(addr, in_port)) {
-    cmd_http->set_keep_alive(true);
-    cmd_http->set_connection_timeout(std::chrono::seconds(1));
-    cmd_http->set_read_timeout(std::chrono::minutes(20)); // Initialize or disarm might take a lot of time
-    cmd_http->set_write_timeout(std::chrono::minutes(20)); // Initialize or disarm might take a lot of time
-
-    status_http->set_keep_alive(true);
-    status_http->set_connection_timeout(std::chrono::milliseconds(500));
-    status_http->set_read_timeout(std::chrono::seconds(1));
-    status_http->set_write_timeout(std::chrono::seconds(1));
+DectrisSimplonClient::DectrisSimplonClient(const std::string &addr, uint16_t in_port, const SimplonDeadlines &in_deadlines)
+: hostname(addr), port(in_port), deadlines(in_deadlines) {
+    cmd.http = Connect();
+    status.http = Connect();
+    trigger.http = Connect();
 }
 
 DectrisSimplonClient::~DectrisSimplonClient() = default;
 
-void DectrisSimplonClient::SendDetectorCommand(SimplonDetectorCommand cmd) {
-    std::string key;
-    switch (cmd) {
-        case SimplonDetectorCommand::Initialize:
-            key = "initialize";
-            break;
-        case SimplonDetectorCommand::Arm:
-            key =  "arm";
-            break;
-        case SimplonDetectorCommand::Disarm:
-            key = "disarm";
-            break;
-        case SimplonDetectorCommand::Trigger:
-            key = "trigger";
-            break;
-        case SimplonDetectorCommand::Cancel:
-            key = "cancel";
-            break;
-    }
-    auto addr = GenAddr(SimplonModule::Detector, SimplonTask::Command, key);
+std::unique_ptr<httplib::Client> DectrisSimplonClient::Connect() const {
+    auto http = std::make_unique<httplib::Client>(hostname, port);
+    http->set_keep_alive(true);
+    // Without TCP_NODELAY a request with a body (every configuration write) waits some 40 ms for the
+    // acknowledgement of its header before the body is sent
+    http->set_tcp_nodelay(true);
+    http->set_connection_timeout(deadlines.connect);
+    return http;
+}
 
-    std::lock_guard lg(cmd_mutex);
-    auto res = cmd_http->Post(addr);
+// The whole request, from the first byte sent to the last one received
+static void SetDeadline(httplib::Client &http, std::chrono::milliseconds deadline) {
+    http.set_read_timeout(deadline);
+    http.set_write_timeout(deadline);
+    http.set_max_timeout(deadline);
+}
 
-    if (!res || res->status != httplib::StatusCode::OK_200) {
-        std::string err_msg = "Command failed " + key;
-        if (!res)
-            err_msg += "; " + to_string(res.error());
-        else {
-            err_msg += "; HTTP" + std::to_string(res->status);
-            if (!res->body.empty())
-                err_msg += "; " + res->body;
-        }
-        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, err_msg);
-    }
+static std::string FailureText(const httplib::Result &res) {
+    if (!res)
+        return to_string(res.error());
+    return "HTTP" + std::to_string(res->status) + (res->body.empty() ? "" : "; " + res->body);
+}
+
+void DectrisSimplonClient::Abort() {
+    for (auto *connection: {&cmd, &status, &trigger})
+        connection->http->stop();
+}
+
+void DectrisSimplonClient::AbortTrigger() {
+    trigger.http->stop();
+}
+
+void DectrisSimplonClient::CheckCommand(const std::string &key, const httplib::Result &res) {
+    if (!res || res->status != httplib::StatusCode::OK_200)
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                              "Command failed " + key + "; " + FailureText(res));
+}
+
+void DectrisSimplonClient::SendCommand(Connection &connection, const std::string &key,
+                                       std::chrono::milliseconds deadline) {
+    std::lock_guard lg(connection.m);
+    SetDeadline(*connection.http, deadline);
+    CheckCommand(key, connection.http->Post(GenAddr(SimplonModule::Detector, SimplonTask::Command, key)));
+}
+
+void DectrisSimplonClient::SendStopCommand(const std::string &key) {
+    auto http = Connect();
+    SetDeadline(*http, deadlines.stop);
+    CheckCommand(key, http->Post(GenAddr(SimplonModule::Detector, SimplonTask::Command, key)));
 }
 
 void DectrisSimplonClient::SetConfig(SimplonModule element, const std::string &key, const nlohmann::json &value) {
@@ -80,20 +87,13 @@ void DectrisSimplonClient::SetConfig(SimplonModule element, const std::string &k
     nlohmann::json j;
     j["value"] = value;
 
-    std::lock_guard lg(cmd_mutex);
-    auto res = cmd_http->Post(addr, j.dump(), "application/json");
+    std::lock_guard lg(cmd.m);
+    SetDeadline(*cmd.http, deadlines.config_write);
+    auto res = cmd.http->Post(addr, j.dump(), "application/json");
 
-    if (!res || res->status != httplib::StatusCode::OK_200) {
-        std::string err_msg = "Configure failed " + key;
-        if (!res)
-            err_msg += "; " + to_string(res.error());
-        else {
-            err_msg += "; HTTP" + std::to_string(res->status);
-            if (!res->body.empty())
-                err_msg += "; " + res->body;
-        }
-        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, err_msg);
-    }
+    if (!res || res->status != httplib::StatusCode::OK_200)
+        throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
+                              "Configure failed " + key + "; " + FailureText(res));
 }
 
 void DectrisSimplonClient::SetConfigIfDifferent(SimplonModule element, const std::string &key, float value, float tolerance) {
@@ -142,11 +142,8 @@ std::string DectrisSimplonClient::GenAddr(SimplonModule element, SimplonTask tas
     return addr;
 }
 
-SimplonConfig
-DectrisSimplonClient::GetConfig(SimplonModule element, SimplonTask task, const std::string &key) {
-    std::lock_guard lg(status_mutex);
-    auto res = status_http->Get(GenAddr(element, task, key));
-
+// What the detector answered to the read of a key: its value, and the limits and the unit if it has them
+static SimplonConfig ParseValue(const std::string &key, const httplib::Result &res) {
     if (!res) {
         throw JFJochException(JFJochExceptionCategory::SimplonError,
                               "Get key " + key + " timeout/error: " + to_string(res.error()));
@@ -167,6 +164,8 @@ DectrisSimplonClient::GetConfig(SimplonModule element, SimplonTask task, const s
             ret.min = j["min"];
         if (j.contains("max"))
             ret.max = j["max"];
+        if (j.contains("allowed_values"))
+            ret.allowed_values = j["allowed_values"];
         return ret;
     } catch (const std::exception &e) {
         throw JFJochException(JFJochExceptionCategory::JSON, e.what());
@@ -174,15 +173,13 @@ DectrisSimplonClient::GetConfig(SimplonModule element, SimplonTask task, const s
 }
 
 SimplonConfig DectrisSimplonClient::GetConfig(SimplonModule element, const std::string &key) {
-    return GetConfig(element, SimplonTask::Config, key);
+    std::lock_guard lg(cmd.m);
+    SetDeadline(*cmd.http, deadlines.config_read);
+    return ParseValue(key, cmd.http->Get(GenAddr(element, SimplonTask::Config, key)));
 }
 
 SimplonConfig DectrisSimplonClient::GetDetCfg(const std::string &key) {
     return GetConfig(SimplonModule::Detector, key);
-}
-
-nlohmann::json DectrisSimplonClient::GetStatus(SimplonModule element, const std::string &key) {
-    return GetConfig(element, SimplonTask::Status, key).val;
 }
 
 template <class T>
@@ -227,13 +224,15 @@ void DectrisSimplonClient::InitializeDetector(DetectorSetup& setup) {
     auto state = GetState();
 
     if ((state == SimplonState::Na) || (state == SimplonState::Error))
-        SendDetectorCommand(SimplonDetectorCommand::Initialize);
+        SendCommand(cmd, "initialize", deadlines.initialize);
 
     if (GetState() != SimplonState::Idle)
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "Initialize unsuccessful");
 
     SetConfig(SimplonModule::Detector, "roi_mode", setup.GetDECTRISROI());
+    // The detector keeps the compression it was last given, and not all of its choices can be read here
+    SetConfig(SimplonModule::Detector, "compression", "bslz4");
     // Configure streaming, disable file writer and monitor
     SetConfig(SimplonModule::Stream, "format", "cbor");
     SetConfig(SimplonModule::Stream, "mode", "enabled");
@@ -242,19 +241,39 @@ void DectrisSimplonClient::InitializeDetector(DetectorSetup& setup) {
     ReadDetectorConfig(setup);
 }
 
-void DectrisSimplonClient::TriggerAcquisition() {
-    SendDetectorCommand(SimplonDetectorCommand::Trigger);
+void DectrisSimplonClient::TriggerAcquisition(std::chrono::milliseconds series_time) {
+    // Not to wait for the trigger before: the detector refuses a second one as well
+    std::unique_lock ul(trigger.m, std::try_to_lock);
+    if (!ul)
+        throw JFJochException(JFJochExceptionCategory::Detector,
+                              "Trigger refused: the images of the last trigger are not yet taken");
+    SetDeadline(*trigger.http, series_time + deadlines.trigger_margin);
+    CheckCommand("trigger", trigger.http->Post(GenAddr(SimplonModule::Detector, SimplonTask::Command, "trigger")));
 }
 
 void DectrisSimplonClient::CancelAcquisition() {
-    SendDetectorCommand(SimplonDetectorCommand::Cancel);
+    SendStopCommand("cancel");
 }
 
 void DectrisSimplonClient::EndAcquisitionFinished() {
-    SendDetectorCommand(SimplonDetectorCommand::Disarm);
+    SendStopCommand("disarm");
 }
 
-void DectrisSimplonClient::StartAcquisition(const DiffractionExperiment& experiment) {
+void DectrisSimplonClient::Arm() {
+    SendCommand(cmd, "arm", deadlines.arm);
+}
+
+// Empty if the detector does not tell
+std::string DectrisSimplonClient::GetSoftwareVersion() {
+    try {
+        const auto version = GetDetCfg("software_version").val;
+        return version.is_string() ? version.get<std::string>() : "";
+    } catch (const JFJochException &) {
+        return "";
+    }
+}
+
+void DectrisSimplonClient::PrepareAcquisition(const DiffractionExperiment& experiment) {
     SetConfigIfDifferent(SimplonModule::Detector, "photon_energy", experiment.GetIncidentEnergy_keV() * 1e3f, 0.01f);
     auto thr = experiment.GetEigerThreshold_keV();
     SetConfigIfDifferent(SimplonModule::Detector, "threshold_energy", thr * 1e3f, 0.01);
@@ -263,13 +282,13 @@ void DectrisSimplonClient::StartAcquisition(const DiffractionExperiment& experim
     SetConfigIfDifferent(SimplonModule::Detector, "frame_time", std::chrono::duration<float>(experiment.GetFrameTime()).count(), 1e-9);
     SetConfigIfDifferent(SimplonModule::Detector, "nimages", experiment.GetFrameNumPerTrigger());
     SetConfigIfDifferent(SimplonModule::Detector, "ntrigger", experiment.GetNumTriggers());
-
-    SendDetectorCommand(SimplonDetectorCommand::Arm);
 }
 
 void DectrisSimplonClient::ConfigureDetector(const DiffractionExperiment &experiment) {
-    // TODO: Check if counting_mode retrigger is available
-    if (experiment.GetDetectorMode() == DetectorMode::DarkMask)
+    // Not every detector has the retrigger mode (EIGER has only normal)
+    auto counting_modes = GetDetCfg("counting_mode").allowed_values;
+    if ((experiment.GetDetectorMode() == DetectorMode::DarkMask)
+        || (std::find(counting_modes.begin(), counting_modes.end(), "retrigger") == counting_modes.end()))
         SetConfig(SimplonModule::Detector, "counting_mode", "normal");
     else
         SetConfig(SimplonModule::Detector, "counting_mode", "retrigger");
@@ -297,7 +316,12 @@ void DectrisSimplonClient::ConfigureDetector(const DiffractionExperiment &experi
 }
 
 SimplonState DectrisSimplonClient::GetState() {
-    auto c = GetStatus(SimplonModule::Detector,  "state");
+    nlohmann::json c;
+    {
+        std::lock_guard lg(status.m);
+        SetDeadline(*status.http, deadlines.status);
+        c = ParseValue("state", status.http->Get(GenAddr(SimplonModule::Detector, SimplonTask::Status, "state"))).val;
+    }
     if (!c.is_string())
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                               "value must be string");
@@ -327,27 +351,32 @@ SimplonState DectrisSimplonClient::GetState() {
 
 // List of error messages the detector reports (SIMPLON detector status "error"), as JSON text
 std::string DectrisSimplonClient::GetErrorStatus() {
-    return GetStatus(SimplonModule::Detector, "error").dump();
+    auto http = Connect();
+    SetDeadline(*http, deadlines.status);
+    return ParseValue("error", http->Get(GenAddr(SimplonModule::Detector, SimplonTask::Status, "error"))).val.dump();
 }
-
-float DectrisSimplonClient::GetHumidity() {
-    return GetStatus(SimplonModule::Detector, "humidity");
-}
-
-float DectrisSimplonClient::GetTemperature() {
-    return GetStatus(SimplonModule::Detector, "temperature");
-}
-
 
 std::vector<uint32_t> DectrisSimplonClient::GetPixelMask() {
     auto mask = GetDetCfg("pixel_mask");
     if (!mask.val.is_object() || !mask.val.contains("shape") || !mask.val.contains("data"))
         throw JFJochException(JFJochExceptionCategory::InputParameterInvalid, "No pixel mask");
 
-    auto shape = mask.val["shape"];
+    const int64_t mask_height = mask.val["shape"][0].get<int64_t>();
+    const int64_t mask_width = mask.val["shape"][1].get<int64_t>();
 
-    std::vector<uint32_t> pixel_mask(shape[0].get<int64_t>() * shape[1].get<int64_t>());
+    std::vector<uint32_t> pixel_mask(mask_height * mask_width);
     macaron::Decode(mask.val["data"], pixel_mask);
 
-    return pixel_mask;
+    // In a ROI mode the mask is still the one of the whole detector; the ROI is its centre
+    const int64_t width = GetDetCfg("x_pixels_in_detector").val.get<int64_t>();
+    const int64_t height = GetDetCfg("y_pixels_in_detector").val.get<int64_t>();
+    if ((width > mask_width) || (height > mask_height) || ((width == mask_width) && (height == mask_height)))
+        return pixel_mask;
+
+    std::vector<uint32_t> roi_mask(height * width);
+    const int64_t x0 = (mask_width - width) / 2;
+    const int64_t y0 = (mask_height - height) / 2;
+    for (int64_t y = 0; y < height; y++)
+        std::copy_n(pixel_mask.begin() + (y0 + y) * mask_width + x0, width, roi_mask.begin() + y * width);
+    return roi_mask;
 }

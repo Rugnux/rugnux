@@ -44,6 +44,7 @@
 #include "../image_analysis/indexing/HarmonicContamination.h"  // HarmonicContaminationResult
 #include "../image_analysis/geom_refinement/CellEsd.h"   // CellEsd
 #include "../image_analysis/structure_refinement/ModelValidation.h"                  // ModelValidationResult
+#include "../writer/WriteModel.h"   // ModelRecord
 #include "../image_analysis/structure_refinement/MolecularReplacement.h"            // MolecularReplacementResult
 #include "../image_analysis/structure_refinement/Refinement.h"                      // RefinementResult
 #include "../image_analysis/indexing/LeftoverLattices.h"                 // LeftoverLatticeCensus
@@ -673,12 +674,29 @@ std::vector<MergedOutput> MergeStillsGroups(const DiffractionExperiment &experim
                                             const TwinningAnalysisResult &twinning, int nthreads, Logger &logger,
                                             const ObservationSpill &spill = {});
 
+// What rugnux states of its own work in a model file it writes (ModelRecord, writer/WriteModel.h); nothing rugnux
+// does not compute is in it. Of a model placed against data this run processed: the method of the experiment
+// (`electrons`: DiffractionExperiment::IsElectronSource), and itself as the software of the data reduction and the
+// scaling - and of the phasing where molecular replacement placed the model (`by_mr`, MODEL_PLACEMENT= MR): a model
+// placed as given, by its rigid body, brought phases found elsewhere.
+ModelRecord RugnuxModelRecord(bool electrons, bool by_mr);
+// And of that model refined, `placed` its record as placed (one with the method at most where the model was placed
+// elsewhere, --mode refine): itself as the software of the refinement, and the refinement's resolution range,
+// reflections and R factors, rounded as the report gives them (REFINE_D_MIN, REFINE_SCORE_N_WORK, REFINE_SCORE_N_FREE,
+// REFINE_SCORE_R_WORK, REFINE_SCORE_R_FREE), under the experiment's method - X-ray diffraction where `placed` has
+// none: the scattering factors the refinement uses. Where the refinement was against the data as twinned
+// (REFINE_TWIN= TWINNED), its domains: the laws and the fractions they refined to (REFINE_TWIN_LAW,
+// REFINE_TWIN_FRACTION, REFINE_TWIN_MULTI_DOMAINS).
+ModelRecord RugnuxModelRecord(ModelRecord placed, const RefinementResult &refined);
+
 // An atomic model as placed against the data (<prefix>_model.cif, WritePlacedModel): `cell` and
-// `space_group` are those of the reflection files beside it.
+// `space_group` are those of the reflection files beside it, `record` what the file says of how it was made - of a
+// refined model, with its refinement.
 struct PlacedModelOutput {
     std::shared_ptr<gemmi::Structure> model;
     UnitCell cell{};
     gemmi::SpaceGroup space_group;
+    ModelRecord record;
 };
 
 // A group of a split run (RugnuxSplit.h) against the run's placed model: the model's maps on the group's merge and the

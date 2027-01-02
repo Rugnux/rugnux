@@ -11,6 +11,7 @@
 #include <utility>
 
 #include <gemmi/assembly.hpp>   // expand_ncs
+#include <gemmi/polyheur.hpp>   // setup_entities
 #include <gemmi/modify.hpp>     // transform_pos_and_adp
 #include <gemmi/it92.hpp>       // IT92 x-ray form factors
 #include <gemmi/dencalc.hpp>    // DensityCalculator
@@ -214,6 +215,7 @@ bool expand_into_data_group(gemmi::Structure &st, const gemmi::SpaceGroup *&sg, 
                           gemmi::Transform{CartesianRotation(model_ops[i], st.cell), st.cell.orth.mat.multiply(nearest)}});
     }
     // No merging of atoms on special positions: each image carries the part of the occupancy it had as an image.
+    gemmi::setup_entities(st);   // of a model read from a PDB file: the entities its images are copies of
     gemmi::expand_ncs(st, gemmi::HowToNameCopiedChain::Short, /*merge_dist=*/0.0);
     st.ncs.clear();   // operators on the axes left here
 

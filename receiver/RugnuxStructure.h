@@ -27,6 +27,7 @@ class RugnuxStructure {
     std::shared_ptr<const gemmi::Structure> model;
     UnitCell cell;
     gemmi::SpaceGroup space_group;
+    gemmi::Metadata record;                 // what the model's file says of how it was made (PlacedModelOutput)
     std::optional<MtzTable> coefficients;   // FWT/PHWT and DELFWT/PHDELWT, as <prefix>_maps.mtz holds them
 
     mutable std::mutex structure_mutex;
@@ -37,7 +38,8 @@ public:
     static constexpr double MAP_MARGIN_A = 5.0;
 
     RugnuxStructure(std::shared_ptr<const gemmi::Structure> model, const UnitCell &cell,
-                    const gemmi::SpaceGroup &space_group, std::optional<MtzTable> coefficients);
+                    const gemmi::SpaceGroup &space_group, std::optional<MtzTable> coefficients,
+                    gemmi::Metadata record = {});
     bool HasMaps() const;
     // The coefficients include the anomalous difference map (ANOM/PHANOM): the merge kept the Bijvoet pairs.
     bool HasAnomalousMap() const;

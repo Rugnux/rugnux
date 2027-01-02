@@ -45,6 +45,9 @@ copy_license GPL-2.0.txt             fpga/pcie_driver/LICENSE   # the PCIe kerne
 # --- Fetched at build, statically linked into the C++ binaries -------------------------------
 copy_license spdlog.txt              "$(find_dep spdlog-src/LICENSE)"
 copy_license zstd.txt                "$(find_dep zstd-src/LICENSE)"
+# HDF5's root LICENSE only. The tree has a second one, config/sanitizer/LICENSE (Apache-2.0): it covers
+# CMake scripts for sanitizer, coverage and formatting builds, which we do not enable and which are no
+# part of the library, so it is not collected.
 copy_license hdf5.txt                "$(find_dep hdf5-src/LICENSE)"
 copy_license catch2.txt              "$(find_dep catch2-src/LICENSE.txt)"
 copy_license cpp-httplib.txt         "$(find_dep httplib-src/LICENSE)"

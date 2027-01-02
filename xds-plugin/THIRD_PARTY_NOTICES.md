@@ -5,7 +5,7 @@ third-party components below, and its entry points are adapted from Durin; their
 
 | Component | Version | Copyright | License (SPDX) | License text |
 |---|---|---|---|---|
-| [HDF5](https://github.com/HDFGroup/hdf5) | 2.3.1 | The HDF Group; UIUC | BSD-3-Clause-style + Apache-2.0 | `licenses/hdf5.txt` |
+| [HDF5](https://github.com/HDFGroup/hdf5) | 2.3.1 | The HDF Group; UIUC | BSD-3-Clause-style | `licenses/hdf5.txt` |
 | [zlib-ng](https://github.com/zlib-ng/zlib-ng) | 2.3.3 | Jean-loup Gailly and Mark Adler; the zlib-ng contributors | Zlib | `licenses/zlib.txt` |
 | [Zstandard](https://github.com/facebook/zstd) | 1.5.7 | Meta Platforms, Inc. | BSD-3-Clause OR GPL-2.0-only (used under BSD-3-Clause) | `licenses/zstd.txt` |
 | [LZ4](https://github.com/lz4/lz4) | 1.9.4 (vendored) | Yann Collet | BSD-2-Clause | `licenses/lz4.txt` |

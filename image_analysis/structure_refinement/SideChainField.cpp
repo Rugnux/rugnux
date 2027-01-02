@@ -29,6 +29,9 @@ namespace {
 
 constexpr double REPULSION_SIGMA = 0.2;   // A, the refinement's (RefinementRestraints.cpp)
 constexpr double REACH = 4.0;             // A: the farthest pair that can overlap (OverlapOf)
+// A: the residues this close to a moved atom are visited again. The farthest the neighbour search is asked for, so
+// what it is built with: gemmi's NeighborSearch looks no further than the radius it was given.
+constexpr double NEAR_REACH = REACH + 2;
 constexpr int MAX_SWEEPS = 6;
 // the likelihood evaluations (states times reflections) a sweep may take before the copies of a residue are searched
 // together only: about 3 s on one card, which a model of a few hundred residues, or a few copies of one, stays within
@@ -504,13 +507,13 @@ SideChainFieldResult OptimiseSideChainField(const gemmi::Structure &given, const
     // the repulsion term of the refinement's target, in the units of -ln L: ((d0 - d) / sigma)^2 summed, over the
     // X-ray weight
     const double repulsion = 1.0 / (REPULSION_SIGMA * REPULSION_SIGMA * weight);
-    gemmi::NeighborSearch ns(model, cell, REACH + 1);
+    gemmi::NeighborSearch ns(model, cell, NEAR_REACH);
     ns.populate(/*include_h=*/false);
     std::map<int, size_t> moved;   // candidate -> entry in result.moves
     // the residues near a move of the last sweep: what the next sweep visits again (the first visits every residue)
     std::set<std::pair<int, int>> near, near_last;
     auto note_near = [&](const gemmi::Position &pos) {
-        ns.for_each(pos, '\0', REACH + 2, [&](const gemmi::NeighborSearch::Mark &m, double) {
+        ns.for_each(pos, '\0', NEAR_REACH, [&](const gemmi::NeighborSearch::Mark &m, double) {
             near.insert({m.chain_idx, m.residue_idx});
         });
     };
@@ -685,7 +688,7 @@ SideChainFieldResult OptimiseSideChainField(const gemmi::Structure &given, const
                         }
                     }
             }
-            ns = gemmi::NeighborSearch(model, cell, REACH + 1);
+            ns = gemmi::NeighborSearch(model, cell, NEAR_REACH);
             ns.populate(/*include_h=*/false);
             any = true;
         }

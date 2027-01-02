@@ -103,6 +103,11 @@ public:
                const JFCalibration *calibration,
                std::shared_ptr<ImagePuller> puller = {});
     void Cancel(bool silent);
+    // The user cancelled and the detector has been stopped: what it sent before is still received
+    void CancelOnRequest();
+    // Images the detector says it took: the collection's efficiency is then of these
+    void SetDetectorImages(std::optional<uint64_t> images);
+    void WaitTillDone(); // returns when the receiver is through
     JFJochReceiverOutput Stop();
     void SetSpotFindingSettings(const SpotFindingSettings& settings);
     MultiLinePlot GetDataProcessingPlot(const PlotRequest& request);

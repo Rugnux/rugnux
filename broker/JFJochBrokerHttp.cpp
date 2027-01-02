@@ -5,6 +5,7 @@
 #include "JFJochBrokerHttp.h"
 #include "../receiver/RugnuxStructure.h"
 
+#include <atomic>
 #include <algorithm>
 #include <set>
 
@@ -441,7 +442,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
 
     server.Post("/wait_till_done", [this](const httplib::Request &req, httplib::Response &res) {
         try {
-            wait_till_done_post(parse_query_value<int32_t>(req, "timeout"), res);
+            wait_till_done_post(parse_query_value<int32_t>(req, "timeout"), req, res);
         } catch (const std::exception &e) {
             send_error(res, handleOperationException(e));
         }
@@ -449,7 +450,7 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
 
     server.Post("/wait_until_running", [this](const httplib::Request &req, httplib::Response &res) {
         try {
-            wait_until_running_post(parse_query_value<int32_t>(req, "timeout"), res);
+            wait_until_running_post(parse_query_value<int32_t>(req, "timeout"), req, res);
         } catch (const std::exception &e) {
             send_error(res, handleOperationException(e));
         }
@@ -457,6 +458,10 @@ void JFJochBrokerHttp::register_routes(httplib::Server &server) {
 
     server.Get("/xfel/event_code", bind_noarg(&JFJochBrokerHttp::xfel_event_code_get));
     server.Get("/xfel/pulse_id", bind_noarg(&JFJochBrokerHttp::xfel_pulse_id_get));
+}
+
+void JFJochBrokerHttp::Cancel() {
+    state_machine.Cancel();
 }
 
 void JFJochBrokerHttp::cancel_post(httplib::Response &response) {
@@ -489,19 +494,58 @@ void JFJochBrokerHttp::status_get(httplib::Response &response) {
     ProcessOutput(Convert(state_machine.GetStatus()), response);
 }
 
-void JFJochBrokerHttp::wait_until_running_post(const std::optional<int32_t> &timeout, httplib::Response &response) {
-    BrokerStatus status;
-    if (!timeout)
-        status = state_machine.WaitTillNotBusy(std::chrono::minutes(1));
-    else if ((timeout.value() > 3600) || (timeout.value() < 0)) {
+// The waits may hold at most this many of the server's 64 threads (jfjoch_broker.cpp) at once; one more is
+// answered 503. The other threads stay free for the requests that must always be answered, status and cancel
+// above all: a wait can last an hour, and with every thread in one nothing else would be served.
+constexpr int MAX_WAITING_REQUESTS = 48;
+static std::atomic<int> waiting_requests{0};
+
+struct WaitingRequest {
+    const bool admitted = ++waiting_requests <= MAX_WAITING_REQUESTS;
+    ~WaitingRequest() { --waiting_requests; }
+};
+
+static bool Admitted(const WaitingRequest &waiting, httplib::Response &response) {
+    if (!waiting.admitted) {
+        response.status = 503;
+        response.set_content("too many requests are waiting", "text/plain");
+    }
+    return waiting.admitted;
+}
+
+// A wait is made in slices of a second and given up once the caller has closed the connection: an
+// abandoned request would otherwise keep its server thread until the timeout, which can be an hour.
+// `wait` waits for at most the time it is given; `waiting` tells whether a state is the one waited out.
+template<class Wait, class Waiting>
+static BrokerStatus WaitWhileConnected(const httplib::Request &request, std::chrono::seconds timeout,
+                                       Wait wait, Waiting waiting) {
+    const auto end = std::chrono::steady_clock::now() + timeout;
+    while (true) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now());
+        const BrokerStatus status = wait(std::clamp(left, std::chrono::milliseconds(0), std::chrono::milliseconds(1000)));
+        if (!waiting(status.state) || left <= std::chrono::seconds(1) || request.is_connection_closed())
+            return status;
+    }
+}
+
+void JFJochBrokerHttp::wait_until_running_post(const std::optional<int32_t> &timeout, const httplib::Request &request,
+                                               httplib::Response &response) {
+    if (timeout && ((timeout.value() > 3600) || (timeout.value() < 0))) {
         response.status = 400;
         response.set_content("timeout must be in range 0..3600", "text/plain");
         return;
-    } else
-        // A zero timeout still goes through the wait function rather than GetStatus(): the predicate
-        // is evaluated before the wait expires, so the answer is the same, but a start that failed
-        // asynchronously is reported instead of being read back as a plain state.
-        status = state_machine.WaitTillNotBusy(std::chrono::seconds(timeout.value()));
+    }
+    // A zero timeout asks for the state and waits for nothing: it is not counted, so it is always answered
+    std::optional<WaitingRequest> waiting;
+    if (timeout != 0 && !Admitted(waiting.emplace(), response))
+        return;
+    // A zero timeout still goes through the wait function rather than GetStatus(): the predicate
+    // is evaluated before the wait expires, so the answer is the same, but a start that failed
+    // asynchronously is reported instead of being read back as a plain state.
+    const BrokerStatus status = WaitWhileConnected(
+        request, std::chrono::seconds(timeout.value_or(60)),
+        [this](std::chrono::milliseconds t) { return state_machine.WaitTillNotBusy(t); },
+        [](JFJochState state) { return state == JFJochState::Busy; });
 
     logger.Info("Wait until running");
 
@@ -522,16 +566,23 @@ void JFJochBrokerHttp::wait_until_running_post(const std::optional<int32_t> &tim
     }
 }
 
-void JFJochBrokerHttp::wait_till_done_post(const std::optional<int32_t> &timeout, httplib::Response &response) {
-    BrokerStatus status;
-    if (!timeout)
-        status = state_machine.WaitTillMeasurementDone(std::chrono::minutes(1));
-    else if ((timeout.value() > 3600) || (timeout.value() < 0)) {
+void JFJochBrokerHttp::wait_till_done_post(const std::optional<int32_t> &timeout, const httplib::Request &request,
+                                           httplib::Response &response) {
+    if (timeout && ((timeout.value() > 3600) || (timeout.value() < 0))) {
         response.status = 400;
         response.set_content("timeout must be in range 0..3600", "text/plain");
         return;
-    } else
-        status = state_machine.WaitTillMeasurementDone(std::chrono::seconds(timeout.value()));
+    }
+    // A zero timeout asks for the state and waits for nothing: it is not counted, so it is always answered
+    std::optional<WaitingRequest> waiting;
+    if (timeout != 0 && !Admitted(waiting.emplace(), response))
+        return;
+    const BrokerStatus status = WaitWhileConnected(
+        request, std::chrono::seconds(timeout.value_or(60)),
+        [this](std::chrono::milliseconds t) { return state_machine.WaitTillMeasurementDone(t); },
+        [](JFJochState state) {
+            return state == JFJochState::Measuring || state == JFJochState::Busy || state == JFJochState::Calibration;
+        });
 
     logger.Debug("Wait till done");
 

@@ -68,7 +68,8 @@ class RecordingClient(jfjoch_client.ApiClient):
 
 
 class Program:
-    """A process with its output in a log file. stop() fails the test if it crashed or does not end."""
+    """A process with its output in a log file. stop() fails the test if it crashed or does not end, and returns
+    the exit code."""
 
     def __init__(self, name, command, cwd):
         self.log = Path(cwd) / f"{name}.log"
@@ -78,14 +79,16 @@ class Program:
             self.process = subprocess.Popen(command, cwd=cwd, stdout=f, stderr=subprocess.STDOUT, env=env,
                                             restore_signals=False)
         self.killed = False
+        self.stopped = False
         programs.append(self)
 
     def running(self):
         return self.process.poll() is None
 
     def stop(self):
-        if self.killed:
-            return
+        if self.killed or self.stopped:
+            return self.process.returncode
+        self.stopped = True
         crashed = not self.running()
         self.process.terminate()
         try:
@@ -94,6 +97,7 @@ class Program:
             self.kill()
             raise AssertionError(f"{self.log.stem} did not end within 20 s of SIGTERM")
         assert not crashed, f"{self.log.stem} ended by itself with code {code}"
+        return code
 
     def kill(self):
         self.killed = True
@@ -174,7 +178,8 @@ class Broker(Program):
         self.initialize()
         for path, settings in self.settings.items():
             assert self.raw("PUT", path, settings).status == 200
-        self.api.wait_till_done_post(timeout=30)
+            if path == "/config/detector":  # a change starts a calibration, and the other settings are refused during it
+                self.api.wait_till_done_post(timeout=30)
         self.api.config_user_mask_put(bytes(4 * 1030 * 1064))
         self.api.config_internal_generator_image_put(id=0, body=bytes(2 * 2 * 512 * 1024))
         for file in self.work.rglob("*.h5*"):

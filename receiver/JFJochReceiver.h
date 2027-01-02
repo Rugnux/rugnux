@@ -42,6 +42,14 @@ protected:
 
     std::atomic<bool> writer_queue_full{false};
     std::atomic<bool> cancelled{false};
+    // Cancelled by the user, after the detector was stopped: reported as cancelled, but what the detector sent is
+    // still taken
+    std::atomic<bool> cancel_requested{false};
+    // Images the detector says it took, -1 if it did not say
+    std::atomic<int64_t> detector_images{-1};
+    // The images the collection is judged by, where these are not the images asked for: those the detector took
+    virtual std::optional<int64_t> ImagesTakenIfKnown() const;
+    int64_t ImagesTaken() const;
     bool push_images_to_writer;
 
     std::atomic<size_t> compressed_size{0};
@@ -58,7 +66,7 @@ protected:
     constexpr static auto SendFinalizeTimeout = std::chrono::seconds(30);
 
     int64_t max_image_number_sent = 0;
-    std::mutex max_image_number_sent_mutex;
+    mutable std::mutex max_image_number_sent_mutex;
     void UpdateMaxImageSent(int64_t image_number);
 
     int64_t max_image_number_received = 0;
@@ -89,7 +97,7 @@ protected:
     std::unique_ptr<AzimuthalIntegrationMapping> az_int_mapping;
 
     std::optional<uint64_t> max_delay;
-    std::mutex max_delay_mutex;
+    mutable std::mutex max_delay_mutex;
 
     std::string writer_error;
 
@@ -135,6 +143,9 @@ public:
 
     virtual float GetEfficiency() const = 0;
     virtual void Cancel(bool silent);
+    // The user cancelled, and the detector has been stopped
+    virtual void CancelOnRequest() { Cancel(false); }
+    void SetDetectorImages(std::optional<uint64_t> images);
     virtual float GetProgress() const = 0;
 
     virtual void SetSpotFindingSettings(const SpotFindingSettings &spot_finding_settings);

@@ -440,11 +440,13 @@ void JFJochReceiverRugnuxRotation::AddToEndMessage(EndMessage &message) {
             message.map_coefficients = std::move(outputs.maps->coefficients);
         if (outputs.placed_model)
             message.placed_model = PlacedModelFromStructure(*outputs.placed_model->model, outputs.placed_model->cell,
-                                                            outputs.placed_model->space_group.xhm());
+                                                            outputs.placed_model->space_group.xhm(),
+                                                            outputs.placed_model->record);
         // And the refinement's, as the CLI writes them (_refined_model.cif, _refined_maps.mtz, _blobs.json).
         if (outputs.refined_model)
             message.refined_model = PlacedModelFromStructure(*outputs.refined_model->model, outputs.refined_model->cell,
-                                                             outputs.refined_model->space_group.xhm());
+                                                             outputs.refined_model->space_group.xhm(),
+                                                             outputs.refined_model->record);
         if (outputs.refined_maps)
             message.refined_map_coefficients = std::move(outputs.refined_maps->coefficients);
         if (outputs.blobs)

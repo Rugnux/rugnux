@@ -8,9 +8,12 @@
 #include "gemmi/model.hpp"
 
 #include "../common/JFJochMessages.h"
+#include "WriteModel.h"
 
 // The placed model of a rugnux run as the END message carries it (PlacedModelMessage). cell and
 // data_space_group_name are the reflection files' beside it, which is what WritePlacedModel is to be given;
-// the model's own group is taken from `st`.
+// the model's own group is taken from `st`. `record` is what the file is to say of how it was made, in place of what
+// the input model said of itself (SetModelRecord, writer/WriteModel.h).
 PlacedModelMessage PlacedModelFromStructure(const gemmi::Structure &st, const UnitCell &cell,
-                                            const std::string &data_space_group_name);
+                                            const std::string &data_space_group_name,
+                                            const ModelRecord &record = {});

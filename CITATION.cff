@@ -11,7 +11,7 @@ authors:
   - family-names: Leonarski
     given-names: Filip
     affiliation: Paul Scherrer Institute
-version: 1.0.2
+version: 1.1.0-rc.1
 license: GPL-3.0-only
 repository-code: "https://gitea.psi.ch/mx/jungfraujoch"
 url: "https://jungfraujoch.readthedocs.io"

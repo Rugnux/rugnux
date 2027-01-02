@@ -10,6 +10,11 @@
 
 #include <thread>
 
+// Between a PSI detector answering the stop command and the cancel of the card. The last packets are on a direct link
+// or one switch, microseconds away, and the card keeps nothing back on a cancel: frames it is collecting are written
+// to the host first. So this is not for the card, but a margin over a detector that answers before its last packet.
+constexpr std::chrono::milliseconds DETECTOR_STOP_SETTLE(10);
+
 JFJochServices::JFJochServices(Logger &in_logger) : logger(in_logger) {}
 
 void JFJochServices::Preflight(const DiffractionExperiment& experiment) {
@@ -24,6 +29,7 @@ void JFJochServices::Start(const DiffractionExperiment& experiment,
     logger.Info("Measurement start for: {}", experiment.GetFilePrefix());
 
     cannot_stop_detector = false;
+    cancel_requested = false;
 
     if (receiver == nullptr) {
         logger.Debug("   Done!");
@@ -35,36 +41,48 @@ void JFJochServices::Start(const DiffractionExperiment& experiment,
         image_puller->ResumeAndClear();
     receiver->Start(experiment, pixel_mask, calibration, image_puller);
 
-    // From here the receiver is running asynchronously. If starting the detector fails, stop the
-    // receiver again so the service returns to idle and the run can be retried without
-    // re-initialising. The detector failure is then propagated (a critical detector error stays
-    // critical, so the broker still goes to the Error state).
+    // From here the receiver is running asynchronously. If starting the detector fails, the
+    // receiver is stopped again, whatever the detector does, and the failure is propagated.
+    std::exception_ptr start_error;
+    std::string start_message;
     try {
-        std::shared_lock ul(detector_mutex);
-        if (detector && !experiment.IsUsingInternalPacketGen()) {
+        if (const auto det = detector.load(); det && !experiment.IsUsingInternalPacketGen()) {
             logger.Debug("   ... detector start");
-            detector->Start(experiment);
+            det->Start(experiment);
         }
     } catch (const std::exception &e) {
+        if (cancel_requested) {
+            // Cancel() got to the detector first, and its stop wins over the start: not a failure.
+            // The collection goes on to Stop(), which ends it as any cancelled one.
+            logger.Info("   ... detector not started ({}) - cancelled", e.what());
+            return;
+        }
         logger.Error("   ... detector failed to start ({}) - stopping detector and receiver", e.what());
-        // Best-effort cleanup - it must not replace the original detector exception (which may be
-        // critical), so swallow anything it throws and let the throw below re-raise e. The detector
-        // may have partially armed before failing, so stop it too; otherwise it lingers in a BUSY
-        // state and the next start fails with "detector busy" until a manual re-initialisation.
+        start_error = std::current_exception();
+        start_message = e.what();
+    }
+
+    if (start_error) {
+        // The detector may have armed before failing (a start command that was not answered), so it
+        // is stopped too: this is also how it is known whether the detector is under control.
+        const std::string stop_error = StopDetector();
+
+        receiver->Cancel(false);
         try {
-            {
-                std::shared_lock ul(detector_mutex);
-                if (detector)
-                    detector->Stop();
-            }
-            receiver->Cancel(false);
             receiver->Stop();
-        } catch (const std::exception &stop_error) {
-            logger.Warning("Stop after failed start reported: {}", stop_error.what());
+        } catch (const std::exception &e) {
+            logger.Warning("Receiver stop after failed start reported: {}", e.what());
         }
         if (image_puller)
             image_puller->Suspend();
-        throw;
+
+        // A detector that can be neither started nor stopped is not under control: only a new
+        // initialization helps, so the failure is critical (state Error). One that was stopped
+        // keeps the failure it reported (an ordinary one leaves the broker Idle for a retry).
+        if (!stop_error.empty())
+            throw JFJochCriticalException("Detector failed to start (" + start_message
+                                          + ") and could not be stopped (" + stop_error + ")");
+        std::rethrow_exception(start_error);
     }
 
     logger.Debug("   Done!");
@@ -78,21 +96,14 @@ void JFJochServices::Off() {
         image_puller->Disconnect();
     image_puller.reset();
 
-    std::unique_ptr<DetectorWrapper> old_detector;
-    {
-        std::unique_lock ul(detector_mutex);
-        old_detector = std::move(detector);
-    }
-    if (old_detector) {
-        old_detector->Deactivate();
-        // destroyed here, outside lock
-    }
+    // Dropped also if it cannot be deactivated
+    if (const auto det = detector.exchange(nullptr))
+        det->Deactivate();
 }
 
 void JFJochServices::On(DiffractionExperiment &x) {
     if (x.IsUsingInternalPacketGen() || (receiver == nullptr))  {
-        std::unique_lock ul(detector_mutex);
-        detector.reset();
+        detector.store(nullptr);
     } else {
         logger.Info("Detector on");
 
@@ -105,65 +116,141 @@ void JFJochServices::On(DiffractionExperiment &x) {
         if (image_puller)
             image_puller->Disconnect();
 
-        std::unique_ptr<DetectorWrapper> new_detector;
-        switch (x.GetDetectorType()) {
-            case DetectorType::EIGER:
-            case DetectorType::JUNGFRAU:
-                new_detector = MakeSLSDetector(x.GetDetectorSetup().GetSLSDetectorVersion());
-                image_puller.reset();
-                break;
-            case DetectorType::DECTRIS:
-                new_detector = std::make_unique<DectrisDetectorWrapper>();
-                image_puller = std::make_shared<ZMQImagePuller>(x.GetDetectorSetup().GetDECTRISStream2Addr());
-                image_puller->Suspend();
-                break;
+        // One wrapper for as long as the detector is the same (Off() drops it, and another detector
+        // is selected only after Off()): initializing it again is all that a detector which was away
+        // needs, and there are never two wrappers talking to one detector.
+        auto det = detector.load();
+        if (!det) {
+            if (test_detector) {
+                det = test_detector();
+            } else {
+                switch (x.GetDetectorType()) {
+                    case DetectorType::EIGER:
+                    case DetectorType::JUNGFRAU:
+                        det = MakeSLSDetector(x.GetDetectorSetup().GetSLSDetectorVersion());
+                        break;
+                    case DetectorType::DECTRIS:
+                        det = std::make_shared<DectrisDetectorWrapper>();
+                        break;
+                }
+            }
         }
-        new_detector->Initialize(x, receiver->GetNetworkConfig());
-        {
-            std::unique_lock ul(detector_mutex);
-            detector = std::move(new_detector);
-        }
+        if (x.GetDetectorType() == DetectorType::DECTRIS && !test_detector) {
+            image_puller = std::make_shared<ZMQImagePuller>(x.GetDetectorSetup().GetDECTRISStream2Addr());
+            image_puller->Suspend();
+        } else
+            image_puller.reset();
+        det->Initialize(x, receiver->GetNetworkConfig());
+        detector.store(det); // a new one is kept only if it could be initialized
         logger.Info("   ... done");
     }
 }
 
+// Waits until the detector has ended the collection. Returns what is wrong with the detector, or an
+// empty string if it is idle. Does not throw: the caller has a receiver to stop in every case.
+std::string JFJochServices::WaitForDetectorIdle(const DetectorWrapper &det) {
+    logger.Debug("Wait for detector idle");
+    DetectorState state;
+    try {
+        state = det.GetState();
+        while ((!cannot_stop_detector)
+               && ((state == DetectorState::WAITING) || (state == DetectorState::BUSY))) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            state = det.GetState();
+        }
+    } catch (const std::exception &e) {
+        logger.Error("   ... detector does not answer: {}", e.what());
+        return std::string("Detector communication error: ") + e.what();
+    }
+
+    if (state == DetectorState::IDLE) {
+        logger.Debug("   ... detector idle");
+        return {};
+    }
+
+    std::string description;
+    try {
+        description = det.GetErrorDescription();
+    } catch (const std::exception &e) {
+        description = e.what();
+    }
+    logger.Error("   ... detector not idle: state {}{}; {}", to_string(state),
+                 cannot_stop_detector ? " (stop command failed)" : "", description);
+    if (state == DetectorState::NOT_CONNECTED)
+        return "Detector communication error: detector not connected";
+    if (cannot_stop_detector)
+        return "Detector could not be stopped";
+    return "Error in detector operation";
+}
+
+// Returns what went wrong, or an empty string. Does not throw.
+std::string JFJochServices::StopDetector() {
+    try {
+        if (const auto det = detector.load())
+            det->Stop();
+    } catch (const std::exception &e) {
+        logger.Error("Cannot stop detector: {}", e.what());
+        return e.what();
+    }
+    return {};
+}
+
+std::optional<uint64_t> JFJochServices::CollectedImages(const DetectorWrapper &det) const {
+    // A detector that did not take the stop command is not asked anything more
+    if (cannot_stop_detector)
+        return {};
+    try {
+        const auto images = det.GetCollectedImages();
+        if (images)
+            logger.Info("Detector took {} images", images.value());
+        return images;
+    } catch (const std::exception &e) {
+        logger.Warning("Cannot read the number of images from the detector: {}", e.what());
+        return {};
+    }
+}
+
 JFJochServicesOutput JFJochServices::Stop() {
-    JFJochServicesOutput ret;
+    JFJochServicesOutput ret{};
 
     // Captured as an exception_ptr (not a copied JFJochException) so the dynamic type survives: a
     // critical hardware fault (e.g. PCIeDeviceException) must stay critical when re-thrown, otherwise
     // slicing it to a plain JFJochException would send the state machine to Idle instead of Error.
     std::exception_ptr exception;
 
-    bool detector_error = false;
-
     if (receiver != nullptr) {
-        try {
-            {
-                std::shared_lock ul(detector_mutex);
-                if (detector) {
-                    logger.Debug("Wait for detector idle");
-                    DetectorState state = detector->GetState();
-                    while ((!cannot_stop_detector)
-                           && ((state == DetectorState::WAITING) || (state == DetectorState::BUSY))) {
-                        // check detector state every 100 ms - every check is an HTTP request for DECTRIS
-                        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                        state = detector->GetState();
-                    }
-                    if (state == DetectorState::IDLE) {
-                        logger.Debug("   ... detector idle");
-                        receiver->Cancel(true); // cancel silently
-                    } else {
-                        logger.Error("   ... detector not idle: state {}{}; {}", to_string(state),
-                                     cannot_stop_detector ? " (stop command failed)" : "",
-                                     detector->GetErrorDescription());
-                        receiver->Cancel(false);
-                        detector_error = true;
-                    }
-                }
+        // What the detector says only decides how the receiver is ended: it is ended in every case.
+        // Empty: the detector finished the collection by itself.
+        std::string detector_error;
+        const auto det = detector.load();
+        if (det) {
+            detector_error = WaitForDetectorIdle(*det);
+            if (!detector_error.empty()) {
+                receiver->Cancel(false);
+                // It may be going on with the series, unseen: it is told to stop, and a wrapper that gets
+                // no answer repeats this when the detector is back. The outcome is the error in any case.
+                StopDetector();
+            } else {
+                // Whether it went through all its images, was stopped or ended early: the collection is
+                // judged by the images the detector took
+                receiver->SetDetectorImages(CollectedImages(*det));
+                // Cancel() may not have got to the receiver yet, which is through soon after this
+                if (cancel_requested)
+                    receiver->CancelOnRequest();
+                else
+                    receiver->Cancel(true); // cancel silently
             }
+        }
 
+        try {
             logger.Debug("Wait for receiver done");
+            receiver->WaitTillDone();
+            // A stream that the stopped detector ended may be through before Cancel() is back from the detector
+            if (cancel_requested)
+                receiver->CancelOnRequest();
+            // The number to judge by is the detector's last word, read when nothing more comes
+            if (det)
+                receiver->SetDetectorImages(CollectedImages(*det));
             ret.receiver_output = receiver->Stop();
 
             logger.Info("Receiver efficiency: {} %     Max delay: {}     Compression ratio {}x",
@@ -184,25 +271,30 @@ JFJochServicesOutput JFJochServices::Stop() {
             // an error message) - it is not a detector fault, so it does not need re-initialisation.
 
             logger.Debug("    ... finished with success");
-        } catch (const JFJochException &e) {
+        } catch (const std::exception &e) {
             logger.Error("   ... finished with error {}", e.what());
             exception = std::current_exception();
         }
         // Nothing takes the stream until the next run, also when the receiver ended in error
         if (image_puller)
             image_puller->Suspend();
+
+        // A cancel that could not stop the detector, after the detector had been found idle
+        if (detector_error.empty() && cannot_stop_detector)
+            detector_error = "Detector could not be stopped";
+
+        // A detector fault must win over an ordinary receiver/writer error: it needs
+        // re-initialisation, so the critical exception is raised first. If only the receiver
+        // failed, the run can be retried from Idle.
+        if (!detector_error.empty())
+            throw JFJochCriticalException(detector_error);
     } else {
         logger.Info("No receiver - sleeping for 30 seconds");
         std::this_thread::sleep_for(std::chrono::seconds(30));
         logger.Info("Sleep done");
+        ret.receiver_output.efficiency = 1.0f; // nothing was expected, so nothing was lost
     }
 
-
-    // A detector fault must win over an ordinary receiver/writer error: it needs re-initialisation,
-    // so raise the critical exception first. If only the receiver failed, the run can be retried from
-    // Idle, so that ordinary error is raised second.
-    if (detector_error)
-        throw JFJochCriticalException("Error in detector operation");
 
     if (exception)
         std::rethrow_exception(exception);
@@ -211,11 +303,17 @@ JFJochServicesOutput JFJochServices::Stop() {
 }
 
 void JFJochServices::Cancel() {
-    std::shared_lock ul(detector_mutex);
-    if (detector) {
+    // The detector first: what it sent before it stopped is still received. The receiver is told afterwards, with the
+    // number of images the detector took - a collection shorter than asked for is then a cancelled one with nothing
+    // missing, whether its stream ended before the cancel got here (DECTRIS) or not.
+    cancel_requested = true;
+    std::optional<uint64_t> images;
+    if (const auto det = detector.load()) {
         // Best effort - if detector cannot be stopped, this is OK, important to still stop receiver
         try {
-            detector->Stop();
+            det->Stop();
+            images = CollectedImages(*det);
+            std::this_thread::sleep_for(DETECTOR_STOP_SETTLE);
         } catch (const std::exception &e) {
             logger.Error("Cannot stop detector: {}", e.what());
             cannot_stop_detector = true;
@@ -223,12 +321,19 @@ void JFJochServices::Cancel() {
             cannot_stop_detector = true;
         }
     }
-    if (receiver != nullptr)
-        receiver->Cancel(false);
+    if (receiver != nullptr) {
+        receiver->SetDetectorImages(images);
+        receiver->CancelOnRequest();
+    }
 }
 
 JFJochServices &JFJochServices::Receiver(JFJochReceiverService *input) {
     receiver = input;
+    return *this;
+}
+
+JFJochServices &JFJochServices::TestDetector(std::function<std::unique_ptr<DetectorWrapper>()> input) {
+    test_detector = std::move(input);
     return *this;
 }
 
@@ -261,15 +366,13 @@ void JFJochServices::SetSpotFindingSettings(const SpotFindingSettings &settings)
 }
 
 void JFJochServices::Trigger() {
-    std::shared_lock ul(detector_mutex);
-    if (detector && (receiver != nullptr))
-        detector->Trigger();
+    if (const auto det = detector.load(); det && (receiver != nullptr))
+        det->Trigger();
 }
 
 std::optional<DetectorStatus> JFJochServices::GetDetectorStatus() const {
-    std::shared_lock ul(detector_mutex, std::defer_lock);
-    if (ul.try_lock_for(std::chrono::milliseconds(500)) && detector)
-        return detector->GetStatus();
+    if (const auto det = detector.load())
+        return det->GetStatus();
     return {};
 }
 
@@ -288,9 +391,8 @@ std::string JFJochServices::GetPreviewTIFF(int64_t image_number) const {
 }
 
 void JFJochServices::ConfigureDetector(const DiffractionExperiment &experiment) {
-    std::unique_lock ul(detector_mutex); // While configuring detector ensure exclusive access (even though pointer is not modified here)
-    if (detector)
-        detector->Configure(experiment);
+    if (const auto det = detector.load())
+        det->Configure(experiment);
 }
 
 void JFJochServices::LoadInternalGeneratorImage(const DiffractionExperiment &experiment,
@@ -372,9 +474,8 @@ void JFJochServices::ClearRugnuxStatus() const {
 }
 
 void JFJochServices::LoadDetectorPixelMask(PixelMask &mask) {
-    std::shared_lock ul(detector_mutex);
-    if (detector)
-        detector->LoadPixelMask(mask);
+    if (const auto det = detector.load())
+        det->LoadPixelMask(mask);
 }
 
 void JFJochServices::SetupIndexing(const IndexingSettings &input) {

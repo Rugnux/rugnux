@@ -1738,6 +1738,8 @@ TEST_CASE("ModelStep_MergeTakesTheModelsAxes", "[ModelValidation][RugnuxLive]") 
     CHECK(first.cell.c == Catch::Approx(30.0));
     REQUIRE(first.placed_model);
     CHECK(first.placed_model->cell.a == Catch::Approx(34.0));
+    CHECK(first.placed_model->record.experiments.at(0).method == "X-RAY DIFFRACTION");
+    CHECK(first.placed_model->record.software.size() == 2);   // placed as given: the phasing is not the step's
     REQUIRE(first.validation);
     CHECK(first.validation->r_work < 0.15);
     CHECK(first.validation->model_fits);
@@ -1933,6 +1935,9 @@ TEST_CASE("ModelStage_PlacesAndRelabels", "[ModelValidation][ModelStage]") {
     CHECK(result.model_validation->r_work < 0.15);
     CHECK(result.outputs->maps);
     REQUIRE(result.outputs->placed_model);
+    // placed as given, on X-ray data: rugnux reduced and scaled the data, and the phasing is not its own
+    CHECK(result.outputs->placed_model->record.experiments.at(0).method == "X-RAY DIFFRACTION");
+    CHECK(result.outputs->placed_model->record.software.size() == 2);
     CHECK(result.outputs->placed_model->cell.a == Catch::Approx(34.0));
 
     std::filesystem::remove(data_model);

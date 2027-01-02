@@ -940,10 +940,11 @@ SearchModel PrepareSearchModel(const RugnuxModel &model_in) {
                 if (a.b_iso != r.atoms[0].b_iso || a.b_iso < 0.0f || a.b_iso > 100.0f)
                     per_residue = false;
     out.predicted = modelcif || (!out.st.cell.is_crystal() && per_residue);
+    // The entities of a model read from a PDB file, which names none: what its copies are copies of (AssembleCopies).
+    gemmi::setup_entities(out.st);
     if (!out.predicted) {
         // An experimental structure: its polymer, first conformer, B-factors as refined; the coordinate error
         // a prediction confident to pLDDT 90 has (the conversion below: 0.67 A).
-        gemmi::setup_entities(out.st);
         gemmi::remove_ligands_and_waters(out.st);
         gemmi::remove_alternative_conformations(out.st);
         for (gemmi::Chain &ch : model.chains) {
@@ -2145,9 +2146,19 @@ gemmi::Structure AssembleCopies(const std::vector<gemmi::Structure> &copies) {
     for (const gemmi::Structure &c : copies)
         for (gemmi::Chain ch : c.models[0].chains) {
             ch.name = names[n % names.size()] + (n < names.size() ? std::string() : std::to_string(n / names.size()));
+            // The model's subchains (label_asym_id) would each be on every copy: a residue keeps the entity it is
+            // of, and the subchains are named again, after the new chains (setup_entities below).
+            for (gemmi::Residue &r : ch.residues) {
+                if (const gemmi::Entity *entity = gemmi::find_entity_of_subchain(r.subchain, c.entities))
+                    r.entity_id = entity->name;
+                r.subchain.clear();
+            }
             out.models[0].chains.push_back(std::move(ch));
             n++;
         }
+    for (gemmi::Entity &entity : out.entities)
+        entity.subchains.clear();
+    gemmi::setup_entities(out);
     return out;
 }
 

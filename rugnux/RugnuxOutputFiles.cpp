@@ -104,13 +104,15 @@ void WriteOutputs(const RugnuxOutputs &o, const std::string &prefix, const Outpu
     if (o.model_prior_maps)
         WriteModelMaps(*o.model_prior_maps, prefix + "_mr", logger);
     if (o.placed_model)
-        WritePlacedModel(*o.placed_model->model, o.placed_model->cell, o.placed_model->space_group, prefix, logger);
+        WritePlacedModel(*o.placed_model->model, o.placed_model->cell, o.placed_model->space_group, prefix, logger,
+                         o.placed_model->record);
     if (o.model_prior_placed_model)
         WritePlacedModel(*o.model_prior_placed_model->model, o.model_prior_placed_model->cell,
-                         o.model_prior_placed_model->space_group, prefix + "_mr", logger);
+                         o.model_prior_placed_model->space_group, prefix + "_mr", logger,
+                         o.model_prior_placed_model->record);
     if (o.refined_model)
         WritePlacedModel(*o.refined_model->model, o.refined_model->cell, o.refined_model->space_group,
-                         prefix + "_refined", logger);
+                         prefix + "_refined", logger, o.refined_model->record);
     if (o.refined_maps)
         WriteModelMaps(*o.refined_maps, prefix + "_refined", logger);
     for (const auto &g: o.group_models)
@@ -240,9 +242,14 @@ void WriteModelMaps(const ModelMaps &maps, const std::string &prefix, Logger &lo
     logger.Info("Model validation: wrote {}_maps.mtz", prefix);
 }
 
-void WriteRefinedModel(const RefinementResult &rf, const UnitCell &cell, const gemmi::SpaceGroup &space_group,
-                       const std::string &prefix, Logger &logger) {
-    WritePlacedModel(*rf.model, cell, space_group, prefix + "_refined", logger);
+void WriteRefinedModel(const RefinementResult &rf, const std::string &method, const UnitCell &cell,
+                       const gemmi::SpaceGroup &space_group, const std::string &prefix, Logger &logger) {
+    // --mode refine: the reflections were reduced, and the model placed, elsewhere
+    ModelRecord placed_elsewhere;
+    if (!method.empty())
+        placed_elsewhere.experiments.emplace_back().method = method;
+    WritePlacedModel(*rf.model, cell, space_group, prefix + "_refined", logger,
+                     RugnuxModelRecord(placed_elsewhere, rf));
     WriteModelMaps(*rf.maps, prefix + "_refined", logger);
     WriteDensityBlobs(rf.blobs, prefix + "_blobs.json", logger);
     if (rf.solvent)
@@ -254,7 +261,7 @@ void WriteGroupModel(const GroupModelOutput &g, const std::string &prefix, Logge
         WriteModelMaps(*g.maps, prefix + g.suffix, logger);
     if (g.refined_model)
         WritePlacedModel(*g.refined_model->model, g.refined_model->cell, g.refined_model->space_group,
-                         prefix + g.suffix + "_refined", logger);
+                         prefix + g.suffix + "_refined", logger, g.refined_model->record);
     if (g.refined_maps)
         WriteModelMaps(*g.refined_maps, prefix + g.suffix + "_refined", logger);
     if (g.difference) {
@@ -305,7 +312,7 @@ ReportDocument WriteRefineOutputs(const RefineOnlyResult &result, const std::str
         const gemmi::UnitCell &c = rf.model->cell;
         const UnitCell cell{static_cast<float>(c.a), static_cast<float>(c.b), static_cast<float>(c.c),
                             static_cast<float>(c.alpha), static_cast<float>(c.beta), static_cast<float>(c.gamma)};
-        WriteRefinedModel(rf, cell, *gemmi::find_spacegroup_by_name(result.space_group), prefix, logger);
+        WriteRefinedModel(rf, result.method, cell, *gemmi::find_spacegroup_by_name(result.space_group), prefix, logger);
     }
     try {
         std::ofstream file(prefix + "_report.txt");

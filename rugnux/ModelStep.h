@@ -109,6 +109,7 @@ struct ModelStepSettings {
     size_t nthreads = 1;
     size_t gpu_resident_bytes = 0;   // held on the card meanwhile (the analysis's indexers)
     double rfree_fraction = 0.05;    // of a free set drawn again in the model's setting
+    bool electron_source = false;    // the experiment's (DiffractionExperiment::IsElectronSource), for the model's record
     bool refine = true;
     bool refine_solvent = false;     // the refinement builds the solvent (RefinementSettings::solvent)
     RestraintDictionary restraints;  // the user's, over the embedded one (RefinementSettings::dictionary)

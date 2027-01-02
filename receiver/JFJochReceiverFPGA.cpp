@@ -465,14 +465,16 @@ void JFJochReceiverFPGA::FrameTransformationThread(uint32_t threadid) {
 }
 
 float JFJochReceiverFPGA::GetEfficiency() const {
-    uint64_t expected_packets = expected_packets_per_image * experiment.GetImageNum();
+    // Of the images the detector took, if it said so. Frames it took of one more image, stopped before that one was
+    // full, are received as well: they are not missing, and do not make up for packets that are.
+    uint64_t expected_packets = expected_packets_per_image * ImagesTaken();
     uint64_t received_packets = 0;
 
     for (int d = 0; d < ndatastreams; d++) {
         received_packets += acquisition_device[d].Counters().GetTotalPackets();
     }
 
-    if ((expected_packets == received_packets) || (expected_packets == 0))
+    if ((expected_packets <= received_packets) || (expected_packets == 0))
         return 1.0;
     return received_packets / static_cast<double>(expected_packets);
 }
@@ -573,8 +575,8 @@ JFJochReceiverOutput JFJochReceiverFPGA::GetFinalStatistics() const {
     JFJochReceiverOutput ret = JFJochReceiver::GetFinalStatistics();
     for (int d = 0; d < ndatastreams; d++) {
         for (int m = 0; m < acquisition_device[d].Counters().GetModuleNumber(); m++) {
-            // All the frames of the collection, whoever sums them
-            ret.expected_packets.push_back(acquisition_device[d].Counters().GetTotalExpectedPacketsPerModule());
+            // All the frames of the images the detector took, whoever sums them
+            ret.expected_packets.push_back(ImagesTaken() * expected_packets_per_image / experiment.GetModulesNum());
             ret.received_packets.push_back(acquisition_device[d].Counters().GetTotalPackets(m));
         }
     }

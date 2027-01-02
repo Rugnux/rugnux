@@ -25,6 +25,9 @@ struct JFJochReceiverStatus {
     uint64_t images_skipped;
     uint64_t images_dropped = 0; // no room for them before the receiver: they never reached it
     std::optional<uint64_t> images_written;
+    // The images the efficiency is of, where these are not the images asked for: those the detector says it took,
+    // or those up to the last one that came of a cancelled stream
+    std::optional<uint64_t> images_taken;
     bool cancelled;
 };
 

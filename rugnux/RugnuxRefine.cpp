@@ -10,10 +10,12 @@
 
 #include "gemmi/symmetry.hpp"
 
+#include "../common/Definitions.h"   // ELECTRON_MAX_WAVELENGTH_A
 #include "../common/UnitCell.h"
 #include "../image_analysis/scale_merge/FrenchWilson.h"
 #include "../image_analysis/scale_merge/RfreeFlags.h"
 #include "../image_analysis/structure_refinement/ModelValidation.h"   // SameIntensities
+#include "../writer/WriteModel.h"   // ExperimentMethod
 
 namespace {
 
@@ -151,6 +153,8 @@ RefineOnlyResult RunRefineOnly(RugnuxReflections data, const gemmi::Structure &m
     }
     out.space_group = sg->xhm();
     out.wavelength_A = data.wavelength_A > 0 ? data.wavelength_A : 1.0;
+    if (data.wavelength_A > 0)
+        out.method = ExperimentMethod(data.wavelength_A < ELECTRON_MAX_WAVELENGTH_A);
     std::vector<MergedReflection> &refl = data.reflections;
     // free-flag classes, by reflection, and the reflections of each within the resolution range the model file
     // records its refinement to, counted before any limit here

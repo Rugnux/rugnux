@@ -302,9 +302,11 @@ int main(int argc, char **argv) {
             if (mx->maps)
                 WriteMtz(mx->maps->coefficients, prefix + "_maps.mtz");
             if (mx->placed_model)
-                WritePlacedModel(*mx->placed_model->model, mx->cell, mx->space_group, prefix, logger);
+                WritePlacedModel(*mx->placed_model->model, mx->cell, mx->space_group, prefix, logger,
+                                 mx->placed_model->record);
             if (const auto &rf = mx->refinement; rf && rf->ok && rf->model) {
-                WritePlacedModel(*rf->model, mx->cell, mx->space_group, prefix + "_refined", logger);
+                WritePlacedModel(*rf->model, mx->cell, mx->space_group, prefix + "_refined", logger,
+                                 RugnuxModelRecord(mx->placed_model->record, *rf));
                 if (rf->maps)
                     WriteMtz(rf->maps->coefficients, prefix + "_refined_maps.mtz");
             }

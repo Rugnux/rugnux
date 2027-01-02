@@ -313,3 +313,115 @@ TEST_CASE("JFJochBrokerHttp_RugnuxLiveOptions", "[broker]") {
     CHECK(s.at("refine_solvent") == false);
     CHECK(s.at("force_still") == false);
 }
+
+// A caller that gives up on /wait_till_done must not keep its server thread until the timeout it asked
+// for: with every thread held that way nothing is answered any more, /cancel included. The server
+// here has a single thread, so the next request is answered only once the abandoned one has returned.
+TEST_CASE("JFJochBrokerHttp_AbandonedWait", "[broker]") {
+    DiffractionExperiment experiment;
+    SpotFindingSettings spot_finding;
+    JFJochBrokerHttp broker(experiment, spot_finding);
+    broker.AddDetectorSetup(DetJF4M());
+
+    httplib::Server server;
+    server.new_task_queue = [] { return new httplib::ThreadPool(1); };
+    server.set_keep_alive_parking(false);
+    broker.attach(server);
+    const int port = server.bind_to_any_port("127.0.0.1");
+    REQUIRE(port > 0);
+    struct ServerThread {
+        httplib::Server &server;
+        std::thread thread;
+        explicit ServerThread(httplib::Server &s) : server(s), thread([&s] { s.listen_after_bind(); }) {}
+        ~ServerThread() { server.stop(); thread.join(); }
+    } server_thread(server);
+    server.wait_until_ready();
+
+    httplib::Client client("127.0.0.1", port);
+    REQUIRE(client.Post("/initialize")->status == 200);
+    REQUIRE(client.Post("/wait_till_done")->status == 200);
+
+    // With no receiver the collection lasts 30 s
+    const nlohmann::json dataset = {{"beam_x_pxl", 1000}, {"beam_y_pxl", 1000}, {"detector_distance_mm", 100},
+                                    {"incident_energy_keV", 12.4}, {"images_per_trigger", 1}};
+    REQUIRE(client.Post("/start", dataset.dump(), "application/json")->status == 200);
+
+    {
+        httplib::Client impatient("127.0.0.1", port);
+        impatient.set_read_timeout(std::chrono::milliseconds(200));
+        REQUIRE_FALSE(impatient.Post("/wait_till_done?timeout=25"));
+    }
+
+    client.set_read_timeout(std::chrono::seconds(10));
+    auto status = client.Get("/status");
+    REQUIRE(status);
+    REQUIRE(nlohmann::json::parse(status->body).at("state") == "Measuring");
+    auto cancel = client.Post("/cancel");
+    REQUIRE(cancel);
+    REQUIRE(cancel->status == 200);
+
+    // A caller that stays is still answered only at its timeout
+    const auto start = std::chrono::steady_clock::now();
+    REQUIRE(client.Post("/wait_till_done?timeout=3")->status == 504);
+    REQUIRE(std::chrono::steady_clock::now() - start > std::chrono::milliseconds(2900));
+}
+
+// The waits leave threads free: with as many callers waiting as are admitted, one more is refused at once
+// and status and cancel are still answered
+TEST_CASE("JFJochBrokerHttp_TooManyWaits", "[broker]") {
+    DiffractionExperiment experiment;
+    SpotFindingSettings spot_finding;
+    JFJochBrokerHttp broker(experiment, spot_finding);
+    broker.AddDetectorSetup(DetJF4M());
+
+    httplib::Server server;
+    server.new_task_queue = [] { return new httplib::ThreadPool(16, 64); };
+    server.set_keep_alive_parking(false);
+    broker.attach(server);
+    const int port = server.bind_to_any_port("127.0.0.1");
+    REQUIRE(port > 0);
+    struct ServerThread {
+        httplib::Server &server;
+        std::thread thread;
+        explicit ServerThread(httplib::Server &s) : server(s), thread([&s] { s.listen_after_bind(); }) {}
+        ~ServerThread() { server.stop(); thread.join(); }
+    } server_thread(server);
+    server.wait_until_ready();
+
+    httplib::Client client("127.0.0.1", port);
+    REQUIRE(client.Post("/initialize")->status == 200);
+    REQUIRE(client.Post("/wait_till_done")->status == 200);
+
+    // With no receiver the collection lasts 30 s
+    const nlohmann::json dataset = {{"beam_x_pxl", 1000}, {"beam_y_pxl", 1000}, {"detector_distance_mm", 100},
+                                    {"incident_energy_keV", 12.4}, {"images_per_trigger", 1}};
+    REQUIRE(client.Post("/start", dataset.dump(), "application/json")->status == 200);
+
+    std::vector<int> answers(48);
+    std::vector<std::thread> callers;
+    for (int &answer : answers)
+        callers.emplace_back([&answer, port] {
+            httplib::Client waiting("127.0.0.1", port);
+            waiting.set_read_timeout(std::chrono::seconds(20));
+            if (auto result = waiting.Post("/wait_till_done?timeout=5"))
+                answer = result->status;
+        });
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(client.Post("/wait_till_done?timeout=5")->status == 503);
+    CHECK(client.Post("/wait_until_running?timeout=5")->status == 503);
+    // A zero timeout asks for the state and waits for nothing: it is answered all the same
+    CHECK(client.Post("/wait_till_done?timeout=0")->status == 504);
+    CHECK(client.Post("/wait_until_running?timeout=0")->status == 200);
+    CHECK(nlohmann::json::parse(client.Get("/status")->body).at("state") == "Measuring");
+    CHECK(client.Post("/cancel")->status == 200);
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
+
+    for (auto &caller : callers)
+        caller.join();
+    // Without a receiver a cancel does not shorten the collection: still measuring at their timeout
+    for (const int answer : answers)
+        CHECK(answer == 504);
+    CHECK(client.Post("/wait_till_done?timeout=30")->status == 200);
+}

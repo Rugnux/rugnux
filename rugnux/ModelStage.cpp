@@ -761,6 +761,7 @@ void ModelStage::Refine() {
     if (model_run_) {
         result.model_placement = placed_by_rigid_body_ ? "RIGID_BODY"
                                  : result.model_prior && result.model_prior->chosen >= 0 ? "MR" : "NOT_PLACED";
+        const ModelRecord record = RugnuxModelRecord(experiment.IsElectronSource(), result.model_placement == "MR");
         // A model that was asked for and could not be used has to say so where anyone will see it. Without
         // this the run ends successfully with no R-free, no maps and nothing in the report - indistinguishable
         // from a run that was never given --model at all. A model that was used and not placed is a result.
@@ -886,7 +887,8 @@ void ModelStage::Refine() {
                 // in the group it was refined in: the model's own where that is a subgroup of the data's (RefineModel)
                 const gemmi::SpaceGroup *refined_in = gemmi::find_spacegroup_by_name(refined.space_group);
                 result.outputs->refined_model = PlacedModelOutput{refined.model, p_final.cell,
-                                                                  refined_in ? *refined_in : p_final.space_group};
+                                                                  refined_in ? *refined_in : p_final.space_group,
+                                                                  RugnuxModelRecord(record, refined)};
                 result.outputs->refined_maps = refined.maps;
                 result.outputs->blobs = refined.blobs;
                 result.outputs->solvent = refined.solvent;
@@ -919,6 +921,8 @@ void ModelStage::Refine() {
             result.outputs->maps.reset();
             result.outputs->model_prior_maps.reset();
         }
+        if (placed_model_out_)
+            placed_model_out_->record = record;
         result.outputs->placed_model = placed_model_out_;
     }
 }
@@ -970,7 +974,9 @@ void ModelStage::Files(const ErrorModelReport &em_report) {
                                                    MergedMtzTable(f.merged, f.cell, mr_x, config.provenance),
                                                    f.merged, f.cell, mr_x, *statistics, mr_em, law, {}};
         if (f.placed)
-            result.outputs->model_prior_placed_model = PlacedModelOutput{f.placed, f.cell, f.space_group};
+            result.outputs->model_prior_placed_model = PlacedModelOutput{
+                    f.placed, f.cell, f.space_group,
+                    RugnuxModelRecord(experiment.IsElectronSource(), result.model_placement == "MR")};
     }
 }
 

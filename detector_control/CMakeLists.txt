@@ -30,7 +30,8 @@ FUNCTION(JFJOCH_ADD_SLS_PLUGIN RELEASE SHA256)
     LIST(FILTER _client EXCLUDE REGEX "/(CmdApp|CmdLineApp|ServerInterface|ServerSocket|UdpRxSocket)\\.cpp$")
     SET_SOURCE_FILES_PROPERTIES(${_client} PROPERTIES COMPILE_OPTIONS -w)
 
-    ADD_LIBRARY(${_plugin} MODULE SLSDetectorPlugin.cpp SLSDetectorWrapper.cpp SLSDetectorWrapper.h ${_client})
+    ADD_LIBRARY(${_plugin} MODULE SLSDetectorPlugin.cpp SLSDetectorWrapper.cpp SLSDetectorWrapper.h
+            SLSDetectorRequest.cpp SLSDetectorRequest.h ${_client})
     TARGET_INCLUDE_DIRECTORIES(${_plugin} SYSTEM PRIVATE
             ${_src}/slsSupportLib/include ${_src}/slsDetectorSoftware/include ${_src}/libs/rapidjson)
     TARGET_LINK_LIBRARIES(${_plugin} PRIVATE JFJochCommon libzmq-static)

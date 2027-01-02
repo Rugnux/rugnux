@@ -26,6 +26,7 @@
 #include <unordered_map>
 
 #include <gemmi/assembly.hpp>   // expand_ncs
+#include <gemmi/polyheur.hpp>   // setup_entities
 #include <gemmi/blob.hpp>       // find_blobs_by_flood_fill (the anomalous peaks)
 #include <gemmi/neighbor.hpp>   // NeighborSearch
 #include <gemmi/it92.hpp>      // IT92 x-ray form factors
@@ -62,8 +63,10 @@ class ModelStructureFactorsGPU;
 #endif
 
 void ExpandStrictNcs(gemmi::Structure &st) {
-    if (std::any_of(st.ncs.begin(), st.ncs.end(), [](const gemmi::NcsOp &op) { return !op.given; }))
+    if (std::any_of(st.ncs.begin(), st.ncs.end(), [](const gemmi::NcsOp &op) { return !op.given; })) {
+        gemmi::setup_entities(st);   // of a model read from a PDB file: the entities its copies are copies of
         gemmi::expand_ncs(st, gemmi::HowToNameCopiedChain::Short);
+    }
 }
 
 // How many Bijvoet differences a resolution shell of AnomalousDifferenceWeights holds, and how many shells

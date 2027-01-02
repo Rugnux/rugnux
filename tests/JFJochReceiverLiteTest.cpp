@@ -174,6 +174,111 @@ TEST_CASE("JFJochReceiverLite_Cancel", "[JFJochReceiver]") {
     CHECK(receiver_out.status.cancelled);
 }
 
+// The user cancels a series of 10 after the detector took 6 images: the detector is stopped first and ends its stream,
+// and only then the receiver is told. It takes every image that was sent, whether the cancel comes before it has read
+// them or after the end message. The collection is judged by the 6 images taken - the number the detector gives, or
+// the number of the last image that came - and not by the 10 asked for.
+TEST_CASE("JFJochReceiverLite_CancelOnRequest", "[JFJochReceiver]") {
+    Logger logger("JFJochReceiverLite_CancelOnRequest");
+
+    RegisterHDF5Filter();
+
+    DiffractionExperiment experiment(DetDECTRIS(2068, 2164, "Test", {}));
+    experiment.ImagesPerTrigger(10).NumTriggers(1).UseInternalPacketGenerator(true).ImagesPerFile(2)
+            .FilePrefix("crystal_test_lite_cancel_on_request").PixelSigned(true).OverwriteExistingFiles(true)
+            .DetectorDistance_mm(75).BeamY_pxl(1136).BeamX_pxl(1090).IncidentEnergy_keV(12.4);
+    PixelMask pixel_mask(experiment);
+
+    const bool lost = GENERATE(false, true);   // image 2 on the way
+    const bool detector_says = GENERATE(true, false);
+    const bool cancel_after_end = GENERATE(false, true);
+
+    std::vector<int16_t> image(experiment.GetPixelsNum(), 1);
+
+    HDF5FilePusher pusher;
+    auto puller = std::make_shared<TestImagePuller>();
+
+    StartMessage start_msg;
+    experiment.FillMessage(start_msg);
+    puller->Put(ImagePullerOutput{.cbor = std::make_shared<CBORStream2DeserializerOutput>(start_msg)});
+
+    DataMessage data_msg;
+    data_msg.image = CompressedImage(image, experiment.GetXPixelsNum(), experiment.GetYPixelsNum());
+    for (int i = 0; i < 6; i++) {
+        if (lost && (i == 2))
+            continue;
+        data_msg.number = i;
+        puller->Put(ImagePullerOutput{.cbor = std::make_shared<CBORStream2DeserializerOutput>(data_msg)});
+    }
+    puller->Put(ImagePullerOutput{.cbor = std::make_shared<CBORStream2DeserializerOutput>(EndMessage{})});
+
+    AcquisitionDeviceGroup group;
+    JFJochReceiverService service(group, logger, pusher);
+    service.NumThreads(2);
+
+    service.Start(experiment, pixel_mask, nullptr, puller);
+    if (cancel_after_end)
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+    if (detector_says)
+        service.SetDetectorImages(6);
+    service.CancelOnRequest();
+
+    auto stop = std::async(std::launch::async, [&] { return service.Stop(); });
+    REQUIRE(stop.wait_for(std::chrono::seconds(60)) == std::future_status::ready);
+    auto receiver_out = stop.get();
+
+    CHECK(receiver_out.status.cancelled);
+    CHECK(service.GetStatus()->cancelled);
+    CHECK(receiver_out.status.images_collected == (lost ? 5 : 6));
+    CHECK(receiver_out.status.images_sent == (lost ? 5 : 6));
+    CHECK(receiver_out.status.images_taken == 6);
+    CHECK(receiver_out.efficiency == Catch::Approx(lost ? 5.0 / 6.0 : 1.0));
+}
+
+// A cancel that comes when every image asked for is in does not make the collection a cancelled one
+TEST_CASE("JFJochReceiverLite_CancelOnRequest_Complete", "[JFJochReceiver]") {
+    Logger logger("JFJochReceiverLite_CancelOnRequest_Complete");
+
+    RegisterHDF5Filter();
+
+    DiffractionExperiment experiment(DetDECTRIS(2068, 2164, "Test", {}));
+    experiment.ImagesPerTrigger(5).NumTriggers(1).UseInternalPacketGenerator(true).ImagesPerFile(2)
+            .FilePrefix("crystal_test_lite_cancel_complete").PixelSigned(true).OverwriteExistingFiles(true)
+            .DetectorDistance_mm(75).BeamY_pxl(1136).BeamX_pxl(1090).IncidentEnergy_keV(12.4);
+    PixelMask pixel_mask(experiment);
+
+    std::vector<int16_t> image(experiment.GetPixelsNum(), 1);
+
+    HDF5FilePusher pusher;
+    auto puller = std::make_shared<TestImagePuller>();
+
+    StartMessage start_msg;
+    experiment.FillMessage(start_msg);
+    puller->Put(ImagePullerOutput{.cbor = std::make_shared<CBORStream2DeserializerOutput>(start_msg)});
+
+    DataMessage data_msg;
+    data_msg.image = CompressedImage(image, experiment.GetXPixelsNum(), experiment.GetYPixelsNum());
+    for (int i = 0; i < 5; i++) {
+        data_msg.number = i;
+        puller->Put(ImagePullerOutput{.cbor = std::make_shared<CBORStream2DeserializerOutput>(data_msg)});
+    }
+    puller->Put(ImagePullerOutput{.cbor = std::make_shared<CBORStream2DeserializerOutput>(EndMessage{})});
+
+    AcquisitionDeviceGroup group;
+    JFJochReceiverService service(group, logger, pusher);
+    service.NumThreads(2);
+
+    service.Start(experiment, pixel_mask, nullptr, puller);
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    service.SetDetectorImages(5);
+    service.CancelOnRequest();
+
+    auto receiver_out = service.Stop();
+    CHECK(!receiver_out.status.cancelled);
+    CHECK(receiver_out.status.images_sent == 5);
+    CHECK(receiver_out.efficiency == 1.0f);
+}
+
 // The detector has finished and every image is in, but the end message never comes (it did not
 // deserialise, or the detector ended the series without one). The collection must still end, with
 // the images received, and not wait for an operator to cancel it.

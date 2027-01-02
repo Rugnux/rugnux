@@ -6,16 +6,61 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <sstream>
 
 #include "spdlog/fmt/fmt.h"
 #include "gemmi/cellred.hpp"
 
+#include "../common/GitInfo.h"
 #include "../common/time_utc.h"
 #include "../image_analysis/scale_merge/CrystalSetting.h"
 #include "../image_analysis/scale_merge/ReindexAmbiguity.h"
 #include "../image_analysis/scale_merge/RfreeFlags.h"
 #include "../image_analysis/structure_refinement/DifferenceMap.h"
 #include "ResultReport.h"   // TwinningVerdictKey
+
+namespace {
+    gemmi::SoftwareItem RugnuxAs(gemmi::SoftwareItem::Classification role) {
+        return {.name = "Rugnux", .version = jfjoch_version(), .classification = role};
+    }
+}
+
+ModelRecord RugnuxModelRecord(bool electrons, bool by_mr) {
+    ModelRecord record;
+    record.experiments.emplace_back().method = ExperimentMethod(electrons);
+    record.software.push_back(RugnuxAs(gemmi::SoftwareItem::DataReduction));
+    record.software.push_back(RugnuxAs(gemmi::SoftwareItem::DataScaling));
+    if (by_mr)
+        record.software.push_back(RugnuxAs(gemmi::SoftwareItem::Phasing));
+    return record;
+}
+
+ModelRecord RugnuxModelRecord(ModelRecord record, const RefinementResult &refined) {
+    record.software.push_back(RugnuxAs(gemmi::SoftwareItem::Refinement));
+    const RefinementScore &score = refined.score;
+    gemmi::RefinementInfo &r = record.refinement.emplace_back();
+    r.id = record.experiments.empty() ? ExperimentMethod(false) : record.experiments[0].method;
+    r.resolution_high = std::round(refined.d_min * 100) / 100;
+    if (!score.shells.empty())
+        r.resolution_low = std::round(score.shells.front().d_max * 100) / 100;
+    r.reflection_count = score.n_work + score.n_free;
+    r.work_set_count = score.n_work;
+    r.rfree_set_count = score.n_free;
+    r.r_work = std::round(score.r_work * 1e4) / 1e4;
+    r.r_free = std::round(score.r_free * 1e4) / 1e4;
+    if (refined.twinned) {
+        // twin_law: the laws, ';'-separated, in the order of twin_domain_fractions; what they leave is the first
+        // domain's
+        record.twin.push_back({"h,k,l", 1.0});
+        std::istringstream laws(refined.twin_law);
+        std::string law;
+        for (size_t d = 0; std::getline(laws, law, ';') && d < refined.twin_domain_fractions.size(); d++) {
+            record.twin.push_back({law, refined.twin_domain_fractions[d]});
+            record.twin[0].fraction -= refined.twin_domain_fractions[d];
+        }
+    }
+    return record;
+}
 
 namespace {
     bool Cut(const ModelStepSettings &settings) {
@@ -164,7 +209,8 @@ GroupModelOutput GroupModel(const MergedOutput &group, const PlacedModelOutput &
         return out;
     }
     const gemmi::SpaceGroup *refined_in = gemmi::find_spacegroup_by_name(refined.space_group);
-    out.refined_model = PlacedModelOutput{refined.model, placed.cell, refined_in ? *refined_in : placed.space_group};
+    out.refined_model = PlacedModelOutput{refined.model, placed.cell, refined_in ? *refined_in : placed.space_group,
+                                          RugnuxModelRecord(placed.record, refined)};
     out.refined_maps = refined.maps;
     logger.Info("Group {}: refined{}: R-work {:.4f}, R-free {:.4f}", name, refined.cancelled ? " (cut short)" : "",
                 refined.r_work, refined.r_free);
@@ -406,6 +452,8 @@ ModelStepResult RunModelStep(const std::vector<MergedReflection> &merged, const 
         }
     }
     out.placement_s = SecondsSince(t0);
+    if (out.placed_model)
+        out.placed_model->record = RugnuxModelRecord(settings.electron_source, out.placement == "MR");
 
     if (!settings.refine || !out.placed_model)
         return out;

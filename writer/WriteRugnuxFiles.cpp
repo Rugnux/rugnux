@@ -124,7 +124,7 @@ gemmi::Structure PlacedModelStructure(const PlacedModelMessage &model) {
                        model.aniso[6 * i + 3], model.aniso[6 * i + 4], model.aniso[6 * i + 5]};
     }
     if (!model.metadata_mmcif.empty()) {
-        // The input model's metadata, from the mmCIF categories it came as: parsed by gemmi, never copied.
+        // What the model is besides its atoms, from the mmCIF categories it came as: parsed by gemmi, never copied.
         gemmi::cif::Document doc = gemmi::cif::read_string(model.metadata_mmcif);
         if (doc.blocks.empty())
             throw std::runtime_error("placed model: the metadata block is empty");
@@ -207,20 +207,22 @@ void WriteWriterMtz(MtzTable table, const std::string &filename) {
     WriteMtz(table, filename);
 }
 
-// <file_prefix><name>_model.cif (and .pdb) from `model`, with Rugnux and Jungfraujoch added to the
-// software the input model listed.
+// <file_prefix><name>_model.cif (and .pdb) from `model`, with Jungfraujoch added to the software that made it: the
+// block's own metadata is the record Rugnux sent (PlacedModelFromStructure).
 void WriteModelFiles(const PlacedModelMessage &model, const std::string &file_prefix, const std::string &name,
-                     gemmi::SoftwareItem::Classification rugnux_role, bool overwrite, Logger &logger) {
+                     bool overwrite, Logger &logger) {
     const gemmi::SpaceGroup *sg = gemmi::find_spacegroup_by_name(model.space_group_name);
     if (sg == nullptr)
         throw std::runtime_error("unknown space group '" + model.space_group_name + "'");
-    gemmi::Structure st = PlacedModelStructure(model);
-    st.meta.software.push_back({.name = "Rugnux", .version = jfjoch_version(), .classification = rugnux_role});
-    st.meta.software.push_back({.name = "Jungfraujoch", .version = jfjoch_version(),
-                                .classification = gemmi::SoftwareItem::DataCollection});
+    const gemmi::Structure st = PlacedModelStructure(model);
+    ModelRecord record = st.meta;
+    if (!model.metadata_mmcif.empty())
+        record.twin = TwinDomains(gemmi::cif::read_string(model.metadata_mmcif).blocks[0]);
+    record.software.push_back({.name = "Jungfraujoch", .version = jfjoch_version(),
+                               .classification = gemmi::SoftwareItem::DataCollection});
     // WritePlacedModel appends _model.cif and _model.pdb to the prefix it is given.
     const std::string tmp_prefix = file_prefix + name + ".tmp";
-    WritePlacedModel(st, model.unit_cell, *sg, tmp_prefix, logger);
+    WritePlacedModel(st, model.unit_cell, *sg, tmp_prefix, logger, record);
     for (const std::string suffix : {"_model.cif", "_model.pdb"})
         if (std::filesystem::exists(tmp_prefix + suffix))
             RenameIntoPlace(tmp_prefix + suffix, file_prefix + name + suffix, overwrite, logger);
@@ -249,14 +251,13 @@ void WriteRugnuxResultFiles(const EndMessage &end, const std::string &file_prefi
     }
     try {
         if (end.placed_model)
-            WriteModelFiles(*end.placed_model, file_prefix, "", gemmi::SoftwareItem::Phasing, overwrite, logger);
+            WriteModelFiles(*end.placed_model, file_prefix, "", overwrite, logger);
     } catch (const std::exception &e) {
         logger.Error("Cannot write {}_model.cif: {}", file_prefix, e.what());
     }
     try {
         if (end.refined_model)
-            WriteModelFiles(*end.refined_model, file_prefix, "_refined", gemmi::SoftwareItem::Refinement, overwrite,
-                            logger);
+            WriteModelFiles(*end.refined_model, file_prefix, "_refined", overwrite, logger);
     } catch (const std::exception &e) {
         logger.Error("Cannot write {}_refined_model.cif: {}", file_prefix, e.what());
     }

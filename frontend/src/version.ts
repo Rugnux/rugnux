@@ -3,4 +3,4 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-export const JFJOCH_VERSION : string = "1.0.2";
+export const JFJOCH_VERSION : string = "1.1.0-rc.1";

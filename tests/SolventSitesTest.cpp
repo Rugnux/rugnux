@@ -308,6 +308,32 @@ TEST_CASE("SolventSites_electrons_decide_halide_from_water", "[Solvent]") {
     }
 }
 
+// The ions near a site are counted out to 6 A of where its density puts it, which is up to 0.6 A from the model's
+// position: an ion 6.4 A from that and 5.9 A from the density is one of them, also where the two are placed with a
+// whole cell of a neighbour search built for 6 A between them.
+TEST_CASE("SolventSites_ion_within_6A_of_the_density", "[Solvent]") {
+    const double edge = 37.0, search_cell = edge / 6;
+    gemmi::Structure st = empty_box("P 1", edge);
+    // the macromolecule the map's scale is read from
+    for (int k = 0; k < 6; k++)
+        add_residue(st, "TRP", gemmi::Position(5 + 5 * k, k % 2 == 0 ? 6 : 31, k % 3 == 0 ? 8 : 29));
+    const gemmi::Position modelled(2 * search_cell - 0.1, 18, 18);
+    add_atom(st, "CL", "CL", gemmi::El::Cl, gemmi::Position(modelled.x + 6.4, modelled.y, modelled.z));
+    add_atom(st, "NA", "NA", gemmi::El::Na, gemmi::Position(modelled.x + 0.5, modelled.y, modelled.z));
+    for (gemmi::Residue &r : st.models[0].chains[0].residues)
+        for (gemmi::Atom &a : r.atoms)
+            a.b_iso = 30.0f;
+    const gemmi::Grid<float> map = model_map(st, 1.5);
+    st.models[0].chains[0].residues.back().atoms[0].pos = modelled;
+    SolventMaps maps;
+    maps.map = &map;
+    maps.map_rms = 1.0;
+    const SolventSite &s = site_labelled(AnalyseSolventSites(st, 1.5, maps), "NA");
+    REQUIRE(s.peak_shift == Catch::Approx(0.5).margin(0.15));
+    CHECK(s.ions_within_6 == 1);
+    CHECK(s.nearest_ion == Catch::Approx(5.9).margin(0.15));
+}
+
 // A divalent ion bound to a purine N7 lies in the base's plane, 3.5-3.9 A from its O6 (NAR 2017): one 1.5 A out of the
 // plane is flagged, and costs Mg - not Na - its score.
 TEST_CASE("SolventSites_N7_out_of_plane", "[Solvent]") {

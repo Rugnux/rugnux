@@ -1,4 +1,6 @@
 // Copyright 2020 Global Phasing Ltd.
+// Modified for Jungfraujoch: the connections of the copies finalize_expansion makes get names of their own, as
+// upstream fixed it after 0.7.5 (commit bb2755a17841a35db8c3a70fc4de158cad35d60e).
 
 #include "gemmi/assembly.hpp"
 
@@ -228,10 +230,11 @@ void finalize_expansion(Structure& st, const AssemblyMapping& mapping,
             new_conn.partner2.res_id.segment = chain_map.id;
           if (st.models[0].find_atom(new_conn.partner1) &&
               st.models[0].find_atom(new_conn.partner2)) {
-            if (!first) {
+            // An empty id is the original copy. Later copies need a suffix:
+            // _struct_conn.id is the category key.
+            if (!first && !chain_map.id.empty())
               cat_to(new_conn.name, '.', chain_map.id);
-              first = false;
-            }
+            first = false;
             new_connections.push_back(new_conn);
           }
         }

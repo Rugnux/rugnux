@@ -588,6 +588,7 @@ void StillsGPUAnalysis::ModelThread() {
             settings.gpu_resident_bytes = indexing_thread_pool ? indexing_thread_pool->DeviceBytes() : 0;
             settings.rfree_fraction = merge_experiment.GetScalingSettings().GetRfreeFraction();
             settings.refine_solvent = refine_solvent;
+            settings.electron_source = merge_experiment.IsElectronSource();
             settings.cut = &step_cut;
             if (job.final)
                 settings.step = [this](const std::string &title) { status.Step(title); };
@@ -633,7 +634,8 @@ void StillsGPUAnalysis::PublishModel(const ModelStepResult &result, const std::s
         return;
     std::optional<PlacedModelOutput> refined;
     if (result.refinement && result.refinement->ok && result.refinement->model)
-        refined = PlacedModelOutput{result.refinement->model, result.placed_model->cell, result.placed_model->space_group};
+        refined = PlacedModelOutput{result.refinement->model, result.placed_model->cell, result.placed_model->space_group,
+                                    RugnuxModelRecord(result.placed_model->record, *result.refinement)};
     PublishStructures(status, *result.placed_model, result.maps.get(), refined ? &*refined : nullptr,
                       refined && result.refinement->maps ? result.refinement->maps.get() : nullptr);
 }
@@ -654,9 +656,11 @@ void StillsGPUAnalysis::FillEndMessage(EndMessage &message) const {
             message.map_coefficients = model_step->maps->coefficients;
         if (model_step->placed_model)
             message.placed_model = PlacedModelFromStructure(*model_step->placed_model->model, model_step->placed_model->cell,
-                                                            model_step->placed_model->space_group.xhm());
+                                                            model_step->placed_model->space_group.xhm(),
+                                                            model_step->placed_model->record);
         if (const auto &refinement = model_step->refinement; refinement && refinement->ok && refinement->model) {
-            message.refined_model = PlacedModelFromStructure(*refinement->model, model_step->cell, model_step->space_group.xhm());
+            message.refined_model = PlacedModelFromStructure(*refinement->model, model_step->cell, model_step->space_group.xhm(),
+                                                             RugnuxModelRecord(model_step->placed_model->record, *refinement));
             if (refinement->maps)
                 message.refined_map_coefficients = refinement->maps->coefficients;
             message.blobs = DensityBlobsToMessage(refinement->blobs);

@@ -3,15 +3,21 @@
 
 #include "RugnuxResultBlocks.h"
 
+#include "WriteModel.h"
+
 #include <sstream>
 
 #include <gemmi/to_cif.hpp>     // write_cif_block_to_stream
 #include <gemmi/to_mmcif.hpp>   // make_mmcif_block
 
 PlacedModelMessage PlacedModelFromStructure(const gemmi::Structure &st, const UnitCell &cell,
-                                            const std::string &data_space_group_name) {
+                                            const std::string &data_space_group_name,
+                                            const ModelRecord &record) {
+    // What the model is and `record`, with nothing of where the input model came from (SetModelRecord).
+    gemmi::Structure molecule = st;
+    SetModelRecord(molecule, record);
     PlacedModelMessage p;
-    p.name = st.name;
+    p.name = molecule.name;
     p.unit_cell = cell;
     p.space_group_name = data_space_group_name;
     p.model_space_group_name = st.spacegroup_hm;
@@ -44,14 +50,16 @@ PlacedModelMessage PlacedModelFromStructure(const gemmi::Structure &st, const Un
                 }
     if (!has_aniso)
         p.aniso.clear();
-    // Everything of the model but its coordinates (and what goes with them: cell, symmetry, scale), as the mmCIF
+    // The rest of it besides its coordinates (and what goes with them: cell, symmetry, scale), as the mmCIF
     // categories gemmi writes, for the writer to put back on _model.cif.
     gemmi::MmcifOutputGroups groups(true);
     groups.atoms = groups.cell = groups.symmetry = groups.scale = groups.atom_type = groups.origx = false;
-    // _entry.id would otherwise be made up from the name, which the block carries anyway.
-    groups.entry = st.info.count("_entry.id") > 0;
+    // _entry.id would be made up from the name, which the block carries anyway.
+    groups.entry = false;
     std::ostringstream os;
-    gemmi::cif::write_cif_block_to_stream(os, gemmi::make_mmcif_block(st, groups));
+    gemmi::cif::Block block = gemmi::make_mmcif_block(molecule, groups);
+    AddTwinDomains(block, record.twin);
+    gemmi::cif::write_cif_block_to_stream(os, block);
     p.metadata_mmcif = os.str();
     return p;
 }

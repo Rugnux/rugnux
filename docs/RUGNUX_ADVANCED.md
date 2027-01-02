@@ -222,6 +222,60 @@ point for a refinement in REFMAC5 or `phenix.refine`, and its starting R-free is
 report quotes.
 (`<prefix>.cif` is the merged **reflections** — hence the separate name.)
 
+**What the model files keep of the input, and what they do not.** A model file says what the molecule
+is and where the file came from, and only the first is still true once rugnux has placed or refined the
+model against other data. `<prefix>_model.cif`/`.pdb` and `<prefix>_refined_model.cif`/`.pdb` therefore
+keep the molecule — chains, residues and atoms, the entities with their sequences and database
+references (SEQRES, DBREF), LINK/SSBOND records whose atoms are still within bonding distance, cis
+peptides, modified residues, helices and sheets, NCS operators, the classification (the PDB HEADER's,
+`_struct_keywords.pdbx_keywords`), and the TLS group definitions — and leave out what the input said of its own origin: its refinement statistics and
+software (`_refine`, `_software`, REMARK 3), its experiment, crystal and reflection statistics
+(`_exptl`, `_diffrn*`, `_reflns`, EXPDTA, REMARK 200/280), how and from what it was solved, its authors,
+PDB ID (the mmCIF data block is named `model`, and the PDB HEADER has no ID code) and deposition date, Z,
+the biological assemblies (REMARK 350: their operators are in the input's
+frame, not the one the model was placed in) and every other REMARK of a PDB input (missing residues,
+geometry outliers, sites — lists made for the deposited coordinates). The title and the free-text keywords
+(TITLE, KEYWDS) are left out too: they are the depositors' description of the entry, and name its
+experiment — a beamline, a resolution, a temperature — as readily as its molecule.
+
+In their place the files state what rugnux did, and nothing it did not compute:
+
+- The experiment's method, `_exptl.method` and EXPDTA, from the run and not from the input model:
+  `X-RAY DIFFRACTION`, or `ELECTRON CRYSTALLOGRAPHY` where the run's source is an electron one (stated by the
+  input, or told by a wavelength below 0.06 Å). `_refine.pdbx_refine_id` of a refined model is the same. In
+  `--mode refine` the method is told the same way by the wavelength the reflection file states; where it
+  states none, no method is written, and the refinement stands under `X-RAY DIFFRACTION`, whose scattering
+  factors it uses (as it does on electron data).
+- `_software`: Rugnux with its version, once for each of its roles — `data reduction` and `data scaling`
+  where the run processed the data, `phasing` where molecular replacement placed the model
+  (`MODEL_PLACEMENT= MR`; a model placed as given, by its rigid body, brought its phases with it), and
+  `refinement` in a refined model; `--mode refine` names the refinement alone. Files written by
+  `jfjoch_writer` add Jungfraujoch for the data collection.
+- The placed model, `<prefix>_model.cif`/`.pdb`, carries **no refinement statistics**: nothing was refined,
+  and the validation's `R_WORK`/`R_FREE` are a score of the placement over all reflections
+  ([Model validation](RUGNUX_REPORT.md#model-validation)), not the R factors of a refinement.
+- The refined model, `<prefix>_refined_model.cif`/`.pdb`, carries its refinement in `_refine` and, in the
+  PDB, REMARK 3 (with REMARK 2): the resolution range (`ls_d_res_high` is `REFINE_D_MIN`), the number of
+  reflections, working and free (`REFINE_SCORE_N_WORK`, `REFINE_SCORE_N_FREE`), and R-work and R-free as the
+  report gives them for the model written (`REFINE_SCORE_R_WORK`, `REFINE_SCORE_R_FREE`; after a restrained
+  refinement these are `REFINE_R_WORK`/`REFINE_R_FREE`). They are the R factors of rugnux's automatic
+  refinement with the free set the report names (`R_FREE_FLAGS=`); whether that free set was free for the
+  *input* model is a property of the input, which the file cannot state. Completeness, restraint
+  statistics, per-shell values and everything else a deposition asks for are left absent rather than
+  filled in.
+- Where the refinement was against the data as twinned (`REFINE_TWIN= TWINNED`), the R factors are **twin R
+  factors** — of the observed amplitudes against the model's summed over the twin domains — and the file says
+  so where depositions do: the domains in `_pdbx_reflns_twin` (one row each, the first `h,k,l`, with the
+  operator of `REFINE_TWIN_LAW` and the fraction it refined to) and a sentence in `_refine.details`; in the
+  PDB, REMARK 3's `TWIN DETAILS` block (`TWIN DOMAIN`, `TWIN OPERATOR`, `TWIN FRACTION`) and the same sentence
+  under `OTHER REFINEMENT REMARKS`. An untwinned refinement writes none of these.
+- The TLS groups are written in both formats for either model; a placed model's are the input's, moved
+  with it, and no program is named for them.
+
+One consequence for `--mode refine`: a placed model's file has no test-set count, so given one the
+free-flag class is chosen by the fit alone (`REFINE_FREE_SET_SOURCE=` `STATUS` or `WORST_FIT`), while a
+refined model's file has the count of the free set rugnux refined it against.
+
 Where the run also wrote a **twin hypothesis** — `<prefix>_twin_<SG>.mtz`/`.cif`, the same data merged
 in a subgroup with a twin law, written when the adopted space group may have absorbed one (see
 [the twin hypothesis](RUGNUX_REPORT.md#the-twin-hypothesis-twin_subgroup_)) — the model is scored

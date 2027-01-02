@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "../common/DiffractionExperiment.h"
@@ -48,6 +49,9 @@ public:
     [[nodiscard]] virtual DetectorStatus GetStatus() const = 0;
     // What the detector itself says about a fault, for the log; empty if it has nothing to add
     [[nodiscard]] virtual std::string GetErrorDescription() const { return {}; }
+    // The number of images the detector itself says it has taken in the current (or last) collection;
+    // empty if it cannot say
+    [[nodiscard]] virtual std::optional<uint64_t> GetCollectedImages() const { return {}; }
 };
 
 

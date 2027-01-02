@@ -4,6 +4,7 @@
 #include <catch2/catch_all.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <random>
 #include <string>
 #include <vector>
@@ -11,10 +12,12 @@
 #include <gemmi/dencalc.hpp>
 #include <gemmi/fourier.hpp>
 #include <gemmi/it92.hpp>
+#include <gemmi/mmread_gz.hpp>
 #include <gemmi/mtz.hpp>
 
 #include "../common/Logger.h"
 #include "../rugnux/ResultReport.h"
+#include "../rugnux/RugnuxOutputFiles.h"
 #include "../rugnux/RugnuxRefine.h"
 #include "../writer/RugnuxReflectionFile.h"
 
@@ -286,6 +289,74 @@ TEST_CASE("RunRefineOnly takes the free-flag class the model fits worst, by the 
     const std::string text = RenderReportText(BuildRefineReportDocument("out", "x-sf.cif", "model.cif", r), true);
     CHECK(text.find("REFINE_FREE_SET_SOURCE= REMARK3_COUNT") != std::string::npos);
     CHECK(text.find("REFINE_FREE_SET_CLASS= 3") != std::string::npos);
+}
+
+TEST_CASE("The refined model's files state the refinement as the report does, and give its free-set count when read back",
+          "[refine_only]") {
+    gemmi::Structure st;
+    RugnuxReflections data;
+    int count = 0;
+    ClassedRefineInput(st, data, 3, count);
+    st.meta.refinement.emplace_back();
+    st.meta.refinement[0].rfree_set_count = count;
+    st.meta.refinement[0].r_free = 0.4567;   // the input's own, which is not this refinement's
+    RefinementSettings settings;
+    settings.score_only = true;
+    settings.gpu = false;
+    settings.nthreads = 2;
+    Logger logger("RefineOnlyTest");
+    const RefineOnlyResult r = RunRefineOnly(data, st, 0, settings, logger);
+    REQUIRE(r.refinement.ok);
+
+    const std::string prefix = (std::filesystem::temp_directory_path() / "refine_only_record").string();
+    const std::string report = RenderReportText(WriteRefineOutputs(r, prefix, "x.mtz", "model.cif", logger), false);
+    auto key = [&](const std::string &name) {
+        const size_t at = report.find("\n" + name + "= ");
+        REQUIRE(at != std::string::npos);
+        const size_t value = at + name.size() + 3;
+        return report.substr(value, report.find('\n', value) - value);
+    };
+    for (const char *file : {"_refined_model.cif", "_refined_model.pdb"}) {
+        INFO(file);
+        const gemmi::Structure back = gemmi::read_structure_gz(prefix + file);
+        REQUIRE(back.meta.refinement.size() == 1);
+        const gemmi::RefinementInfo &ri = back.meta.refinement[0];
+        CHECK(fmt::format("{:.2f}", ri.resolution_high) == key("REFINE_D_MIN"));
+        CHECK(fmt::format("{:.2f}", back.resolution) == key("REFINE_D_MIN"));
+        CHECK(ri.resolution_low > ri.resolution_high);
+        CHECK(fmt::format("{:.4f}", ri.r_work) == key("REFINE_SCORE_R_WORK"));
+        CHECK(fmt::format("{:.4f}", ri.r_free) == key("REFINE_SCORE_R_FREE"));
+        CHECK(std::to_string(ri.rfree_set_count) == key("REFINE_SCORE_N_FREE"));
+        CHECK(std::to_string(ri.reflection_count - ri.rfree_set_count) == key("REFINE_SCORE_N_WORK"));
+        // --mode refine did not reduce the data or place the model
+        REQUIRE(back.meta.software.size() == 1);
+        CHECK(back.meta.software[0].name == "Rugnux");
+        CHECK(back.meta.software[0].classification == gemmi::SoftwareItem::Refinement);
+        // nor does it know the experiment where the reflection file states no wavelength
+        CHECK(r.method.empty());
+        CHECK(back.get_info("_exptl.method").empty());
+
+        // given back as the model: the count in the file is this refinement's free set, and finds it again
+        const RefineOnlyResult again = RunRefineOnly(data, back, 0, settings, logger);
+        REQUIRE(again.refinement.ok);
+        CHECK(again.free_class == 3);
+        CHECK(again.free_set_source == "REMARK3_COUNT");
+        CHECK(again.refinement.score.n_free == r.refinement.score.n_free);
+    }
+    // The method is told by the file's wavelength, as a run's source is where it is not said
+    for (const auto &[wavelength_A, method] : {std::pair<double, std::string>{1.0, "X-RAY DIFFRACTION"},
+                                               {0.0251, "ELECTRON CRYSTALLOGRAPHY"}}) {
+        data.wavelength_A = wavelength_A;
+        const RefineOnlyResult known = RunRefineOnly(data, st, 0, settings, logger);
+        REQUIRE(known.refinement.ok);
+        CHECK(known.method == method);
+        WriteRefineOutputs(known, prefix, "x.mtz", "model.cif", logger);
+        for (const char *file : {"_refined_model.cif", "_refined_model.pdb"})
+            CHECK(gemmi::read_structure_gz(prefix + file).get_info("_exptl.method") == method);
+        CHECK(gemmi::read_structure_gz(prefix + "_refined_model.cif").meta.refinement.at(0).id == method);
+    }
+    for (const char *file : {"_refined_model.cif", "_refined_model.pdb", "_refined_maps.mtz", "_blobs.json", "_report.txt"})
+        std::filesystem::remove(prefix + file);
 }
 
 TEST_CASE("RunRefineOnly takes the worst-fit free-flag class where the model file gives no count", "[refine_only]") {

@@ -3,6 +3,7 @@
 """The states of the broker as a client sees them, and what is refused in each. The way into the Error state and
 out of it is in test_dectris.py: the mock card has none."""
 
+import json
 import resource
 import signal
 import time
@@ -35,6 +36,43 @@ def test_a_collection_from_start_to_end(tmp_path):
     assert broker.state() == "Inactive"
     broker.initialize()
     broker.stop()
+
+
+def test_one_broker_per_port(tmp_path):
+    """A second broker given the port of a running one does not start: it would be given half of the requests."""
+    broker = harness.Broker(tmp_path)
+    work = tmp_path / "second"
+    work.mkdir()
+    streams = {stream: broker.config[stream] | {"socket_address": f"tcp://{harness.HOST}:{harness.free_port()}"}
+               for stream in ("zeromq_preview", "zeromq_metadata")}
+    (work / "broker.json").write_text(json.dumps(broker.config | streams))
+    second = harness.Program("second_broker", [harness.BROKER, "broker.json", broker.url.removeprefix("http://")], work)
+    try:
+        assert second.process.wait(timeout=20) != 0
+    finally:
+        second.kill()
+    assert "Failed to start HTTP server" in second.log.read_text()
+    broker.stop()
+
+
+def test_sigterm(tmp_path):
+    """The broker ends on SIGTERM without an error: at once when it does nothing, and in a collection once it has
+    cancelled it."""
+    for collecting in (False, True):
+        work = tmp_path / str(collecting)
+        work.mkdir()
+        broker = harness.Broker(work)
+        broker.initialize()
+        if collecting:
+            broker.api.start_post(dataset(file_prefix="ended", images_per_trigger=LONG))
+            harness.wait_for(lambda: broker.api.statistics_data_collection_get().images_collected > 10, "no images")
+        start = time.monotonic()
+        assert broker.stop() == 0
+        assert time.monotonic() - start < (5 if collecting else 1)
+        if collecting:  # the files are closed
+            assert not list(work.glob("*.tmp"))
+            with h5py.File(work / "ended_master.h5") as f:
+                assert len(f["/entry/data/data"]) > 10
 
 
 def test_nothing_is_measured_before_initialization(tmp_path):

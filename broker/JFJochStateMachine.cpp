@@ -23,6 +23,38 @@ JFJochStateMachine::JFJochStateMachine(const DiffractionExperiment& in_experimen
           gpu_count(get_gpu_count()) {
 
     SuppressTIFFErrors();
+    Publish();
+}
+
+void JFJochStateMachine::Publish() {
+    auto tmp = std::make_shared<Snapshot>();
+    tmp->experiment = experiment;
+    for (const auto &i: detector_setup) {
+        DetectorListElement elem;
+        elem.description = i.GetDescription();
+        elem.nmodules = i.GetModulesNum();
+        elem.width = i.GetGeometry().GetWidth(true);
+        elem.height = i.GetGeometry().GetHeight(true);
+        elem.serial_number = i.GetSerialNumber();
+        elem.base_ipv4_addr = i.GetBaseIPv4Addr();
+        elem.udp_interface_count = i.GetUDPInterfaceCount();
+        elem.min_frame_time = i.GetMinFrameTime();
+        elem.min_count_time = i.GetMinCountTime();
+        elem.readout_time = i.GetReadOutTime();
+        elem.detector_type = i.GetDetectorType();
+        elem.pixel_size_mm = i.GetPixelSize_mm();
+        tmp->detectors.detector.emplace_back(std::move(elem));
+    }
+    tmp->detectors.current_id = current_detector_setup;
+    tmp->rugnux = services.GetRugnuxLive();
+
+    std::unique_lock ul(snapshot_mutex);
+    snapshot = std::move(tmp);
+}
+
+std::shared_ptr<const JFJochStateMachine::Snapshot> JFJochStateMachine::GetSnapshot() const {
+    std::unique_lock ul(snapshot_mutex);
+    return snapshot;
 }
 
 bool JFJochStateMachine::ImportPedestalG0(const JFJochReceiverOutput &receiver_output) {
@@ -57,61 +89,71 @@ bool JFJochStateMachine::ImportPedestalG1G2(const JFJochReceiverOutput &receiver
     return true;
 }
 
-bool JFJochStateMachine::CalibrateJUNGFRAU(std::unique_lock<std::mutex> &ul) {
+bool JFJochStateMachine::CalibrateJUNGFRAU() {
     if (!gain_calibration.empty()) {
         if (gain_calibration.size() != experiment.GetModulesNum())
             throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
                                   "Mismatch in gain files number");
+        std::unique_lock ul(m);
         for (int i = 0; i < gain_calibration.size(); i++)
             calibration->GainCalibration(i) = gain_calibration[i];
     }
 
     // Abandon the sequence on the first failure. Collecting G1 on top of a G0 that was never
     // measured only produces a calibration that looks complete.
-    if (!TakePedestalInternalG0(ul))
+    if (!TakePedestalInternalG0())
         return false;
     if (!experiment.IsFixedGainG1()) {
         for (int i = 0; i < experiment.GetStorageCellNumber(); i++) {
-            if (!TakePedestalInternalG1(ul, i))
+            if (!TakePedestalInternalG1(i))
                 return false;
-            if (!TakePedestalInternalG2(ul, i))
+            if (!TakePedestalInternalG2(i))
                 return false;
         }
     }
+    std::unique_lock ul(m);
     pixel_mask.LoadDetectorBadPixelMask(experiment, calibration.get());
     return true;
 }
 
-void JFJochStateMachine::CalibrateDetector(std::unique_lock<std::mutex> ul) {
-    cancel_sequence = false;
-    // Status and messages must not show the previous run's prefix; calibration writes no files anyway
-    experiment.FilePrefix("");
-
-    pixel_mask = PixelMask(experiment);
-    UpdatePixelMaskStatistics(pixel_mask.GetStatistics());
-
+void JFJochStateMachine::CalibrateDetector() {
     logger.Info("Calibration sequence started");
     bool calibrated;
     try {
+        {
+            std::unique_lock ul(m);
+            // Status and messages must not show the previous run's prefix; calibration writes no files anyway
+            experiment.FilePrefix("");
+            Publish();
+
+            pixel_mask = PixelMask(experiment);
+            UpdatePixelMaskStatistics(pixel_mask.GetStatistics());
+
+            // Only PSI JUNGFRAU has a calibration
+            if (experiment.GetDetectorType() == DetectorType::JUNGFRAU)
+                calibration = std::make_unique<JFCalibration>(experiment);
+            else
+                calibration.reset();
+        }
+
         if (experiment.GetDetectorType() == DetectorType::EIGER) {
-            // PSI EIGER - only reset calibration
-            calibration.reset();
+            // PSI EIGER - nothing to take
             calibrated = true;
         } else if (experiment.GetDetectorType() == DetectorType::DECTRIS) {
             // DECTRIS - take dark data for mask
-            calibration.reset();
-            calibrated = TakeDarkMaskInternal(ul);
+            calibrated = TakeDarkMaskInternal();
         } else {
             // PSI JUNGFRAU - take pedestal
-            calibration = std::make_unique<JFCalibration>(experiment);
-            calibrated = CalibrateJUNGFRAU(ul);
+            calibrated = CalibrateJUNGFRAU();
         }
-        // Update pixel mask statistics
-        UpdatePixelMaskStatistics(pixel_mask.GetStatistics());
         // configure detector for standard operation - only worth doing if there is a calibration to
-        // operate with, and a cancelled sequence has left the detector mid-abort anyway
-        if (calibrated)
+        // operate with, and a cancelled sequence has left the detector mid-abort anyway.
+        // A step that returned false has set the state that ends the operation: nothing is touched
+        // after it.
+        if (calibrated) {
+            UpdatePixelMaskStatistics(pixel_mask.GetStatistics());
             services.ConfigureDetector(experiment);
+        }
     } catch (const std::exception &e) {
         logger.Error("Calibration sequence error {}", e.what());
         // The calibration is in an undefined state, so the detector has to be initialized again.
@@ -119,29 +161,36 @@ void JFJochStateMachine::CalibrateDetector(std::unique_lock<std::mutex> ul) {
         // carrying this message, while Inactive is a bodiless 502 that loses the reason - and Inactive
         // is also what a deliberate Deactivate() leaves behind, so a failure would be indistinguishable
         // from a detector someone powered down. Initialize() clears Error, so recovery is unchanged.
+        std::unique_lock ul(m);
         SetState(JFJochState::Error, e.what(), BrokerStatus::MessageSeverity::Error);
-        c.notify_all(); // ul unlocks on the way out
         throw;
     }
     // The steps above report a cancellation or a failure through SetState and return false; that
     // must not be overwritten with success here.
     if (calibrated) {
+        std::unique_lock ul(m);
         SetState(JFJochState::Idle, "Calibration sequence done", BrokerStatus::MessageSeverity::Success);
         logger.Info("Calibration sequence done");
     }
-    ul.unlock(); // Notify all outside of mutex
-    c.notify_all();
 }
 
-bool JFJochStateMachine::TakeDarkMaskInternal(std::unique_lock<std::mutex> &ul) {
+bool JFJochStateMachine::TakeDarkMaskInternal() {
     if (cancel_sequence) {
+        std::unique_lock ul(m);
         SetState(JFJochState::Inactive,
                  "Mask sequence cancelled",
                  BrokerStatus::MessageSeverity::Error);
         return false;
     }
 
-    services.LoadDetectorPixelMask(pixel_mask);
+    // The detector is asked without m, so it fills a copy
+    PixelMask detector_mask(pixel_mask);
+    services.LoadDetectorPixelMask(detector_mask);
+    {
+        std::unique_lock ul(m);
+        pixel_mask = detector_mask;
+        UpdatePixelMaskStatistics(pixel_mask.GetStatistics());
+    }
 
     if (experiment.GetDarkMaskNumberOfFrames() == 0)
         return true;
@@ -149,17 +198,16 @@ bool JFJochStateMachine::TakeDarkMaskInternal(std::unique_lock<std::mutex> &ul) 
     DiffractionExperiment local_experiment(experiment);
     local_experiment.Mode(DetectorMode::DarkMask);
 
-    SetState(JFJochState::Calibration, "Dark sequence for mask calculation", BrokerStatus::MessageSeverity::Info);
+    {
+        std::unique_lock ul(m);
+        SetState(JFJochState::Calibration, "Dark sequence for mask calculation", BrokerStatus::MessageSeverity::Info);
+    }
     services.ConfigureDetector(local_experiment);
     services.Start(local_experiment, pixel_mask, nullptr);
 
-    services.Trigger();
+    auto mask_output = TriggerAndWaitForAcquisition();
 
-    ul.unlock();
-    // Allow to cancel/abort during the mask data collection
-    auto mask_output = services.Stop();
-    ul.lock();
-
+    std::unique_lock ul(m);
     // A cancelled collection still hands back a full-size mask - it is built from whatever dark
     // frames arrived, and every pixel that saw none reads as good - so the size check below accepts
     // it and the sequence goes on to report a calibration it never took as done. The dark mask is a
@@ -177,11 +225,10 @@ bool JFJochStateMachine::TakeDarkMaskInternal(std::unique_lock<std::mutex> &ul) 
         return false;
     }
     pixel_mask.LoadDarkBadPixelMask(local_experiment, mask_output.receiver_output.dark_mask_result);
-    SetState(JFJochState::Idle);
     return true;
 }
 
-bool JFJochStateMachine::TakePedestalInternalG0(std::unique_lock<std::mutex> &ul) {
+bool JFJochStateMachine::TakePedestalInternalG0() {
     DiffractionExperiment local_experiment(experiment);
     std::string message;
     if (local_experiment.IsFixedGainG1()) {
@@ -197,39 +244,36 @@ bool JFJochStateMachine::TakePedestalInternalG0(std::unique_lock<std::mutex> &ul
     else
         local_experiment.StorageCellStart(0);
 
-    if (cancel_sequence) {
-        SetState(JFJochState::Inactive,
-                 "Pedestal sequence cancelled",
-                 BrokerStatus::MessageSeverity::Error);
-        return false;
+    {
+        std::unique_lock ul(m);
+        if (cancel_sequence) {
+            SetState(JFJochState::Inactive,
+                     "Pedestal sequence cancelled",
+                     BrokerStatus::MessageSeverity::Error);
+            return false;
+        }
+
+        if (local_experiment.GetPedestalG0Frames() == 0)
+            return true;
+
+        SetState(JFJochState::Calibration, message, BrokerStatus::MessageSeverity::Info);
     }
-
-    if (local_experiment.GetPedestalG0Frames() == 0)
-        return true;
-
-    SetState(JFJochState::Calibration, message, BrokerStatus::MessageSeverity::Info);
     services.ConfigureDetector(local_experiment);
     services.Start(local_experiment, pixel_mask, calibration.get());
 
-    services.Trigger();
+    auto pedestal_output = TriggerAndWaitForAcquisition();
 
-    ul.unlock();
-    // Allow to cancel/abort during the pedestal data collection
-    // Must ensure that while state is Pedestal, nothing can take lock for longer time, to avoid deadlock
-    auto pedestal_output = services.Stop();
-    ul.lock();
-
+    std::unique_lock ul(m);
     if (!ImportPedestalG0(pedestal_output.receiver_output)) {
         SetState(JFJochState::Error,
                  "Pedestal not collected properly",
                  BrokerStatus::MessageSeverity::Error);
         return false;
     }
-    SetState(JFJochState::Idle);
     return true;
 }
 
-bool JFJochStateMachine::TakePedestalInternalG1(std::unique_lock<std::mutex> &ul, int32_t storage_cell) {
+bool JFJochStateMachine::TakePedestalInternalG1(int32_t storage_cell) {
     DiffractionExperiment local_experiment(experiment);
     local_experiment.Mode(DetectorMode::PedestalG1);
 
@@ -238,32 +282,28 @@ bool JFJochStateMachine::TakePedestalInternalG1(std::unique_lock<std::mutex> &ul
     else
         local_experiment.StorageCellStart(15);
 
+    {
+        std::unique_lock ul(m);
+        if (cancel_sequence) {
+            SetState(JFJochState::Inactive,
+                     "Pedestal sequence cancelled",
+                     BrokerStatus::MessageSeverity::Error);
+            return false;
+        }
 
-    if (cancel_sequence) {
-        SetState(JFJochState::Inactive,
-                 "Pedestal sequence cancelled",
-                 BrokerStatus::MessageSeverity::Error);
-        return false;
+        if (local_experiment.GetPedestalG1Frames() == 0)
+            return true;
+
+        SetState(JFJochState::Calibration,
+                 "Pedestal G1   SC" + std::to_string(storage_cell),
+                 BrokerStatus::MessageSeverity::Info);
     }
-
-    if (local_experiment.GetPedestalG1Frames() == 0)
-        return true;
-
-
-    SetState(JFJochState::Calibration,
-             "Pedestal G1   SC" + std::to_string(storage_cell),
-             BrokerStatus::MessageSeverity::Info);
     services.ConfigureDetector(local_experiment);
     services.Start(local_experiment, pixel_mask, calibration.get());
 
-    services.Trigger();
+    auto pedestal_output = TriggerAndWaitForAcquisition();
 
-    ul.unlock();
-    // Allow to cancel/abort during the pedestal data collection
-    // Must ensure that while state is Pedestal, nothing can take lock for longer time, to avoid deadlock
-    auto pedestal_output = services.Stop();
-    ul.lock();
-
+    std::unique_lock ul(m);
     if (!ImportPedestalG1G2(pedestal_output.receiver_output, 1, storage_cell)) {
         SetState(JFJochState::Error,
                  "Pedestal not collected properly",
@@ -273,7 +313,7 @@ bool JFJochStateMachine::TakePedestalInternalG1(std::unique_lock<std::mutex> &ul
     return true;
 }
 
-bool JFJochStateMachine::TakePedestalInternalG2(std::unique_lock<std::mutex> &ul, int32_t storage_cell) {
+bool JFJochStateMachine::TakePedestalInternalG2(int32_t storage_cell) {
     DiffractionExperiment local_experiment(experiment);
     local_experiment.Mode(DetectorMode::PedestalG2);
 
@@ -282,31 +322,28 @@ bool JFJochStateMachine::TakePedestalInternalG2(std::unique_lock<std::mutex> &ul
     else
         local_experiment.StorageCellStart(15);
 
-    if (cancel_sequence) {
-        SetState(JFJochState::Inactive,
-                 "Pedestal sequence cancelled",
-                 BrokerStatus::MessageSeverity::Error);
-        return false;
+    {
+        std::unique_lock ul(m);
+        if (cancel_sequence) {
+            SetState(JFJochState::Inactive,
+                     "Pedestal sequence cancelled",
+                     BrokerStatus::MessageSeverity::Error);
+            return false;
+        }
+
+        if (local_experiment.GetPedestalG2Frames() == 0)
+            return true;
+
+        SetState(JFJochState::Calibration,
+                 "Pedestal G2   SC" + std::to_string(storage_cell),
+                 BrokerStatus::MessageSeverity::Info);
     }
-
-    if (local_experiment.GetPedestalG2Frames() == 0)
-        return true;
-
-
-    SetState(JFJochState::Calibration,
-             "Pedestal G2   SC" + std::to_string(storage_cell),
-             BrokerStatus::MessageSeverity::Info);
     services.ConfigureDetector(local_experiment);
     services.Start(local_experiment, pixel_mask, calibration.get());
 
-    services.Trigger();
+    auto pedestal_output = TriggerAndWaitForAcquisition();
 
-    ul.unlock();
-    // Allow to cancel/abort during the pedestal data collection
-    // Must ensure that while state is Pedestal, nothing can take lock for longer time, to avoid deadlock
-    auto pedestal_output = services.Stop();
-    ul.lock();
-
+    std::unique_lock ul(m);
     if (!ImportPedestalG1G2(pedestal_output.receiver_output, 2, storage_cell)) {
         SetState(JFJochState::Error,
                  "Pedestal not collected properly",
@@ -331,11 +368,10 @@ void JFJochStateMachine::Initialize() {
     // A fresh start: no images, plots or live rugnux status from before, and no live rugnux analysis
     // or model left over from the previous user. The previous dataset's tokens go too, and with them
     // everything they protected: its settings (name, cell, ...) and the record of its collection.
+    // The tokens go last, when the getters no longer have anything of that dataset to return.
     services.ClearResults();
-    tokens.Replace({});
     experiment.ImportDatasetSettings(DatasetSettings());
     {
-        std::unique_lock ul2(rugnux_mutex);
         RugnuxLiveSettings s = services.GetRugnuxLive();
         s.enable = false;
         s.refine_solvent = false;
@@ -346,6 +382,8 @@ void JFJochStateMachine::Initialize() {
         s.model_size_bytes = 0;
         services.SetRugnuxLive(s);
     }
+    Publish();
+    tokens.Replace({});
 
     logger.Info("Initialize");
     SetState(JFJochState::Busy, "Configuring indexing threads", BrokerStatus::MessageSeverity::Info);
@@ -359,7 +397,7 @@ void JFJochStateMachine::Initialize() {
 
     scan_result = {}; // Clear scan result
 
-    measurement = std::async(std::launch::async, &JFJochStateMachine::InitializeThread, this, std::move(ul));
+    measurement = std::async(std::launch::async, &JFJochStateMachine::InitializeThread, this);
 }
 
 void JFJochStateMachine::Pedestal() {
@@ -369,35 +407,31 @@ void JFJochStateMachine::Pedestal() {
         throw WrongDAQStateException("Must be idle to take pedestal");
 
     start_exception = nullptr; // A new operation supersedes a pending start failure
+    cancel_sequence = false;
     SetState(JFJochState::Busy, "Updating calibration", BrokerStatus::MessageSeverity::Info);
 
-    measurement = std::async(std::launch::async, &JFJochStateMachine::CalibrateDetector, this, std::move(ul));
+    measurement = std::async(std::launch::async, &JFJochStateMachine::CalibrateDetector, this);
 }
 
-void JFJochStateMachine::InitializeThread(std::unique_lock<std::mutex> ul) {
+void JFJochStateMachine::InitializeThread() {
     try {
-        // services.On can potentially take a lot of time, so better to unlock main mutex
-        // Since On might modify the experiment (reads DECTRIS configuration), one has to have a local copy for unlocked part
+        // On might modify the experiment (reads DECTRIS configuration) and can take a lot of time,
+        // so it works on a copy
         DiffractionExperiment local_experiment(experiment);
-        if (state != JFJochState::Busy)
-            throw JFJochException(JFJochExceptionCategory::InputParameterInvalid,
-                                  "State must be busy for safe operation");
-        ul.unlock();
         services.On(local_experiment);
-        ul.lock();
 
+        std::unique_lock ul(m);
         experiment = local_experiment;
         detector_setup[current_detector_setup] = experiment.GetDetectorSetup();
-
+        Publish();
     } catch (const std::exception &e) {
         logger.Error("Initialize error {}", e.what());
+        std::unique_lock ul(m);
         SetState(JFJochState::Error, e.what(), BrokerStatus::MessageSeverity::Error);
-        // Wake anyone in WaitTillNotBusy/WaitTillMeasurementDone - the state has left Busy, and
-        // without this they sleep out their whole timeout before noticing.
-        c.notify_all(); // ul unlocks on the way out
         throw;
     }
-    CalibrateDetector(std::move(ul));
+    cancel_sequence = false; // a cancel while the detector was switched on is not one of the calibration
+    CalibrateDetector();
 }
 
 void JFJochStateMachine::Trigger() {
@@ -434,7 +468,10 @@ void JFJochStateMachine::Start(const DatasetSettings &settings, bool async, std:
     // become the new run's, then the new run's name and cell go into the experiment: at no moment
     // are the previous run's results served under the new tokens, nor the new run's identity
     // under the previous ones. (The receiver resets these structures again when it starts.)
+    // The getters read the published copy, hence the two Publish(): one on each side of the tokens.
     services.ClearResults();
+    experiment.ImportDatasetSettings(DatasetSettings());
+    Publish();
     tokens.Replace(std::move(in_tokens));
     experiment.ImportDatasetSettings(settings);
 
@@ -445,6 +482,7 @@ void JFJochStateMachine::Start(const DatasetSettings &settings, bool async, std:
         experiment.StorageCellStart(0);
 
     experiment.IncrementRunNumber();
+    Publish();
     data_collection_started = true;
 
     SetState(JFJochState::Busy, "Preparing measurement", BrokerStatus::MessageSeverity::Info);
@@ -455,8 +493,7 @@ void JFJochStateMachine::Start(const DatasetSettings &settings, bool async, std:
         // by MeasurementThread (Idle for an ordinary failure, Error for a critical detector fault).
         // start_exception is left in place - the next Start() or Initialize() clears it - so that a
         // wait call made afterwards reports the same failure instead of an apparent timeout.
-        if (start_exception)
-            std::rethrow_exception(start_exception);
+        RethrowStartException();
     }
 }
 
@@ -471,8 +508,7 @@ BrokerStatus JFJochStateMachine::WaitTillNotBusy(std::chrono::milliseconds timeo
     // measurement thread ran. Without this the state is plain Idle and the caller cannot tell a
     // failed start from a timeout. rethrow_exception does not consume the exception_ptr, so
     // repeated calls all report the same failure.
-    if (start_exception)
-        std::rethrow_exception(start_exception);
+    RethrowStartException();
     return GetStatus();
 }
 
@@ -499,7 +535,6 @@ void JFJochStateMachine::MeasurementThread() {
             std::unique_lock ul(m);
             SetState(JFJochState::Measuring, "Measuring ...", BrokerStatus::MessageSeverity::Info);
         }
-        c.notify_all();
     } catch (const JFJochCriticalException &e) {
         // Detector left in an undefined state - force re-initialisation via the Error state.
         logger.Error("Critical error starting measurement: {}", e.what());
@@ -507,8 +542,8 @@ void JFJochStateMachine::MeasurementThread() {
             std::unique_lock ul(m);
             SetState(JFJochState::Error, e.what(), BrokerStatus::MessageSeverity::Error);
             start_exception = std::current_exception();
+            start_exception_cancelled = false;
         }
-        c.notify_all();
         return;
     } catch (const std::exception &e) {
         // Ordinary acquisition failure - the detector is still configured/calibrated, so return to
@@ -519,13 +554,13 @@ void JFJochStateMachine::MeasurementThread() {
             std::unique_lock ul(m);
             SetState(JFJochState::Idle, e.what(), BrokerStatus::MessageSeverity::Error);
             start_exception = std::current_exception();
+            start_exception_cancelled = false;
         }
-        c.notify_all();
         return;
     }
 
     try {
-        auto tmp_output = services.Stop();
+        auto tmp_output = WaitForAcquisition();
         {
             std::unique_lock ul(m);
             scan_result = tmp_output.receiver_output.scan_result;
@@ -547,7 +582,23 @@ void JFJochStateMachine::MeasurementThread() {
             // then the hard errors (missing packets, truncated writer output). The queue-full warning is
             // only the primary status when the run otherwise succeeded - it must not mask a real error
             // by downgrading an incomplete/truncated dataset to a "reduce frame rate" warning.
-            if (tmp_output.receiver_output.status.cancelled)
+            // Where it is known how many images were taken (the detector says so, or a cancelled stream
+            // ends with its last image), the efficiency is of those: a cancelled collection with less
+            // than all of them did lose images or packets.
+            const auto &status = tmp_output.receiver_output.status;
+            const auto images_taken = status.images_taken;
+            if (status.cancelled && images_taken && (tmp_output.receiver_output.efficiency != 1.0)
+                && (status.images_collected < images_taken.value()))
+                SetState(JFJochState::Idle,
+                         fmt::format("Data collection cancelled; {} of the {} images taken are missing",
+                                     images_taken.value() - status.images_collected, images_taken.value()),
+                         BrokerStatus::MessageSeverity::Warning);
+            else if (status.cancelled && images_taken && (tmp_output.receiver_output.efficiency != 1.0))
+                SetState(JFJochState::Idle,
+                         fmt::format("Data collection cancelled; missing packets in the {} images taken",
+                                     images_taken.value()),
+                         BrokerStatus::MessageSeverity::Warning);
+            else if (tmp_output.receiver_output.status.cancelled)
                 SetState(JFJochState::Idle,
                          "Data collection cancelled",
                          BrokerStatus::MessageSeverity::Info);
@@ -555,6 +606,11 @@ void JFJochStateMachine::MeasurementThread() {
                 SetState(JFJochState::Idle,
                          "Missing packets in data collection; reduce frame rate",
                          BrokerStatus::MessageSeverity::Error);
+            else if (images_taken && (static_cast<int64_t>(images_taken.value()) < experiment.GetImageNum()))
+                SetState(JFJochState::Idle,
+                         fmt::format("Data collection ended by the detector after {} of {} images",
+                                     images_taken.value(), experiment.GetImageNum()),
+                         BrokerStatus::MessageSeverity::Warning);
             else if (!tmp_output.receiver_output.writer_err.empty())
                 SetState(JFJochState::Idle,
                          "Writer error, written data may be incomplete: " + tmp_output.receiver_output.writer_err,
@@ -584,19 +640,67 @@ void JFJochStateMachine::MeasurementThread() {
         std::unique_lock ul(m);
         SetState(JFJochState::Idle, e.what(), BrokerStatus::MessageSeverity::Error);
     }
-    c.notify_all();
 }
 
 void JFJochStateMachine::Cancel() {
-    // This is inconsistency in naming - need to solve later
-    std::unique_lock ul(m);
+    // Does not take m, which a detector operation can hold for as long as the detector needs: the
+    // cancel has to be accepted whenever the broker answers at all.
+
     // Cancelling supersedes a pending start failure: the caller has taken the run in hand, and the
     // next wait must report what the cancel did, not what the start before it failed to do.
-    start_exception = nullptr;
-    if ((state == JFJochState::Calibration) || (state == JFJochState::Measuring)) {
+    start_exception_cancelled = true;
+
+    std::unique_lock ul(cancel_mutex);
+    cancel_sequence = true;
+    if (acquiring)
         services.Cancel();
-        cancel_sequence = true;
+}
+
+JFJochServicesOutput JFJochStateMachine::WaitForAcquisition() {
+    {
+        std::unique_lock ul(cancel_mutex);
+        acquiring = true;
+        // Cancelled while the acquisition was being set up
+        if (cancel_sequence)
+            services.Cancel();
     }
+
+    JFJochServicesOutput ret;
+    std::exception_ptr error;
+    try {
+        ret = services.Stop();
+    } catch (...) {
+        error = std::current_exception();
+    }
+    {
+        std::unique_lock ul(cancel_mutex);
+        acquiring = false;
+    }
+    if (error)
+        std::rethrow_exception(error);
+    return ret;
+}
+
+JFJochServicesOutput JFJochStateMachine::TriggerAndWaitForAcquisition() {
+    std::exception_ptr trigger_error;
+    try {
+        services.Trigger();
+    } catch (const std::exception &e) {
+        // The receiver is running and no frame will come: the collection is ended before the
+        // failure is reported
+        logger.Error("Trigger failed: {}", e.what());
+        trigger_error = std::current_exception();
+        services.Cancel();
+    }
+    auto ret = WaitForAcquisition();
+    if (trigger_error)
+        std::rethrow_exception(trigger_error);
+    return ret;
+}
+
+void JFJochStateMachine::RethrowStartException() const {
+    if (start_exception && !start_exception_cancelled)
+        std::rethrow_exception(start_exception);
 }
 
 void JFJochStateMachine::DebugOnly_SetState(JFJochState in_state,
@@ -609,9 +713,6 @@ void JFJochStateMachine::DebugOnly_SetState(JFJochState in_state,
 void JFJochStateMachine::Deactivate() {
     std::unique_lock ul(m);
 
-    // Powering the detector off holds m for the whole sequence, so it must not be started while a
-    // measurement, calibration or initialisation thread is still live - those re-acquire m to
-    // finish, and waiting for them here would deadlock the whole control plane.
     if (IsRunning())
         throw WrongDAQStateException("Cannot deactivate while the detector is busy");
 
@@ -636,17 +737,23 @@ void JFJochStateMachine::Deactivate() {
         }
     }
 
+    // An operation carried out by this request itself: Busy keeps everything else out while the
+    // detector is powered off without m
+    SetState(JFJochState::Busy, "Deactivating detector", BrokerStatus::MessageSeverity::Info);
+    ul.unlock();
     try {
         services.Off();
-        SetState(JFJochState::Inactive,
-                 "Detector safe to turn off",
-                 BrokerStatus::MessageSeverity::Info);
     } catch (const std::exception &e) {
+        ul.lock();
         SetState(JFJochState::Error,
                  e.what(),
                  BrokerStatus::MessageSeverity::Error);
         throw;
     }
+    ul.lock();
+    SetState(JFJochState::Inactive,
+             "Detector safe to turn off",
+             BrokerStatus::MessageSeverity::Info);
 }
 
 JFJochStateMachine::~JFJochStateMachine() {
@@ -659,15 +766,17 @@ std::optional<MeasurementStatistics> JFJochStateMachine::GetMeasurementStatistic
 
     MeasurementStatistics tmp{};
 
-    tmp.file_prefix = experiment.GetFilePrefix();
-    tmp.run_number = experiment.GetRunNumber();
-    tmp.experiment_group = experiment.GetExperimentGroup();
+    const auto snap = GetSnapshot();
 
-    tmp.detector_width = experiment.GetXPixelsNum();
-    tmp.detector_height = experiment.GetYPixelsNum();
-    tmp.detector_pixel_depth = experiment.GetByteDepthImage();
-    tmp.images_expected = experiment.GetImageNum();
-    tmp.unit_cell = experiment.GetUnitCellString();
+    tmp.file_prefix = snap->experiment.GetFilePrefix();
+    tmp.run_number = snap->experiment.GetRunNumber();
+    tmp.experiment_group = snap->experiment.GetExperimentGroup();
+
+    tmp.detector_width = snap->experiment.GetXPixelsNum();
+    tmp.detector_height = snap->experiment.GetYPixelsNum();
+    tmp.detector_pixel_depth = snap->experiment.GetByteDepthImage();
+    tmp.images_expected = snap->experiment.GetImageNum();
+    tmp.unit_cell = snap->experiment.GetUnitCellString();
 
     auto rcv_status = services.GetReceiverStatus();
     if (rcv_status) {
@@ -701,17 +810,16 @@ void JFJochStateMachine::SetCalibrationStatistics(const std::vector<JFCalibratio
 }
 
 DetectorSettings JFJochStateMachine::GetDetectorSettings() const {
-    std::unique_lock ul(experiment_detector_settings_mutex);
-    return experiment.GetDetectorSettings();
+    return GetSnapshot()->experiment.GetDetectorSettings();
 }
 
 bool JFJochStateMachine::ImportDetectorSettings(const DetectorSettings &input) {
-    std::unique_lock ul(experiment_detector_settings_mutex);
     // For JUNGFRAU detector, if detector settings changes key parameters
     // need to recalibrate the detector
     bool recalib = input.NeedsJUNGFRAURecalibration(experiment.GetDetectorSettings())
                    && experiment.GetDetectorType() == DetectorType::JUNGFRAU;
     experiment.ImportDetectorSettings(input);
+    Publish();
     return recalib;
 }
 
@@ -725,17 +833,24 @@ void JFJochStateMachine::LoadDetectorSettings(const DetectorSettings &settings) 
         case JFJochState::Idle:
             if (ImportDetectorSettings(settings)) {
                 start_exception = nullptr; // A new operation supersedes a pending start failure
+                cancel_sequence = false;
                 SetState(JFJochState::Busy, "Loading settings", BrokerStatus::MessageSeverity::Info);
-                measurement = std::async(std::launch::async, &JFJochStateMachine::CalibrateDetector, this, std::move(ul));
+                measurement = std::async(std::launch::async, &JFJochStateMachine::CalibrateDetector, this);
             } else {
+                // An operation carried out by this request itself: Busy keeps everything else out
+                // while the detector is configured without m
+                SetState(JFJochState::Busy, "Configure detector", BrokerStatus::MessageSeverity::Info);
+                ul.unlock();
                 try {
-                    SetState(JFJochState::Busy, "Configure detector", BrokerStatus::MessageSeverity::Info);
                     services.ConfigureDetector(experiment);
-                    SetState(JFJochState::Idle, "Detector configured", BrokerStatus::MessageSeverity::Info);
                 } catch (const std::exception &e) {
                     logger.Error("Detector configuration error {}", e.what());
+                    ul.lock();
                     SetState(JFJochState::Error, e.what(), BrokerStatus::MessageSeverity::Error);
+                    return;
                 }
+                ul.lock();
+                SetState(JFJochState::Idle, "Detector configured", BrokerStatus::MessageSeverity::Info);
             }
             break;
         case JFJochState::Measuring:
@@ -746,7 +861,7 @@ void JFJochStateMachine::LoadDetectorSettings(const DetectorSettings &settings) 
 }
 
 DiffractionExperiment JFJochStateMachine::Experiment() {
-    return experiment;
+    return GetSnapshot()->experiment;
 }
 
 BrokerStatus JFJochStateMachine::GetStatus() const {
@@ -761,13 +876,17 @@ BrokerStatus JFJochStateMachine::GetStatus() const {
 void JFJochStateMachine::SetState(JFJochState curr_state,
                                   const std::optional<std::string> &message,
                                   BrokerStatus::MessageSeverity message_severity) {
-    std::unique_lock ul(broker_status_mutex);
-    state = curr_state;
-    broker_status = BrokerStatus{
-            .state = curr_state,
-            .message = message,
-            .message_severity = message_severity
-    };
+    {
+        std::unique_lock ul(broker_status_mutex);
+        state = curr_state;
+        broker_status = BrokerStatus{
+                .state = curr_state,
+                .message = message,
+                .message_severity = message_severity
+        };
+    }
+    // m is held, so a wait function is either before its check of the state or already waiting
+    c.notify_all();
 }
 
 MultiLinePlot JFJochStateMachine::GetPlots(const PlotRequest &request) const {
@@ -796,35 +915,16 @@ void JFJochStateMachine::AddDetectorSetup(const DetectorSetup &setup) {
 
     if (detector_setup.empty()) {
         experiment.Detector(setup);
-        UpdateROIDefinition();
         gain_calibration = setup.GetGainCalibration();
         current_detector_setup = 0;
         pixel_mask = PixelMask(experiment);
     }
     detector_setup.emplace_back(setup);
+    Publish();
 }
 
 DetectorList JFJochStateMachine::GetDetectorsList() const {
-    DetectorList ret;
-
-    for (const auto &i: detector_setup) {
-        DetectorListElement tmp;
-        tmp.description = i.GetDescription();
-        tmp.nmodules = i.GetModulesNum();
-        tmp.width = i.GetGeometry().GetWidth(true);
-        tmp.height = i.GetGeometry().GetHeight(true);
-        tmp.serial_number = i.GetSerialNumber();
-        tmp.base_ipv4_addr = i.GetBaseIPv4Addr();
-        tmp.udp_interface_count = i.GetUDPInterfaceCount();
-        tmp.min_frame_time = i.GetMinFrameTime();
-        tmp.min_count_time = i.GetMinCountTime();
-        tmp.readout_time = i.GetReadOutTime();
-        tmp.detector_type = i.GetDetectorType();
-        tmp.pixel_size_mm = i.GetPixelSize_mm();
-        ret.detector.emplace_back(std::move(tmp));
-    }
-    ret.current_id = current_detector_setup;
-    return ret;
+    return GetSnapshot()->detectors;
 }
 
 std::optional<DetectorStatus> JFJochStateMachine::GetDetectorStatus() const {
@@ -844,26 +944,25 @@ void JFJochStateMachine::SelectDetector(int64_t id) {
     if (id == current_detector_setup)
         return;
 
-    // Try to deactivate current detector (if actually running)
-    if (state != JFJochState::Inactive) {
-        try {
-            SetState(JFJochState::Busy, "Deactivating existing detector");
-            ul.unlock();
-            services.Off();
-            ul.lock();
-        } catch (const std::exception &e) {
-            logger.ErrorException(e);
-            logger.Warning("Cannot turn off existing detector - proceeding anyway");
-        }
+    // Try to deactivate the current detector. Also when Inactive, which a cancelled calibration leaves
+    // with the detector on: its wrapper is not to be the one the next detector is initialized with.
+    SetState(JFJochState::Busy, "Deactivating existing detector");
+    ul.unlock();
+    try {
+        services.Off();
+    } catch (const std::exception &e) {
+        logger.ErrorException(e);
+        logger.Warning("Cannot turn off existing detector - proceeding anyway");
     }
+    ul.lock(); // also when Off() failed: what follows changes the experiment
 
     try {
         experiment.Detector(detector_setup[id]);
-        UpdateROIDefinition();
         gain_calibration = detector_setup[id].GetGainCalibration();
         pixel_mask = PixelMask(experiment);
         SetState(JFJochState::Inactive, detector_setup[id].GetDescription() + " selected; please initialize");
         current_detector_setup = id;
+        Publish();
     } catch (const JFJochException &e) {
         logger.ErrorException(e);
         SetState(JFJochState::Error, e.what(), BrokerStatus::MessageSeverity::Error);
@@ -876,15 +975,12 @@ void JFJochStateMachine::SetRadialIntegrationSettings(const AzimuthalIntegration
 
     if (IsRunning())
         throw WrongDAQStateException("Cannot change radial integration settings during data collection");
-    {
-        std::unique_lock ul2(experiment_azimuthal_integration_settings_mutex);
-        experiment.ImportAzimuthalIntegrationSettings(settings);
-    }
+    experiment.ImportAzimuthalIntegrationSettings(settings);
+    Publish();
 }
 
 AzimuthalIntegrationSettings JFJochStateMachine::GetRadialIntegrationSettings() const {
-    std::unique_lock ul(experiment_azimuthal_integration_settings_mutex);
-    return experiment.GetAzimuthalIntegrationSettings();
+    return GetSnapshot()->experiment.GetAzimuthalIntegrationSettings();
 }
 
 bool JFJochStateMachine::IsRunning() const {
@@ -909,8 +1005,7 @@ BrokerStatus JFJochStateMachine::WaitTillMeasurementDone() {
 
     // A start that failed asynchronously never reached Measuring, so the state is Idle and would
     // otherwise be reported as a successfully finished collection.
-    if (start_exception)
-        std::rethrow_exception(start_exception);
+    RethrowStartException();
 
     return GetStatus();
 }
@@ -920,8 +1015,7 @@ BrokerStatus JFJochStateMachine::WaitTillMeasurementDone(std::chrono::millisecon
 
     c.wait_for(ul, timeout, [&] { return !IsRunning(); });
 
-    if (start_exception)
-        std::rethrow_exception(start_exception);
+    RethrowStartException();
 
     return GetStatus();
 }
@@ -997,11 +1091,6 @@ void JFJochStateMachine::LoadInternalGeneratorImageTIFF(const std::string &s, ui
                               "Image size doesn't match current detector");
 }
 
-void JFJochStateMachine::UpdateROIDefinition() {
-    std::unique_lock ul(roi_mutex);
-    roi = experiment.ROI().GetROIDefinition();
-}
-
 void JFJochStateMachine::SetROIDefinition(const ROIDefinition &input) {
     std::unique_lock ul(m);
 
@@ -1010,12 +1099,11 @@ void JFJochStateMachine::SetROIDefinition(const ROIDefinition &input) {
 
     input.CheckNames();
     experiment.ROI().SetROI(input);
-    UpdateROIDefinition();
+    Publish();
 }
 
 ROIDefinition JFJochStateMachine::GetROIDefintion() const {
-    std::unique_lock ul(roi_mutex);
-    return roi;
+    return GetSnapshot()->experiment.ROI().GetROIDefinition();
 }
 
 std::vector<uint64_t> JFJochStateMachine::GetXFELPulseID() const {
@@ -1098,8 +1186,7 @@ void JFJochStateMachine::SetUserPixelMask(const CompressedImage &image) {
 }
 
 InstrumentMetadata JFJochStateMachine::GetInstrumentMetadata() const {
-    std::unique_lock ul(experiment_instrument_metadata_mutex);
-    return experiment.GetInstrumentMetadata();
+    return GetSnapshot()->experiment.GetInstrumentMetadata();
 }
 
 void JFJochStateMachine::LoadInstrumentMetadata(const InstrumentMetadata &settings) {
@@ -1107,15 +1194,12 @@ void JFJochStateMachine::LoadInstrumentMetadata(const InstrumentMetadata &settin
 
     if (IsRunning())
         throw WrongDAQStateException("Cannot change instrument metadata during data collection");
-    {
-        std::unique_lock ul2(experiment_instrument_metadata_mutex);
-        experiment.ImportInstrumentMetadata(settings);
-    }
+    experiment.ImportInstrumentMetadata(settings);
+    Publish();
 }
 
 ImageFormatSettings JFJochStateMachine::GetImageFormatSettings() const {
-    std::unique_lock ul(experiment_image_format_settings_mutex);
-    return experiment.GetImageFormatSettings();
+    return GetSnapshot()->experiment.GetImageFormatSettings();
 }
 
 void JFJochStateMachine::LoadImageFormatSettings(const ImageFormatSettings &settings) {
@@ -1126,10 +1210,8 @@ void JFJochStateMachine::LoadImageFormatSettings(const ImageFormatSettings &sett
 
     bool recalc_mask = (experiment.GetPedestalG0RMSLimit() != settings.GetPedestalG0RMSLimit());
 
-    {
-        std::unique_lock ul2(experiment_image_format_settings_mutex);
-        experiment.ImportImageFormatSettings(settings);
-    }
+    experiment.ImportImageFormatSettings(settings);
+    Publish();
 
     if (recalc_mask)
         pixel_mask.LoadDetectorBadPixelMask(experiment, calibration.get());
@@ -1146,6 +1228,7 @@ void JFJochStateMachine::RawImageFormatSettings() {
         throw WrongDAQStateException("Cannot change instrument metadata during data collection");
 
     experiment.Raw();
+    Publish();
 }
 
 void JFJochStateMachine::ConvImageFormatSettings() {
@@ -1155,6 +1238,7 @@ void JFJochStateMachine::ConvImageFormatSettings() {
         throw WrongDAQStateException("Cannot change instrument metadata during data collection");
 
     experiment.Conversion();
+    Publish();
 }
 
 std::vector<DeviceStatus> JFJochStateMachine::GetDeviceStatus() const {
@@ -1199,8 +1283,7 @@ void JFJochStateMachine::ClearImageBuffer() const {
 }
 
 FileWriterSettings JFJochStateMachine::GetFileWriterSettings() const {
-    std::unique_lock ul(experiment_file_writer_settings_mutex);
-    return experiment.GetFileWriterSettings();
+    return GetSnapshot()->experiment.GetFileWriterSettings();
 }
 
 void JFJochStateMachine::LoadFileWriterSettings(const FileWriterSettings &settings) {
@@ -1208,15 +1291,12 @@ void JFJochStateMachine::LoadFileWriterSettings(const FileWriterSettings &settin
 
     if (IsRunning())
         throw WrongDAQStateException("Cannot change instrument metadata during data collection");
-    {
-        std::unique_lock ul2(experiment_file_writer_settings_mutex);
-        experiment.ImportFileWriterSettings(settings);
-    }
+    experiment.ImportFileWriterSettings(settings);
+    Publish();
 }
 
 IndexingSettings JFJochStateMachine::GetIndexingSettings() const {
-    std::unique_lock ul(experiment_indexing_settings_mutex);
-    return experiment.GetIndexingSettings();
+    return GetSnapshot()->experiment.GetIndexingSettings();
 }
 
 void JFJochStateMachine::SetRugnuxLive(bool enable, int64_t reserved_cpus, double deadline_s, bool refine_solvent,
@@ -1225,7 +1305,6 @@ void JFJochStateMachine::SetRugnuxLive(bool enable, int64_t reserved_cpus, doubl
     std::unique_lock ul(m);
     if (IsRunning())
         throw WrongDAQStateException("Cannot change rugnux settings during data collection");
-    std::unique_lock ul2(rugnux_mutex);
     RugnuxLiveSettings s = services.GetRugnuxLive();
     s.enable = enable;
     s.reserved_cpus = reserved_cpus;
@@ -1235,19 +1314,19 @@ void JFJochStateMachine::SetRugnuxLive(bool enable, int64_t reserved_cpus, doubl
     s.stills_downsample = stills_downsample;
     s.stills_prepass_images = stills_prepass_images;
     services.SetRugnuxLive(s);
+    Publish();
 }
 
 void JFJochStateMachine::SetRugnuxModel(std::shared_ptr<const RugnuxModel> model, int64_t size_bytes) {
     std::unique_lock ul(m);
     if (IsRunning())
         throw WrongDAQStateException("Cannot change rugnux model during data collection");
-    std::unique_lock ul2(rugnux_mutex);
     services.SetRugnuxModel(std::move(model), size_bytes);
+    Publish();
 }
 
 RugnuxLiveSettings JFJochStateMachine::GetRugnuxLive() const {
-    std::unique_lock ul(rugnux_mutex);
-    return services.GetRugnuxLive();
+    return GetSnapshot()->rugnux;
 }
 
 RugnuxLiveSnapshot JFJochStateMachine::GetRugnuxStatus() const {
@@ -1265,24 +1344,21 @@ void JFJochStateMachine::SetIndexingSettings(const IndexingSettings &input) {
     std::unique_lock ul(m);
     if (IsRunning())
         throw WrongDAQStateException("Cannot change instrument metadata during data collection");
-    {
-        std::unique_lock ul2(experiment_indexing_settings_mutex);
-        experiment.ImportIndexingSettings(input);
-        try {
-            services.SetupIndexing(input);
-        } catch (const JFJochException &e) {
-            logger.ErrorException(e);
-            SetState(JFJochState::Error,
-                     e.what(),
-                     BrokerStatus::MessageSeverity::Error);
-            throw;
-        }
+    experiment.ImportIndexingSettings(input);
+    Publish();
+    try {
+        services.SetupIndexing(input);
+    } catch (const JFJochException &e) {
+        logger.ErrorException(e);
+        SetState(JFJochState::Error,
+                 e.what(),
+                 BrokerStatus::MessageSeverity::Error);
+        throw;
     }
 }
 
 BraggIntegrationSettings JFJochStateMachine::GetBraggIntegrationSettings() const {
-    std::unique_lock ul(experiment_indexing_settings_mutex);
-    return experiment.GetBraggIntegrationSettings();
+    return GetSnapshot()->experiment.GetBraggIntegrationSettings();
 }
 
 void JFJochStateMachine::SetBraggIntegrationSettings(const BraggIntegrationSettings &input) {
@@ -1291,8 +1367,8 @@ void JFJochStateMachine::SetBraggIntegrationSettings(const BraggIntegrationSetti
         throw WrongDAQStateException("Cannot change Bragg integration settings during data collection");
     // The analysis engines read the integrator mode off the experiment when they are built at the start
     // of the next run, so importing it here is all that is needed.
-    std::unique_lock ul2(experiment_indexing_settings_mutex);
     experiment.ImportBraggIntegrationSettings(input);
+    Publish();
 }
 
 std::optional<ScanResult> JFJochStateMachine::GetScanResult() const {
@@ -1304,24 +1380,21 @@ std::optional<ScanResult> JFJochStateMachine::GetScanResult() const {
 }
 
 DarkMaskSettings JFJochStateMachine::GetDarkMaskSettings() const {
-    std::unique_lock ul(experiment_dark_mask_settings_mutex);
-    return experiment.GetDarkMaskSettings();
+    return GetSnapshot()->experiment.GetDarkMaskSettings();
 }
 
 void JFJochStateMachine::SetDarkMaskSettings(const DarkMaskSettings &settings) {
     std::unique_lock ul(m);
     if (IsRunning())
         throw WrongDAQStateException("Cannot change dark mask calculation settings during data collection");
-    {
-        // Setting dark mask settings in experiment requires BOTH mutexes
-        std::unique_lock ul2(experiment_dark_mask_settings_mutex);
-        experiment.ImportDarkMaskSettings(settings);
-    }
+    experiment.ImportDarkMaskSettings(settings);
+    Publish();
     if ((experiment.GetDetectorType() == DetectorType::DECTRIS) && (state == JFJochState::Idle)) {
         // Need to redo the calibration
         start_exception = nullptr; // A new operation supersedes a pending start failure
+        cancel_sequence = false;
         SetState(JFJochState::Busy, "Loading settings", BrokerStatus::MessageSeverity::Info);
-        measurement = std::async(std::launch::async, &JFJochStateMachine::CalibrateDetector, this, std::move(ul));
+        measurement = std::async(std::launch::async, &JFJochStateMachine::CalibrateDetector, this);
     }
 }
 

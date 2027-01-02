@@ -18,6 +18,9 @@ struct RefineOnlyResult {
     RefinementResult refinement;
     std::string space_group;         // the data's, which the model is refined in
     double wavelength_A = 0;         // the file's, or 1 A where it states none
+    // The experiment's method (ExperimentMethod), by the file's wavelength as a run's source is told by it where not
+    // said (DiffractionExperiment::IncidentWavelength_A); empty where the file states no wavelength.
+    std::string method;
     bool french_wilson = false;      // amplitudes made here from the file's intensities
     bool free_flags_generated = false;   // the file has no free set: one was drawn here (AssignRfreeFlags)
     // Where the file's free flags are classes (0-19), the class taken as the test set and what chose it (ChooseFreeClass

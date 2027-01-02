@@ -79,21 +79,45 @@ class JFJochStateMachine {
 
     std::future<void> measurement;
 
-    // assuming immutable during normal operation
+    // Locking - the one place that says it.
+    //
+    // m guards detector_setup, gain_calibration, experiment, calibration, pixel_mask,
+    // current_detector_setup, scan_result, start_exception, measurement and every change of state.
+    //
+    // An operation (Initialize, Pedestal, Start, ...) is accepted with m held, on the thread of the
+    // request: the state is checked and set to Busy there. That state, not the lock, is what keeps
+    // everything else out: from then until the operation sets a state that is not running
+    // (Inactive, Idle, Error), every other request that would change these members is refused. So
+    //  - only the operation writes them, and it takes m to do it (the pixel mask getters read
+    //    under m in any state but Inactive);
+    //  - the operation may read them without m;
+    //  - setting the state that ends it is the last thing the operation does with these members
+    //    and with m: the next operation may start at once, and reaps this one's thread with m held.
+    // m is never held across a call to the detector or a wait for the receiver, and no lock on m is
+    // passed between functions or threads: a function is either marked "with m held" or takes m
+    // for its own short sections. (It is held across work on the receiver's side: setting up
+    // the indexing threads, the warm-up for a rugnux model, an image for the card's generator.)
     std::vector<DetectorSetup> detector_setup;
     std::vector<JFModuleGainCalibration> gain_calibration;
 
-    mutable std::mutex experiment_detector_settings_mutex;
-    mutable std::mutex experiment_azimuthal_integration_settings_mutex;
-    mutable std::mutex experiment_instrument_metadata_mutex;
-    mutable std::mutex experiment_image_format_settings_mutex;
-    mutable std::mutex experiment_file_writer_settings_mutex;
-    mutable std::mutex experiment_indexing_settings_mutex;
-    mutable std::mutex experiment_dark_mask_settings_mutex;
-    mutable std::mutex rugnux_mutex;
+    // Every function that changes it calls Publish() afterwards: the HTTP getters read the published
+    // copy, never this object.
     DiffractionExperiment experiment;
 
-    // mutex m is protecting:
+    // What the getters read: a copy of the settings, replaced whole by Publish(). snapshot_mutex is
+    // held only to copy or replace the pointer, so a getter never waits for m, which a detector
+    // operation can hold for as long as the detector needs - and all that one getter returns comes
+    // from one moment.
+    struct Snapshot {
+        DiffractionExperiment experiment;
+        DetectorList detectors;
+        RugnuxLiveSettings rugnux;
+    };
+    mutable std::mutex snapshot_mutex;
+    std::shared_ptr<const Snapshot> snapshot;
+    void Publish(); // with m held (or before the object is shared)
+    std::shared_ptr<const Snapshot> GetSnapshot() const;
+
     mutable std::mutex m;
     std::condition_variable c;
     std::atomic<JFJochState> state = JFJochState::Inactive; // state should not be set directly, but through SetState function
@@ -101,7 +125,7 @@ class JFJochStateMachine {
     std::atomic<bool> data_collection_started = false; // since the broker is running
     std::unique_ptr<JFCalibration> calibration;
     PixelMask pixel_mask;
-    int64_t current_detector_setup; // Lock only on change
+    int64_t current_detector_setup;
     std::optional<ScanResult> scan_result;
     BearerTokens tokens;
     // Set by MeasurementThread when a Start fails. A synchronous Start() rethrows it directly; an
@@ -109,6 +133,16 @@ class JFJochStateMachine {
     // point that begins new work clears it, so it is reported to every caller asking in between but
     // never attributed to the operation after it.
     std::exception_ptr start_exception;
+    // Cancel() does not take m, so it cannot clear start_exception: it marks it as no longer to be
+    // reported instead. Cleared when a failure is stored.
+    std::atomic<bool> start_exception_cancelled = false;
+
+    // Cancel() acts on the detector and the receiver only while an acquisition is being waited for
+    // (acquiring); a cancel that comes while the acquisition is still being set up is kept in
+    // cancel_sequence and carried out as soon as the wait begins. cancel_mutex keeps the two in
+    // step. It is never taken together with m.
+    std::mutex cancel_mutex;
+    bool acquiring = false;
 
     mutable std::mutex calibration_statistics_mutex;
     std::vector<JFCalibrationModuleStatistics> calibration_statistics;
@@ -122,35 +156,40 @@ class JFJochStateMachine {
     mutable std::mutex broker_status_mutex;
     BrokerStatus broker_status;
 
-    mutable std::mutex roi_mutex;
-    ROIDefinition roi;
-
     const int32_t gpu_count;
 
     void UpdatePixelMaskStatistics(const PixelMaskStatistics &input);
 
-    // Private functions assume that lock m is acquired
+    // With m held; wakes the wait functions
     void SetState(JFJochState curr_state,
         const std::optional<std::string> &message = {},
         BrokerStatus::MessageSeverity message_severity = BrokerStatus::MessageSeverity::Info);
-    void MeasurementThread();
-    void InitializeThread(std::unique_lock<std::mutex> ul);
-    bool ImportPedestalG1G2(const JFJochReceiverOutput &receiver_output, size_t gain_level, size_t storage_cell = 0);
-    bool ImportPedestalG0(const JFJochReceiverOutput &receiver_output);
+    bool ImportPedestalG1G2(const JFJochReceiverOutput &receiver_output, size_t gain_level, size_t storage_cell = 0); // with m held
+    bool ImportPedestalG0(const JFJochReceiverOutput &receiver_output); // with m held
     bool IsRunning() const; // Is state Busy/Pedestal/Measure
-    void ResetError() noexcept;
+    void ResetError() noexcept; // with m held
+    void RethrowStartException() const; // if a failed start is pending; with m held
+
+    // The operations: each runs on the thread held in measurement, WITHOUT m, and takes m itself
+    // where it writes (see above).
+    void MeasurementThread();
+    void InitializeThread();
+    void CalibrateDetector();
+    // services.Stop(), open to Cancel() for as long as it takes
+    JFJochServicesOutput WaitForAcquisition();
+    // A calibration step: the trigger, then the wait - which is not skipped if the trigger fails
+    JFJochServicesOutput TriggerAndWaitForAcquisition();
     // The calibration steps report their own outcome through SetState and return false if the
     // sequence was cancelled or the data was not collected properly, so the caller does not
     // overwrite that with success.
-    bool TakeDarkMaskInternal(std::unique_lock<std::mutex> &ul);
-    void CalibrateDetector(std::unique_lock<std::mutex> ul);
-    bool CalibrateJUNGFRAU(std::unique_lock<std::mutex> &ul);
-    bool TakePedestalInternalG0(std::unique_lock<std::mutex> &ul);
-    bool TakePedestalInternalG1(std::unique_lock<std::mutex> &ul, int32_t storage_cell = 0);
-    bool TakePedestalInternalG2(std::unique_lock<std::mutex> &ul, int32_t storage_cell = 0);
+    bool TakeDarkMaskInternal();
+    bool CalibrateJUNGFRAU();
+    bool TakePedestalInternalG0();
+    bool TakePedestalInternalG1(int32_t storage_cell = 0);
+    bool TakePedestalInternalG2(int32_t storage_cell = 0);
+    // with m held
     bool ImportDetectorSettings(const DetectorSettings& input);
 
-    void UpdateROIDefinition();
 public:
     JFJochStateMachine(const DiffractionExperiment& experiment,
                        JFJochServices &in_services,
@@ -216,7 +255,6 @@ public:
     void LoadInternalGeneratorImage(const void *data, size_t size, uint64_t image_number);
     void LoadInternalGeneratorImageTIFF(const std::string &s, uint64_t image_number);
 
-    // Not thread safe - only for configuration in serial context
     DiffractionExperiment Experiment();
 
     // Function for debug only - UNSAFE for real operation

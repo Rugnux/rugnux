@@ -44,9 +44,10 @@ void WriteMergedOutput(const MergedOutput &merged, const std::string &prefix, co
 void WriteModelMaps(const ModelMaps &maps, const std::string &prefix, Logger &logger);
 
 // A refinement's files at `prefix`, as a run with a model writes them: _refined_model.cif/.pdb (in `space_group`, on
-// `cell`), _refined_maps.mtz, _blobs.json and, where the solvent was built, _solvent.json.
-void WriteRefinedModel(const RefinementResult &rf, const UnitCell &cell, const gemmi::SpaceGroup &space_group,
-                       const std::string &prefix, Logger &logger);
+// `cell`; `method` the experiment's, RefineOnlyResult::method), _refined_maps.mtz, _blobs.json and, where the solvent
+// was built, _solvent.json.
+void WriteRefinedModel(const RefinementResult &rf, const std::string &method, const UnitCell &cell,
+                       const gemmi::SpaceGroup &space_group, const std::string &prefix, Logger &logger);
 
 // A group's maps and refined model at <prefix><suffix>: _maps.mtz, _refined_model.cif/.pdb, _refined_maps.mtz, and
 // its difference map, _diff.mtz.

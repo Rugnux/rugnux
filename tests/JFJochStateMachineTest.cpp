@@ -838,3 +838,664 @@ TEST_CASE("ModulePlacement_FileIsDatasetSettingsFragment") {
     CHECK_THROWS(ParseModulePlacement(R"({"module_placement": [{"x0": 0, "y0": 0, "fast_axis": "Xp", "slow_axis": "Yp",
         "x0_plane": 0, "y0_plane": 0, "fast_step": [1, 0, 0], "slow_step": [0, 1]}]})"));
 }
+
+namespace {
+    // A card that takes its time to be set up. The calibration step that starts it holds the state
+    // machine's main mutex meanwhile, the way it does while a real detector is configured and armed.
+    class SlowToArmDevice : public MockAcquisitionDevice {
+        std::atomic<bool> released{false};
+    public:
+        std::atomic<bool> arming{false};
+        using MockAcquisitionDevice::MockAcquisitionDevice;
+        void Release() { released = true; }
+        void Hold() { released = false; arming = false; }
+        void InitializePixelMask(const uint32_t *module_mask, size_t module_number) override {
+            arming = true;
+            while (!released)
+                std::this_thread::sleep_for(1ms);
+            MockAcquisitionDevice::InitializePixelMask(module_mask, module_number);
+        }
+    };
+
+    // Keeps the start in its pre-flight, and then the run open, until the test lets go of each.
+    class PreflightGatedPusher : public ImagePusher {
+    public:
+        std::atomic<bool> in_preflight{false};
+        std::atomic<bool> preflight_released{false};
+        std::atomic<bool> images_released{false};
+        void Preflight(StartMessage &) override {
+            in_preflight = true;
+            while (!preflight_released)
+                std::this_thread::sleep_for(1ms);
+        }
+        void StartDataCollection(StartMessage &) override {}
+        bool EndDataCollection(const EndMessage &) override { return true; }
+        bool SendImage(const uint8_t *, size_t, int64_t) override {
+            while (!images_released)
+                std::this_thread::sleep_for(1ms);
+            return true;
+        }
+        bool SendCalibration(const CompressedImage &) override { return true; }
+        std::string PrintSetup() const override { return "PreflightGatedPusher"; }
+        ImagePusherType GetType() const override { return ImagePusherType::Test; }
+    };
+}
+
+// /cancel has to answer whenever the broker does. A calibration step sets the detector and the
+// receiver up with the main mutex held, and a cancel that waited for that mutex answered only when
+// the step was through - on a real detector, seconds later or more. The request is taken at once
+// and carried out when the step starts to wait for its frames.
+TEST_CASE("JFJochStateMachine_CancelAnswersWhileCalibrationStepIsSetUp") {
+    Logger logger("JFJochStateMachine_CancelAnswersWhileCalibrationStepIsSetUp");
+
+    DiffractionExperiment experiment(DetJF(1));
+    experiment.Conversion().PedestalG0Frames(100).PedestalG1Frames(0).PedestalG2Frames(0)
+            .UseInternalPacketGenerator(true).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    auto device_ptr = std::make_unique<SlowToArmDevice>(0, 64);
+    SlowToArmDevice &device = *device_ptr;
+    aq_devices.Add(std::move(device_ptr));
+
+    NullPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(1));
+    state_machine.DebugOnly_SetState(JFJochState::Idle);
+
+    REQUIRE_NOTHROW(state_machine.Pedestal());
+    for (int i = 0; i < 400 && !device.arming; i++)
+        std::this_thread::sleep_for(25ms);
+    REQUIRE(device.arming);
+    REQUIRE(state_machine.GetStatus().state == JFJochState::Calibration);
+
+    auto cancel = std::async(std::launch::async, [&] { state_machine.Cancel(); });
+    const bool answered = (cancel.wait_for(2s) == std::future_status::ready);
+    device.Release(); // before the check, so that a failure does not leave the sequence hanging
+    cancel.get();
+    REQUIRE(answered);
+
+    // ... and it was not forgotten: the sequence is abandoned, as for a cancel during the step
+    REQUIRE_NOTHROW(state_machine.WaitTillMeasurementDone(30s));
+    auto status = state_machine.GetStatus();
+    REQUIRE(status.state != JFJochState::Idle);
+    REQUIRE(status.message_severity == BrokerStatus::MessageSeverity::Error);
+}
+
+// A cancel that arrives while the collection is still being prepared - the writer asked, the
+// receiver built, the detector armed - used to be dropped, and the collection then ran to its end.
+TEST_CASE("JFJochStateMachine_CancelWhileStartIsPrepared") {
+    Logger logger("JFJochStateMachine_CancelWhileStartIsPrepared");
+
+    DiffractionExperiment experiment(DetJF(2));
+    experiment.Conversion().PedestalG0Frames(0).NumTriggers(1).UseInternalPacketGenerator(true)
+            .ImagesPerTrigger(8).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    for (int i = 0; i < experiment.GetDataStreamsNum(); i++)
+        aq_devices.Add(std::make_unique<MockAcquisitionDevice>(i, 64));
+
+    PreflightGatedPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(2));
+    state_machine.DebugOnly_SetState(JFJochState::Idle);
+
+    DatasetSettings setup;
+    setup.ImagesPerTrigger(8).NumTriggers(1).FilePrefix("cancel_while_prepared");
+
+    REQUIRE_NOTHROW(state_machine.Start(setup, true));
+    for (int i = 0; i < 400 && !pusher.in_preflight; i++)
+        std::this_thread::sleep_for(25ms);
+    REQUIRE(pusher.in_preflight);
+    REQUIRE(state_machine.GetStatus().state == JFJochState::Busy);
+
+    state_machine.Cancel();
+    pusher.preflight_released = true;
+
+    // The images are held back until the cancel has reached the receiver (or has clearly not)
+    for (int i = 0; i < 200 && !state_machine.GetMeasurementStatistics()->cancelled; i++)
+        std::this_thread::sleep_for(25ms);
+    pusher.images_released = true;
+
+    REQUIRE_NOTHROW(state_machine.WaitTillMeasurementDone(30s));
+    auto status = state_machine.GetStatus();
+    REQUIRE(status.state == JFJochState::Idle);
+    REQUIRE(status.message_severity == BrokerStatus::MessageSeverity::Info);
+    REQUIRE_THAT(status.message.value_or(""), Catch::Matchers::ContainsSubstring("cancelled"));
+    REQUIRE(state_machine.GetMeasurementStatistics()->cancelled);
+}
+
+// A cancel supersedes the failure of the start before it: the next wait reports the state the
+// cancel left, not that failure once more.
+TEST_CASE("JFJochStateMachine_CancelSupersedesStartFailure") {
+    Logger logger("JFJochStateMachine_CancelSupersedesStartFailure");
+
+    DiffractionExperiment experiment(DetJF(2));
+    experiment.Conversion().PedestalG0Frames(0).NumTriggers(1).UseInternalPacketGenerator(true)
+            .ImagesPerTrigger(4).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    for (int i = 0; i < experiment.GetDataStreamsNum(); i++)
+        aq_devices.Add(std::make_unique<MockAcquisitionDevice>(i, 64));
+
+    PreflightRefusingPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(2));
+    state_machine.DebugOnly_SetState(JFJochState::Idle);
+
+    DatasetSettings setup;
+    setup.ImagesPerTrigger(4).NumTriggers(1).FilePrefix("cancel_supersedes");
+
+    REQUIRE_NOTHROW(state_machine.Start(setup, true));
+    REQUIRE_THROWS(state_machine.WaitTillMeasurementDone(10s));
+    state_machine.Cancel();
+    REQUIRE_NOTHROW(state_machine.WaitTillNotBusy(10s));
+    REQUIRE_NOTHROW(state_machine.WaitTillMeasurementDone(10s));
+
+    // The failure of a later start is reported again
+    REQUIRE_NOTHROW(state_machine.Start(setup, true));
+    REQUIRE_THROWS(state_machine.WaitTillMeasurementDone(10s));
+}
+
+// The getters behind GET /statistics, called in a loop against everything that changes the settings.
+// Without a sanitizer it can only show a crash or a hang; it is the case to run under ThreadSanitizer
+// (one section at a time with -c, to see which writer a report belongs to).
+TEST_CASE("JFJochStateMachine_GettersDuringSettingsChanges") {
+    Logger logger("JFJochStateMachine_GettersDuringSettingsChanges");
+
+    DiffractionExperiment experiment(DetJF(2));
+    experiment.Conversion().PedestalG0Frames(0).PedestalG1Frames(0).PedestalG2Frames(0).NumTriggers(1)
+            .UseInternalPacketGenerator(true).ImagesPerTrigger(2).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    for (int i = 0; i < experiment.GetDataStreamsNum(); i++)
+        aq_devices.Add(std::make_unique<MockAcquisitionDevice>(i, 64));
+
+    NullPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(2));
+    state_machine.AddDetectorSetup(DetJF(2));
+
+    DatasetSettings setup;
+    setup.ImagesPerTrigger(2).NumTriggers(1).FilePrefix("getters");
+
+    REQUIRE_NOTHROW(state_machine.Initialize());
+    REQUIRE_NOTHROW(state_machine.WaitTillMeasurementDone());
+    REQUIRE(state_machine.GetStatus().state == JFJochState::Idle);
+    REQUIRE_NOTHROW(state_machine.Start(setup));
+    REQUIRE_NOTHROW(state_machine.WaitTillMeasurementDone());
+
+    std::atomic<bool> stop = false;
+    std::atomic<bool> consistent = true;
+    auto reader = std::async(std::launch::async, [&] {
+        while (!stop) {
+            // Both come from the run's settings, so a getter must see them change together
+            const auto stats = state_machine.GetMeasurementStatistics();
+            if (stats && (stats->file_prefix == "getters") != (stats->images_expected == 2))
+                consistent = false;
+            if (state_machine.GetDetectorsList().detector.size() != 2)
+                consistent = false;
+            state_machine.GetDetectorSettings();
+            state_machine.GetInstrumentMetadata();
+            state_machine.GetImageFormatSettings();
+            state_machine.GetFileWriterSettings();
+            state_machine.GetRadialIntegrationSettings();
+            state_machine.GetIndexingSettings();
+            state_machine.GetBraggIntegrationSettings();
+            state_machine.GetDarkMaskSettings();
+            state_machine.GetROIDefintion();
+            state_machine.GetRugnuxLive();
+        }
+    });
+
+    SECTION("Initialize") {
+        for (int i = 0; i < 10; i++) {
+            state_machine.Initialize();
+            state_machine.WaitTillMeasurementDone();
+        }
+    }
+    SECTION("Start") {
+        for (int i = 0; i < 10; i++) {
+            state_machine.Start(setup);
+            state_machine.WaitTillMeasurementDone();
+        }
+    }
+    SECTION("SelectDetector") {
+        for (int i = 0; i < 10; i++) {
+            state_machine.SelectDetector(1);
+            state_machine.SelectDetector(0);
+            state_machine.Initialize();
+            state_machine.WaitTillMeasurementDone();
+        }
+    }
+    SECTION("Settings") {
+        ROIDefinition roi;
+        roi.boxes.emplace_back("box", 10, 20, 10, 20);
+        for (int i = 0; i < 100; i++) {
+            state_machine.LoadInstrumentMetadata(state_machine.GetInstrumentMetadata());
+            state_machine.LoadImageFormatSettings(state_machine.GetImageFormatSettings());
+            state_machine.LoadFileWriterSettings(state_machine.GetFileWriterSettings());
+            state_machine.SetRadialIntegrationSettings(state_machine.GetRadialIntegrationSettings());
+            state_machine.SetBraggIntegrationSettings(state_machine.GetBraggIntegrationSettings());
+            state_machine.SetDarkMaskSettings(state_machine.GetDarkMaskSettings());
+            state_machine.SetROIDefinition(roi);
+            state_machine.SetRugnuxLive(i % 2 == 0, 4, 30.0, false, false);
+            state_machine.RawImageFormatSettings();
+            state_machine.ConvImageFormatSettings();
+        }
+        state_machine.LoadDetectorSettings(state_machine.GetDetectorSettings());
+        state_machine.WaitTillMeasurementDone();
+    }
+
+    stop = true;
+    reader.get();
+    CHECK(consistent);
+    CHECK(state_machine.GetStatus().state == JFJochState::Idle);
+}
+
+// An operation is accepted with the main mutex held and carried out by a thread that takes the
+// mutex on its own later. Nothing may slip in between the two: from the moment the request is
+// answered, the state alone has to refuse every other operation, and the wait functions have to
+// wait for this one. The calls below come right after the acceptance - before or after the
+// thread's first step, as the scheduler has it - and the operation is held open until they are made.
+TEST_CASE("JFJochStateMachine_NothingSlipsInAfterAcceptance") {
+    Logger logger("JFJochStateMachine_NothingSlipsInAfterAcceptance");
+
+    DiffractionExperiment experiment(DetJF(1));
+    experiment.Conversion().PedestalG0Frames(100).PedestalG1Frames(0).PedestalG2Frames(0)
+            .UseInternalPacketGenerator(true).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    auto device_ptr = std::make_unique<SlowToArmDevice>(0, 64);
+    SlowToArmDevice &device = *device_ptr;
+    aq_devices.Add(std::move(device_ptr));
+
+    NullPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(1));
+
+    DatasetSettings setup;
+    DetectorSettings detector_settings = state_machine.GetDetectorSettings();
+
+    auto check_refused_then_done = [&] {
+        CHECK_THROWS_AS(state_machine.Initialize(), WrongDAQStateException);
+        CHECK_THROWS_AS(state_machine.Pedestal(), WrongDAQStateException);
+        CHECK_THROWS_AS(state_machine.Start(setup), WrongDAQStateException);
+        CHECK_THROWS_AS(state_machine.Deactivate(), WrongDAQStateException);
+        CHECK_THROWS_AS(state_machine.LoadDetectorSettings(detector_settings), WrongDAQStateException);
+        CHECK_THROWS_AS(state_machine.SelectDetector(0), WrongDAQStateException);
+        CHECK_THROWS_AS(state_machine.GetScanResult(), WrongDAQStateException);
+        const auto state = state_machine.WaitTillMeasurementDone(10ms).state;
+        CHECK((state == JFJochState::Busy || state == JFJochState::Calibration));
+
+        device.Release();
+        REQUIRE(state_machine.WaitTillMeasurementDone(60s).state == JFJochState::Idle);
+        REQUIRE(state_machine.GetStatus().message == "Calibration sequence done");
+        device.Hold();
+    };
+
+    for (int i = 0; i < 5; i++) {
+        REQUIRE_NOTHROW(state_machine.Initialize());
+        check_refused_then_done();
+
+        REQUIRE_NOTHROW(state_machine.Pedestal());
+        check_refused_then_done();
+
+        // A detector setting that needs the JUNGFRAU calibration to be taken again
+        detector_settings.PedestalG0Frames(i % 2 == 0 ? 120 : 100);
+        REQUIRE_NOTHROW(state_machine.LoadDetectorSettings(detector_settings));
+        check_refused_then_done();
+    }
+}
+
+// The same for a cancel: one that comes right after the calibration was accepted is carried out,
+// whether the thread has started or not.
+TEST_CASE("JFJochStateMachine_CancelRightAfterAcceptance") {
+    Logger logger("JFJochStateMachine_CancelRightAfterAcceptance");
+
+    DiffractionExperiment experiment(DetJF(1));
+    experiment.Conversion().PedestalG0Frames(100).PedestalG1Frames(0).PedestalG2Frames(0)
+            .UseInternalPacketGenerator(true).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    aq_devices.Add(std::make_unique<MockAcquisitionDevice>(0, 64));
+
+    NullPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(1));
+
+    for (int i = 0; i < 5; i++) {
+        state_machine.DebugOnly_SetState(JFJochState::Idle);
+        REQUIRE_NOTHROW(state_machine.Pedestal());
+        state_machine.Cancel();
+
+        REQUIRE_NOTHROW(state_machine.WaitTillMeasurementDone(30s));
+        auto status = state_machine.GetStatus();
+        REQUIRE(status.state != JFJochState::Idle);
+        REQUIRE(status.message_severity == BrokerStatus::MessageSeverity::Error);
+    }
+}
+
+// While a calibration step sets the detector and the receiver up, the main mutex is free: a wait
+// with a timeout comes back when its time is over, the pixel mask is served, and another operation
+// is refused at once - none of them queues behind the detector.
+TEST_CASE("JFJochStateMachine_AnswersWhileCalibrationStepIsSetUp") {
+    Logger logger("JFJochStateMachine_AnswersWhileCalibrationStepIsSetUp");
+
+    DiffractionExperiment experiment(DetJF(1));
+    experiment.Conversion().PedestalG0Frames(100).PedestalG1Frames(0).PedestalG2Frames(0)
+            .UseInternalPacketGenerator(true).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    auto device_ptr = std::make_unique<SlowToArmDevice>(0, 64);
+    SlowToArmDevice &device = *device_ptr;
+    aq_devices.Add(std::move(device_ptr));
+
+    NullPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service);
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(1));
+    state_machine.DebugOnly_SetState(JFJochState::Idle);
+
+    REQUIRE_NOTHROW(state_machine.Pedestal());
+    for (int i = 0; i < 400 && !device.arming; i++)
+        std::this_thread::sleep_for(25ms);
+    REQUIRE(device.arming);
+
+    JFJochState wait_state = JFJochState::Inactive;
+    size_t mask_size = 0;
+    bool pedestal_refused = false, start_refused = false;
+    auto calls = std::async(std::launch::async, [&] {
+        wait_state = state_machine.WaitTillMeasurementDone(10ms).state;
+        mask_size = state_machine.GetFullPixelMask().size();
+        try {
+            state_machine.Pedestal();
+        } catch (const WrongDAQStateException &) {
+            pedestal_refused = true;
+        }
+        try {
+            state_machine.Start(DatasetSettings());
+        } catch (const WrongDAQStateException &) {
+            start_refused = true;
+        }
+    });
+    const bool answered = (calls.wait_for(5s) == std::future_status::ready);
+    device.Release(); // before the checks, so that a failure does not leave the sequence hanging
+    calls.get();
+    REQUIRE(answered);
+    CHECK(wait_state == JFJochState::Calibration);
+    CHECK(mask_size == experiment.GetPixelsNum());
+    CHECK(pedestal_refused);
+    CHECK(start_refused);
+
+    REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Idle);
+    REQUIRE(state_machine.GetStatus().message_severity == BrokerStatus::MessageSeverity::Success);
+}
+
+// Configuring the detector for new settings and powering it off are carried out by the request
+// itself, with the state Busy and the main mutex free. A wait that is already waiting has to be
+// woken when the request is through.
+TEST_CASE("JFJochStateMachine_ConfigureAndDeactivateWakeWaits") {
+    Logger logger("JFJochStateMachine_ConfigureAndDeactivateWakeWaits");
+    JFJochServices services(logger);
+    DiffractionExperiment experiment;
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF4M());
+
+    REQUIRE_NOTHROW(state_machine.Initialize());
+    REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Idle);
+
+    // A setting that needs no new calibration
+    DetectorSettings settings = state_machine.GetDetectorSettings();
+    settings.DetectorDelay(5us);
+    for (int i = 0; i < 50; i++) {
+        auto wait = std::async(std::launch::async, [&] { return state_machine.WaitTillMeasurementDone().state; });
+        REQUIRE_NOTHROW(state_machine.LoadDetectorSettings(settings));
+        REQUIRE(wait.wait_for(10s) == std::future_status::ready);
+        REQUIRE(wait.get() == JFJochState::Idle);
+        REQUIRE(state_machine.GetStatus().message == "Detector configured");
+    }
+
+    for (int i = 0; i < 50; i++) {
+        auto wait = std::async(std::launch::async, [&] { return state_machine.WaitTillMeasurementDone().state; });
+        REQUIRE_NOTHROW(state_machine.Deactivate());
+        REQUIRE(wait.wait_for(10s) == std::future_status::ready);
+        REQUIRE(wait.get() != JFJochState::Busy);
+        REQUIRE(state_machine.GetStatus().state == JFJochState::Inactive);
+    }
+}
+
+namespace {
+    // What the test tells the detector to do
+    struct DetectorFaults {
+        std::atomic<bool> initialize = false, configure = false, start = false, stop = false, trigger = false,
+                state = false, deactivate = false;
+        std::atomic<bool> busy = false; // reads as busy until it is stopped
+        std::atomic<int> stops = 0; // calls of Stop(), also the ones that failed
+        std::function<void()> cancel_during_start; // a cancel that gets to the detector while it is started
+    };
+
+    // A detector that cannot be reached for the calls the test has chosen
+    class UnreachableDetector : public DetectorWrapper {
+        DetectorFaults &faults;
+
+        static void Fail(bool fail, const char *call) {
+            if (fail)
+                throw JFJochException(JFJochExceptionCategory::Detector, std::string("cannot connect for ") + call);
+        }
+    public:
+        explicit UnreachableDetector(DetectorFaults &in_faults) : faults(in_faults) {}
+
+        DetectorState GetState() const override {
+            Fail(faults.state, "state");
+            return faults.busy ? DetectorState::BUSY : DetectorState::IDLE;
+        }
+        void Initialize(DiffractionExperiment &, const std::vector<AcquisitionDeviceNetConfig> &) override {
+            Fail(faults.initialize, "initialize");
+        }
+        void Configure(const DiffractionExperiment &) override { Fail(faults.configure, "configure"); }
+        void Start(const DiffractionExperiment &) override {
+            Fail(faults.start, "start");
+            if (faults.cancel_during_start) {
+                faults.cancel_during_start();
+                // As the wrappers do: the stop wins
+                throw JFJochException(JFJochExceptionCategory::Detector, "Detector not started: stopped meanwhile");
+            }
+        }
+        void Stop() override {
+            faults.stops++;
+            Fail(faults.stop, "stop");
+            faults.busy = false;
+        }
+        void Trigger() override { Fail(faults.trigger, "trigger"); }
+        void Deactivate() override { Fail(faults.deactivate, "deactivate"); }
+        void LoadPixelMask(PixelMask &) override {}
+        DetectorStatus GetStatus() const override { return {.detector_state = GetState()}; }
+    };
+}
+
+// A detector that is switched off, or loses its network, fails whichever call comes next. Whatever
+// that call is, the receiver must not be left running: it used to be, after which the broker
+// refused every Initialize() ("Cannot clear results during data collection") until it was restarted.
+// The way out is always the same - Initialize() once the detector answers again - and it has to work.
+TEST_CASE("JFJochStateMachine_DetectorFailure") {
+    Logger logger("JFJochStateMachine_DetectorFailure");
+
+    DiffractionExperiment experiment(DetJF(1));
+    experiment.Conversion().PedestalG0Frames(0).PedestalG1Frames(0).PedestalG2Frames(0)
+            .UseInternalPacketGenerator(false).IncidentEnergy_keV(12.4);
+
+    AcquisitionDeviceGroup aq_devices;
+    aq_devices.Add(std::make_unique<MockAcquisitionDevice>(0, 64));
+
+    NullPusher pusher;
+    JFJochReceiverService receiver_service(aq_devices, logger, pusher);
+
+    DetectorFaults faults;
+    JFJochServices services(logger);
+    services.Receiver(&receiver_service).TestDetector([&] { return std::make_unique<UnreachableDetector>(faults); });
+
+    JFJochStateMachine state_machine(experiment, services, logger);
+    state_machine.AddDetectorSetup(DetJF(1));
+
+    REQUIRE_NOTHROW(state_machine.Initialize());
+    REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Idle);
+
+    DatasetSettings setup;
+    setup.ImagesPerTrigger(8).NumTriggers(1);
+
+    // The detector answers again: one Initialize() and a collection runs. No frames come from this
+    // detector, so the collection ends as soon as the detector is idle.
+    auto recovers = [&] {
+        faults.initialize = faults.configure = faults.start = faults.stop = faults.trigger = faults.state
+                = faults.deactivate = faults.busy = false;
+        REQUIRE_NOTHROW(state_machine.Initialize());
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Idle);
+        REQUIRE_NOTHROW(state_machine.Start(setup));
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Idle);
+    };
+
+    auto message = [&] { return state_machine.GetStatus().message.value_or(""); };
+
+    SECTION("Start fails and so does the stop after it") {
+        faults.start = faults.stop = faults.state = true;
+        REQUIRE_THROWS(state_machine.Start(setup));
+        REQUIRE(state_machine.GetStatus().state == JFJochState::Error);
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("cannot connect for start"));
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("could not be stopped"));
+        recovers();
+    }
+
+    SECTION("Start fails, the detector can be stopped") {
+        // The detector refused the start but is under control: no initialization needed
+        faults.start = true;
+        REQUIRE_THROWS(state_machine.Start(setup));
+        REQUIRE(state_machine.GetStatus().state == JFJochState::Idle);
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("cannot connect for start"));
+        faults.start = false;
+        REQUIRE_NOTHROW(state_machine.Start(setup));
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Idle);
+        recovers();
+    }
+
+    SECTION("Cancel gets to the detector while it is started") {
+        faults.cancel_during_start = [&] { services.Cancel(); };
+        // A cancelled collection, not a failed start
+        REQUIRE_NOTHROW(state_machine.Start(setup));
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Idle);
+        CHECK(message() == "Data collection cancelled");
+        faults.cancel_during_start = nullptr;
+        recovers();
+    }
+
+    SECTION("Detector lost during the collection") {
+        faults.busy = true;
+        REQUIRE_NOTHROW(state_machine.Start(setup, true));
+        REQUIRE(state_machine.WaitTillNotBusy(30s).state == JFJochState::Measuring);
+        faults.state = faults.stop = true;
+        // No cancel: the broker sees it by itself
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Error);
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("Detector communication error"));
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("cannot connect for state"));
+        // It may still be taking images: it was told to stop, though it could not be
+        CHECK(faults.stops == 1);
+        recovers();
+    }
+
+    SECTION("Cancel cannot stop the detector") {
+        faults.busy = faults.stop = true;
+        REQUIRE_NOTHROW(state_machine.Start(setup, true));
+        REQUIRE(state_machine.WaitTillNotBusy(30s).state == JFJochState::Measuring);
+        state_machine.Cancel();
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Error);
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("could not be stopped"));
+        recovers();
+    }
+
+    SECTION("Initialize fails") {
+        faults.initialize = true;
+        REQUIRE_NOTHROW(state_machine.Initialize());
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Error);
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("cannot connect for initialize"));
+        recovers();
+    }
+
+    SECTION("Configuring fails") {
+        faults.configure = true;
+        DetectorSettings settings = state_machine.GetDetectorSettings();
+        settings.DetectorDelay(5us); // needs no new calibration
+        REQUIRE_NOTHROW(state_machine.LoadDetectorSettings(settings));
+        REQUIRE(state_machine.GetStatus().state == JFJochState::Error);
+        recovers();
+    }
+
+    SECTION("Deactivate fails") {
+        faults.deactivate = true;
+        REQUIRE_THROWS(state_machine.Deactivate());
+        REQUIRE(state_machine.GetStatus().state == JFJochState::Error);
+        recovers();
+    }
+
+    SECTION("Calibration: the trigger fails") {
+        DetectorSettings settings = state_machine.GetDetectorSettings();
+        settings.PedestalG0Frames(100);
+        faults.trigger = true;
+        // New pedestal settings start the calibration
+        REQUIRE_NOTHROW(state_machine.LoadDetectorSettings(settings));
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Error);
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("cannot connect for trigger"));
+        // The receiver of the pedestal is not left running: nothing of it is in the way of the next
+        // operation
+        settings.PedestalG0Frames(0);
+        REQUIRE_NOTHROW(state_machine.LoadDetectorSettings(settings));
+        recovers();
+    }
+
+    SECTION("Calibration: detector lost during a pedestal") {
+        DetectorSettings settings = state_machine.GetDetectorSettings();
+        settings.PedestalG0Frames(100);
+        faults.busy = true;
+        REQUIRE_NOTHROW(state_machine.LoadDetectorSettings(settings));
+        for (int i = 0; i < 400 && state_machine.GetStatus().state != JFJochState::Calibration; i++)
+            std::this_thread::sleep_for(25ms);
+        REQUIRE(state_machine.GetStatus().state == JFJochState::Calibration);
+        faults.state = faults.stop = true;
+        REQUIRE(state_machine.WaitTillMeasurementDone(30s).state == JFJochState::Error);
+        CHECK_THAT(message(), Catch::Matchers::ContainsSubstring("Detector communication error"));
+        settings.PedestalG0Frames(0);
+        REQUIRE_NOTHROW(state_machine.LoadDetectorSettings(settings));
+        recovers();
+    }
+}

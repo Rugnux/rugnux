@@ -260,6 +260,7 @@ gemmi::Structure PlaceSearchModel(const SearchModel &model, const gemmi::Mat33 &
 double ClashFraction(const gemmi::Structure &placed, size_t copies = 1);
 
 // Copies of the model as one structure: their chains in order, renamed so that no two share a name.
+// The names are one character (A-Z, a-z, 0-9) for up to 62 chains and longer beyond, which a PDB file has no room for.
 gemmi::Structure AssembleCopies(const std::vector<gemmi::Structure> &copies);
 
 // The copies of an assembly (AssembleCopies), its chains split evenly in order.

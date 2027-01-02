@@ -4,9 +4,11 @@
 #include "WriteModel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
+#include <gemmi/numb.hpp>      // cif::as_number
 #include <gemmi/to_mmcif.hpp>  // make_mmcif_document
 #include <gemmi/to_cif.hpp>    // write_cif_to_stream
 #include <gemmi/to_pdb.hpp>    // write_pdb
@@ -53,8 +55,10 @@ void DropUnbondedRecords(gemmi::Structure &st) {
 // `placed` in `cell`, labelled with `space_group` wherever its coordinates obey it (see WritePlacedModel).
 // takes_model_group: the model's own group was kept instead.
 gemmi::Structure LabelledModel(const gemmi::Structure &placed, const UnitCell &cell,
-                               const gemmi::SpaceGroup &space_group, bool &takes_model_group) {
+                               const gemmi::SpaceGroup &space_group, const gemmi::Metadata &record,
+                               bool &takes_model_group) {
     gemmi::Structure st = placed;
+    SetModelRecord(st, record);
     // The cell is the data's, taken from the same value the reflection files are written from: the
     // coordinates were re-fractionalized into it and genuinely sit there.
     //
@@ -76,23 +80,59 @@ gemmi::Structure LabelledModel(const gemmi::Structure &placed, const UnitCell &c
     return st;
 }
 
-// The TLS groups of the model as REMARK 3 TLS records (the layout REFMAC writes and gemmi reads back), in place of
-// any REMARK 3 the model was read with: gemmi's PDB writer writes none of them. Nothing where it has no groups.
-std::string WithTlsRemarks(const gemmi::Structure &st, const std::string &pdb) {
-    const std::vector<gemmi::TlsGroup> *groups = st.meta.get_tls_groups();
-    if (groups == nullptr || groups->empty())
+// What a refinement against twinned data makes of its R factors, for a reader who would take them for ordinary ones
+// (_refine.details, and REMARK 3's OTHER REFINEMENT REMARKS in capitals).
+constexpr const char *TWIN_R_DETAILS = "Refined against the data as twinned: the R factors are twin R factors, of "
+                                       "the observed amplitudes against the model's summed over the twin domains";
+
+// The model's refinement record (SetModelRecord) as REMARK 3, which gemmi's PDB writer does not write: the program
+// and the statistics of rugnux's refinement where the model is a refined one, its twin domains (`twin`) where it was
+// against the data as twinned, and the TLS groups where it has any (the layout REFMAC writes and gemmi reads back; a
+// placed model's are the input's, and no program is named for them). Nothing where there is neither.
+std::string WithRefinementRemarks(const gemmi::Structure &st, const std::vector<ModelRecord::TwinDomain> &twin,
+                                  const std::string &pdb) {
+    if (st.meta.refinement.empty())
         return pdb;
+    const gemmi::RefinementInfo &ref = st.meta.refinement[0];
     std::ostringstream r;
     auto line = [&r](const std::string &text) { r << fmt::format("{:<80}\n", "REMARK   3" + text); };
     line("");
     line(" REFINEMENT.");
-    line("   PROGRAM     : rugnux");
+    for (const gemmi::SoftwareItem &program : st.meta.software)
+        if (program.classification == gemmi::SoftwareItem::Refinement)
+            line(fmt::format("   PROGRAM     : {} {}", program.name, program.version));
     line("");
     line("  DATA USED IN REFINEMENT.");
-    line("");
-    line("  TLS DETAILS");
-    line(fmt::format("   NUMBER OF TLS GROUPS  : {:4}", groups->size()));
-    for (const gemmi::TlsGroup &g : *groups) {
+    if (ref.resolution_high > 0)
+        line(fmt::format("   RESOLUTION RANGE HIGH (ANGSTROMS) : {:.2f}", ref.resolution_high));
+    if (ref.resolution_low > 0)
+        line(fmt::format("   RESOLUTION RANGE LOW  (ANGSTROMS) : {:.2f}", ref.resolution_low));
+    if (ref.reflection_count >= 0)
+        line(fmt::format("   NUMBER OF REFLECTIONS             : {}", ref.reflection_count));
+    if (!std::isnan(ref.r_work)) {
+        line("");
+        line("  FIT TO DATA USED IN REFINEMENT.");
+        line(fmt::format("   R VALUE            (WORKING SET) : {:.4f}", ref.r_work));
+        if (!std::isnan(ref.r_free))
+            line(fmt::format("   FREE R VALUE                     : {:.4f}", ref.r_free));
+        line(fmt::format("   FREE R VALUE TEST SET COUNT      : {}", ref.rfree_set_count));
+    }
+    if (!twin.empty()) {
+        line("");
+        line("  TWIN DETAILS");
+        line(fmt::format("   NUMBER OF TWIN DOMAINS  : {}", twin.size()));
+        for (size_t d = 0; d < twin.size(); d++) {
+            line(fmt::format("      TWIN DOMAIN   : {}", d + 1));
+            line(fmt::format("      TWIN OPERATOR : {}", gemmi::to_upper(twin[d].op)));
+            line(fmt::format("      TWIN FRACTION : {:.3f}", twin[d].fraction));
+        }
+    }
+    if (!ref.tls_groups.empty()) {
+        line("");
+        line("  TLS DETAILS");
+        line(fmt::format("   NUMBER OF TLS GROUPS  : {:4}", ref.tls_groups.size()));
+    }
+    for (const gemmi::TlsGroup &g : ref.tls_groups) {
         line("");
         line(fmt::format("   TLS GROUP : {:5}", g.id));
         line(fmt::format("    NUMBER OF COMPONENTS GROUP : {:4}", g.selections.size()));
@@ -114,8 +154,22 @@ std::string WithTlsRemarks(const gemmi::Structure &st, const std::string &pdb) {
             line(fmt::format("      S{}1: {:8.4f} S{}2: {:8.4f} S{}3: {:8.4f}", i + 1, g.S[i][0], i + 1, g.S[i][1], i + 1,
                              g.S[i][2]));
     }
+    if (!twin.empty()) {
+        // free text, wrapped at words as the format's continuation lines are
+        line("");
+        std::string text = "  OTHER REFINEMENT REMARKS:";
+        std::istringstream words(gemmi::to_upper(TWIN_R_DETAILS));
+        for (std::string word; words >> word;) {
+            if (text.size() + 1 + word.size() > 69) {
+                line(text);
+                text = " ";
+            }
+            text += " " + word;
+        }
+        line(text);
+    }
     // where the format has its remarks, after the title section and before everything else (gemmi writes
-    // HELIX and LINK before CRYST1, and a REMARK among them is out of order); the model's own REMARK 3 left out
+    // HELIX and LINK before CRYST1, and a REMARK among them is out of order); a REMARK 3 of gemmi's own left out
     constexpr const char *TITLE_SECTION[] = {"HEADER", "OBSLTE", "TITLE ", "SPLIT ", "CAVEAT", "COMPND", "SOURCE",
                                              "KEYWDS", "EXPDTA", "NUMMDL", "MDLTYP", "AUTHOR", "REVDAT", "SPRSDE",
                                              "JRNL  ", "REMARK"};
@@ -138,11 +192,78 @@ std::string WithTlsRemarks(const gemmi::Structure &st, const std::string &pdb) {
 
 }  // namespace
 
+void SetModelRecord(gemmi::Structure &st, gemmi::Metadata record) {
+    // the experiment's method as _exptl.method and EXPDTA alone: of an experiment in the metadata gemmi writes a
+    // _reflns as well, with nothing in it
+    const std::string method = record.experiments.empty() ? std::string() : record.experiments[0].method;
+    record.experiments.clear();
+    // the TLS groups go with the atoms; mmCIF hangs them on a refinement, so where the record has none, one that
+    // says nothing else is made for them, under the experiment's method - the name the input's had where the record
+    // has no method
+    for (const gemmi::RefinementInfo &r : st.meta.refinement)
+        if (!r.tls_groups.empty()) {
+            if (record.refinement.empty())
+                record.refinement.emplace_back().id = method.empty() ? r.id : method;
+            record.refinement[0].tls_groups = r.tls_groups;
+            break;
+        }
+    st.meta = std::move(record);
+    // REMARK 2: the resolution of rugnux's refinement, where the record has one
+    st.resolution = !st.meta.refinement.empty() && st.meta.refinement[0].resolution_high > 0
+                        ? st.meta.refinement[0].resolution_high : 0;
+    st.name = "model";
+    st.raw_remarks.clear();
+    st.assemblies.clear();
+    for (const char *tag : {"_entry.id", "_pdbx_database_status.recvd_initial_deposition_date", "_exptl.method",
+                            "_cell.Z_PDB", "_struct.title", "_struct_keywords.text"})
+        st.info.erase(tag);
+    if (!method.empty())
+        st.info["_exptl.method"] = method;
+}
+
+std::string ExperimentMethod(bool electrons) {
+    return electrons ? "ELECTRON CRYSTALLOGRAPHY" : "X-RAY DIFFRACTION";
+}
+
+void AddTwinDomains(gemmi::cif::Block &block, const std::vector<ModelRecord::TwinDomain> &twin) {
+    if (twin.empty())
+        return;
+    // one crystal, one diffraction experiment, as in the reflection file beside it (WriteReflections)
+    gemmi::cif::Loop &loop = block.init_mmcif_loop("_pdbx_reflns_twin.", {"domain_id", "crystal_id", "diffrn_id",
+                                                                          "operator", "fraction"});
+    for (size_t d = 0; d < twin.size(); d++)
+        loop.add_row({std::to_string(d + 1), "1", "1", gemmi::cif::quote(twin[d].op),
+                      fmt::format("{:.3f}", twin[d].fraction)});
+    // beside the refinement it is of, not after the atoms
+    gemmi::cif::Column refine = block.find_loop("_refine.pdbx_refine_id");
+    refine.get_loop()->add_columns({"_refine.details"}, gemmi::cif::quote(TWIN_R_DETAILS));
+    block.move_item(static_cast<int>(block.items.size()) - 1, static_cast<int>(refine.item() - block.items.data()) + 1);
+}
+
+std::vector<ModelRecord::TwinDomain> TwinDomains(gemmi::cif::Block &block) {
+    std::vector<ModelRecord::TwinDomain> twin;
+    for (auto row : block.find("_pdbx_reflns_twin.", {"operator", "fraction"}))
+        twin.push_back({row.str(0), gemmi::cif::as_number(row[1])});
+    return twin;
+}
+
+namespace {
+
+// The mmCIF document of a model as LabelledModel left it, with the record's twin domains.
+gemmi::cif::Document ModelDocument(const gemmi::Structure &st, const ModelRecord &record) {
+    gemmi::cif::Document doc = gemmi::make_mmcif_document(st);
+    AddTwinDomains(doc.blocks[0], record.twin);
+    return doc;
+}
+
+}  // namespace
+
 void WritePlacedModel(const gemmi::Structure &placed,
                       const UnitCell &cell,
                       const gemmi::SpaceGroup &space_group,
                       const std::string &output_prefix,
-                      Logger &logger) {
+                      Logger &logger,
+                      const ModelRecord &record) {
     const std::string cif_path = output_prefix + "_model.cif";
     // PDB as well as mmCIF, because the fragment-screening tools this file exists for take a PDB:
     // PanDDA's per-dataset input is <name>.pdb beside <name>.mtz, and dimple produces the same pair.
@@ -151,7 +272,7 @@ void WritePlacedModel(const gemmi::Structure &placed,
     const std::string pdb_path = output_prefix + "_model.pdb";
 
     bool takes_model_group = false;
-    gemmi::Structure st = LabelledModel(placed, cell, space_group, takes_model_group);
+    gemmi::Structure st = LabelledModel(placed, cell, space_group, record, takes_model_group);
     const gemmi::SpaceGroup &label = takes_model_group ? *st.find_spacegroup() : space_group;
     if (st.connections.size() < placed.connections.size())
         logger.Info("Model validation: {} LINK record(s) whose atoms are farther than {} A apart in this model "
@@ -164,7 +285,7 @@ void WritePlacedModel(const gemmi::Structure &placed,
     try {
         gemmi::setup_entities(st);
         std::ofstream os(cif_path);
-        gemmi::cif::write_cif_to_stream(os, gemmi::make_mmcif_document(st));
+        gemmi::cif::write_cif_to_stream(os, ModelDocument(st, record));
         if (!os) {
             logger.Error("Model validation: cannot write the placed model to {}", cif_path);
             return;
@@ -179,7 +300,7 @@ void WritePlacedModel(const gemmi::Structure &placed,
         std::ostringstream pdb;
         gemmi::write_pdb(st, pdb);
         std::ofstream os(pdb_path);
-        os << WithTlsRemarks(st, pdb.str());
+        os << WithRefinementRemarks(st, record.twin, pdb.str());
         pdb_written = static_cast<bool>(os);
     } catch (const std::exception &e) {
         logger.Warning("Model validation: the placed model could not also be written as PDB ({}); "
@@ -200,11 +321,11 @@ void WritePlacedModel(const gemmi::Structure &placed,
 }
 
 std::string PlacedModelMmcif(const gemmi::Structure &placed, const UnitCell &cell,
-                             const gemmi::SpaceGroup &space_group) {
+                             const gemmi::SpaceGroup &space_group, const ModelRecord &record) {
     bool takes_model_group = false;
-    gemmi::Structure st = LabelledModel(placed, cell, space_group, takes_model_group);
+    gemmi::Structure st = LabelledModel(placed, cell, space_group, record, takes_model_group);
     gemmi::setup_entities(st);
     std::ostringstream os;
-    gemmi::cif::write_cif_to_stream(os, gemmi::make_mmcif_document(st));
+    gemmi::cif::write_cif_to_stream(os, ModelDocument(st, record));
     return os.str();
 }
