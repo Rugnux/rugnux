@@ -208,6 +208,10 @@ def metrics(man, name, run_dir, results):
     out = dict(rep, exit_code=row.get("exit_code"), crash=score.crash_note(row.get("exit_code"), wd) or "NONE")
     out["device"] = device(rep, row.get("cmd", ""), wd)
     out["files"] = " ".join(sorted(f for f in os.listdir(wd) if f.startswith("p")))
+    if os.path.exists(os.path.join(wd, "p_model.cif")):
+        # the table the model's atoms scattered with, as the written model states it
+        source = gemmi.cif.read(os.path.join(wd, "p_model.cif")).sole_block().find_values("_atom_type.scat_source")
+        out["model_scattering"] = source.str(0) if len(source) else None
     if name == "refine":
         return out
     out["battery_verdict"] = row.get("verdict")

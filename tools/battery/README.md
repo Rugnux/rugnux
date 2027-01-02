@@ -608,14 +608,21 @@ of the 18 files, or the images from the 2000th on read one too early) changes no
 #### Serial data: the SACLA example
 
 `--set sacla` runs the serial example of `README.md`: three hit files of one run of CXIDB 236 (lysozyme, 2424 images,
-Cheetah-SACLA HDF5 of an MPCCD) with the known cell and space group and the deposited model 9V3D. It has one step,
-`still`, and shows what forced stills of 9zlo cannot: a serial format with the panel layout in the files, real snapshots,
+Cheetah-SACLA HDF5 of an MPCCD) with the known cell and space group and the deposited model 9V3D. Its first step,
+`still`, shows what forced stills of 9zlo cannot: a serial format with the panel layout in the files, real snapshots,
 several input files, and the refinement of the panels. When a `blessed` value of it moves, the numbers in `README.md`
 move too.
 
 Its `right` limits are the deposition's cell, resolution (1.68 A) and R-free (0.225, from all its images; here at most
 0.2 for the model as deposited, which was refined against these reflections too) and its structure factors. Those are
 amplitudes, and the correlation of their squares with the intensities is only 0.90 (at least 0.88).
+
+Its second step, `electron`, merges the `_process.h5` that `still` keeps again with `--mode scale --electron` and the same
+model (`--no-refine`: 2 s). These are X-ray data, and that is the point: `--mode scale` of stills sets up its experiment
+and its model step apart from the other modes, and this step holds it to the table the model's atoms scatter with. The
+written model must name the electron table (`model_scattering`, the `_atom_type.scat_source` of `p_model.cif`), and
+R-free must be worse than with the X-ray table by more than any noise (0.219 for the 0.171 of `still`; at least 0.19) -
+a run that took the X-ray table in spite of `--electron` repeats the 0.171.
 
 Its tolerances: 5 GPU runs on 8 to 48 threads gave the same report. Without a GPU, on 32 threads, the largest changes were
 5 more observations, 0.0002 in CC1/2 of the half sets, 0.0001 in the correlation with the deposition and 0.0003 in the
@@ -757,10 +764,6 @@ set (`refmac_reason` says why). The runner records `refmac_rfree`, `refmac_rwork
 (setting, reindexing operators of both data sets, what the depositor's amplitudes were made from).
 A `--model-check` run records the REFMAC version in its manifest (`refmac`), as does every recheck,
 and the report lists it.
-REFMAC is run through `refmacat`, which reads the model with gemmi: `refmac5` itself stops on an mmCIF
-model with anisotropic atoms and atom numbers above 9999. Its R-factors differ from those of `refmac5`
-on the same input by up to 0.003, so runs checked with one are not compared with runs checked with the
-other: recheck the baseline.
 
 ### Rechecking an existing run
 

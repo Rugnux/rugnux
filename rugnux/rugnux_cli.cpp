@@ -3143,6 +3143,10 @@ int RugnuxInputRun::PrepareRugnuxInput() {
 
         DiffractionExperiment experiment(dataset->experiment);
         configure_offline_output(experiment, output_prefix);
+        if (electron)
+            experiment.IncidentWavelength_A(experiment.GetWavelength_A(), true);
+        // The table the model's atoms scatter with: this path returns before the one below sets it
+        UseElectronFormFactors(experiment.IsElectronSource());
         // The reflections in the file are already indexed, so the cell and space group they were
         // integrated in are the file's to supply here - but an explicit -S / -C still wins.
         if (space_group != nullptr)

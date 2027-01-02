@@ -594,7 +594,9 @@ def run_e2e_step(run_dir, binary, e, opts):
     wd = os.path.join(run_dir, "work", e["arm"], e["id"])
     os.makedirs(wd)
     model = os.path.join(HERE, step["model"]) if step.get("model") else None
-    cmd = command(binary, dict(e, input_path=step.get("input", e["input_path"])), opts, model)
+    if step.get("input"):       # the file an earlier step left, in place of the set's images
+        e = dict(e, input_path=step["input"], input_paths=None)
+    cmd = command(binary, e, opts, model)
     row = {"set": e["id"], "arm": e["arm"], "tags": e.get("tags", []), "input": cmd[-1], "gpu_others": gpu_others(),
            "model": model, "rfree_deposited": None, "cmd": " ".join(cmd)}
     # the checks a battery row carries that need a network or another program

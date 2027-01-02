@@ -3648,8 +3648,10 @@ paths:
         Default behavior is for the call to block until detector is ready to accept soft/TTL triggers.
         However, this behavior can be changed by settings `async_start` to true in the request body, 
         in which case the call will return immediately and one needs to use `/wait_until_running` to ensure detector is ready to run.
-        A blocking call that is answered with 200 means that the detector takes a trigger. If the data collection is cancelled
-        (`/cancel`) before the call is answered, the answer is an error (500, `Start cancelled`) and the detector is not to be triggered.
+        A blocking call that is answered with 200 means that the detector takes a trigger, as long as `/cancel` is not
+        called while the start is in progress. `/cancel` in parallel with `/start` is best effort: the collection is
+        cancelled and the start is normally answered with an error (500, `Start cancelled`), but this is not guaranteed.
+        A client that relies on the 200 to send a trigger must not call `/cancel` before `/start` has been answered.
         Optional `tokens` protect the dataset: while set, its statistics, buffered images and plots
         require `Authorization: Bearer <token>`.
       requestBody:
@@ -3787,6 +3789,9 @@ paths:
         Command will inform FPGA network card to stop pedestal or data collection at the current stage.
         Any frame that is currently being processed by CPU will be finished and sent to writer.
         Given the command is making sure to gracefully stop data acquisition and detector, it might take some time to switch back after command finished to `Idle` state.
+        
+        Called in parallel with `/start`, before that call is answered, the command is best effort: the collection is cancelled,
+        but nothing is guaranteed about the answer of `/start` or about the detector having been armed in between.
         
         With rugnux live mode (`/config/rugnux`) the command also cuts the rugnux analysis, during the collection
         or after its last image alike: the collection ends with what the analysis has established

@@ -496,7 +496,8 @@ void JFJochStateMachine::Start(const DatasetSettings &settings, bool async, std:
         RethrowStartException();
         // A start that is answered without an error says that the detector takes a trigger. Not so
         // after a cancel: the detector is stopped, or about to be, and the collection ends as any
-        // cancelled one.
+        // cancelled one. Best effort, as the API says: a cancel that comes just after this check
+        // finds a start already answered as a good one.
         if (cancel_sequence)
             throw WrongDAQStateException("Start cancelled");
     }

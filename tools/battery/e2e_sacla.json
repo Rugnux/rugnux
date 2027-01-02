@@ -7,7 +7,7 @@
  "steps": {
   "still": {
    "why": "the command of README.md: cell and space group given, the panel layout from the files, the deposited model",
-   "args": ["-C", "79.45,79.45,38.15,90,90,90", "-S", "P43212"],
+   "args": ["-C", "79.45,79.45,38.15,90,90,90", "-S", "P43212", "--write-process-h5"],
    "model": "models/pdb/9v3d.cif.gz",
    "right": {
     "exit_code": {"value": 0},
@@ -53,6 +53,25 @@
     "CC_MODEL_OVERALL": {"value": "0.9547", "tol": 0.001},
     "REFINE_R_FREE": {"value": "0.1642", "tol": 0.005},
     "REFINE_R_WORK": {"value": "0.1367", "tol": 0.005}
+   }
+  },
+  "electron": {
+   "why": "the integrated frames merged again as if electrons had been diffracted (--mode scale --electron): the model scatters with the electron table, which these X-ray data fit worse",
+   "args": ["--mode", "scale", "--electron", "--no-refine"],
+   "input": "../9v3d_still/p_process.h5",
+   "model": "models/pdb/9v3d.cif.gz",
+   "right": {
+    "exit_code": {"value": 0},
+    "crash": {"value": "NONE"},
+    "device": {"value": "as asked"},
+    "model_scattering": {"value": "International Tables for Crystallography Vol. C, Table 4.3.2.2 (electrons, neutral atoms)"},
+    "MODEL_FIT": {"value": "ACCEPTED"},
+    "R_FREE": {"min": 0.19, "max": 0.25}
+   },
+   "blessed": {
+    "R_FREE": {"value": "0.2190", "tol": 0.001},
+    "R_WORK": {"value": "0.2045", "tol": 0.001},
+    "CC_MODEL_OVERALL": {"value": "0.9425", "tol": 0.001}
    }
   }
  }
